@@ -21,8 +21,8 @@ const sentence = (parts: string[]) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-// Under the name, for events that aren't archived: before the run, what it still needs or that it's ready (owners
-// and admins only); once it has started, its status.
+// Under the name, for events that aren't archived: before the run, what it still needs or that it's ready (for
+// judges, that it hasn't started); once it has started, its status.
 function Status({ event }: { event: Snapshot<PBEEvent> }) {
   const { archivedAt, counts, runStatus } = event;
 
@@ -38,8 +38,9 @@ function Status({ event }: { event: Snapshot<PBEEvent> }) {
     );
   }
 
+  // Judges don't see what the event still needs.
   if (!counts) {
-    return null;
+    return <span className='badge badge-sm badge-ghost'>{RUN_STATUS_LABEL[runStatus]}</span>;
   }
 
   const problems = setupProblems(counts);
@@ -75,12 +76,14 @@ function Details({ event }: { event: Snapshot<PBEEvent> }) {
   const allGraded = progress.questions > 0 && progress.questionsGraded === progress.questions;
   const items =
     runStatus === 'not_started' ? (
-      counts && (
+      counts ? (
         <>
           <Detail icon='light-bulb' label={plural(counts.questions, 'question')} />
           <Detail icon='user-group' label={plural(counts.teams, 'team')} />
           <Detail icon='scale' label={counts.judges === 0 ? 'No judges' : plural(counts.judges, 'judge')} />
         </>
+      ) : (
+        <Detail icon='light-bulb' label={plural(progress.questions, 'question')} />
       )
     ) : (
       <>
@@ -154,9 +157,17 @@ function Actions({ event }: { event: Snapshot<PBEEvent> }) {
     );
   };
 
-  // Judges can only grade.
+  // Judges can only grade: one labeled button rather than a lone icon.
   if (!canManage) {
-    return <div className='flex justify-end max-sm:-ml-2'>{run.filter((s) => s.label === 'Grade').map(render)}</div>;
+    return (
+      <a
+        className='btn btn-sm btn-ghost text-orange-600 hover:bg-base-content/5 hover:border-transparent max-sm:-ml-3'
+        href={eventUrl(event.id, 'grade')}
+      >
+        <Icon name='scale' className='size-5' />
+        Grade
+      </a>
+    );
   }
 
   return (
