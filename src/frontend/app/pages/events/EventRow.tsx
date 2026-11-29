@@ -103,52 +103,66 @@ function Details({ event }: { event: Snapshot<PBEEvent> }) {
   return <ul className='flex flex-wrap gap-x-4 gap-y-1 text-sm text-base-content/70 mt-1'>{items}</ul>;
 }
 
-// Shortcuts to the event's run, presenter, grading, live connections and results, with the icons and colors of the old event cards.
+type Shortcut = { label: string; icon: IconName; color: string; href?: string; onClick?: () => void };
+
+// Shortcuts to the event's sections and to running it, with the icons and colors of the old event cards. The setup
+// sections come first, in the event menu's order, then a divider and the run's pages, as in the event's tabs.
 function Actions({ event }: { event: Snapshot<PBEEvent> }) {
   const canManage = event.roleId === 'owner' || event.roleId === 'admin';
   const button =
     'btn btn-ghost btn-sm btn-square tooltip hover:bg-base-content/5 hover:border-transparent [&:hover>svg]:brightness-75';
 
-  return (
-    <div className='flex justify-end max-sm:-ml-2'>
-      {canManage && (
-        <a className={`${button} text-lime-600`} data-tip='Run' aria-label='Run' href={eventUrl(event.id, 'run')}>
-          <Icon name='play-circle' className='size-5' />
-        </a>
-      )}
-      {canManage && (
-        <button
-          className={`${button} text-indigo-600`}
-          data-tip='Present'
-          aria-label='Present'
-          onClick={() => openPresenter(event.id)}
-        >
-          <Icon name='presentation-chart-bar' className='size-5' />
-        </button>
-      )}
-      <a className={`${button} text-amber-600`} data-tip='Grade' aria-label='Grade' href={eventUrl(event.id, 'grade')}>
-        <Icon name='scale' className='size-5' />
+  const setup: Shortcut[] = [
+    { label: 'Languages', icon: 'language', color: 'text-lime-500', href: eventUrl(event.id, 'languages') },
+    { label: 'Questions', icon: 'light-bulb', color: 'text-yellow-500', href: eventUrl(event.id, 'questions') },
+    { label: 'Teams', icon: 'user-group', color: 'text-purple-500', href: eventUrl(event.id, 'teams') },
+    {
+      label: 'Intro slides',
+      icon: 'chat-bubble-bottom-center-text',
+      color: 'text-emerald-600',
+      href: eventUrl(event.id, 'slides')
+    },
+    { label: 'Permissions', icon: 'key', color: 'text-stone-500', href: eventUrl(event.id, 'permissions') }
+  ];
+
+  const run: Shortcut[] = [
+    { label: 'Run', icon: 'play-circle', color: 'text-lime-600', href: eventUrl(event.id, 'run') },
+    {
+      label: 'Present',
+      icon: 'presentation-chart-bar',
+      color: 'text-indigo-600',
+      onClick: () => openPresenter(event.id)
+    },
+    { label: 'Grade', icon: 'scale', color: 'text-amber-600', href: eventUrl(event.id, 'grade') },
+    { label: 'Live connections', icon: 'signal', color: 'text-emerald-600', href: eventUrl(event.id, 'connections') },
+    { label: 'Results', icon: 'chart-bar', color: 'text-cyan-600', href: eventUrl(event.id, 'results') }
+  ];
+
+  const render = ({ label, icon, color, href, onClick }: Shortcut) => {
+    const props = { className: `${button} ${color}`, 'data-tip': label, 'aria-label': label };
+    const content = <Icon name={icon} className='size-5' />;
+
+    return href ? (
+      <a key={label} {...props} href={href}>
+        {content}
       </a>
-      {canManage && (
-        <a
-          className={`${button} text-emerald-600`}
-          data-tip='Live connections'
-          aria-label='Live connections'
-          href={eventUrl(event.id, 'connections')}
-        >
-          <Icon name='signal' className='size-5' />
-        </a>
-      )}
-      {canManage && (
-        <a
-          className={`${button} text-cyan-600`}
-          data-tip='Results'
-          aria-label='Results'
-          href={eventUrl(event.id, 'results')}
-        >
-          <Icon name='chart-bar' className='size-5' />
-        </a>
-      )}
+    ) : (
+      <button key={label} {...props} onClick={onClick}>
+        {content}
+      </button>
+    );
+  };
+
+  // Judges can only grade.
+  if (!canManage) {
+    return <div className='flex justify-end max-sm:-ml-2'>{run.filter((s) => s.label === 'Grade').map(render)}</div>;
+  }
+
+  return (
+    // Each group wraps as a whole on narrow screens.
+    <div className='flex flex-wrap items-center justify-end gap-y-1 max-sm:justify-start max-sm:-ml-2'>
+      <div className='flex'>{setup.map(render)}</div>
+      <div className='flex sm:border-l sm:border-base-300 sm:ml-1 sm:pl-1'>{run.map(render)}</div>
     </div>
   );
 }
