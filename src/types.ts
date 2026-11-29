@@ -326,6 +326,14 @@ export type EventCounts = {
   judges: number;
 };
 
+// How far the event's run has got, for the event list: the open question and how many are graded.
+export type RunProgress = {
+  questions: number;
+  // The number of the question on screen, or null when none is.
+  currentQuestion: number | null;
+  questionsGraded: number;
+};
+
 // An event's home page (#69): what's ready and what's missing, and whether it's live.
 export type EventOverviewResponse = {
   counts: EventCounts;
@@ -348,4 +356,6 @@ export type EventListEntry = {
   archivedAt: string | null;
   runStatus: RunStatus;
   counts: EventCounts | null;
+  // For every role, so judges see how far grading has got.
+  progress: RunProgress;
 };

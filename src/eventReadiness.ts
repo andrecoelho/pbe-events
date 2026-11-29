@@ -32,3 +32,6 @@ export function setupProblems(counts: EventCounts): string[] {
 
   return problems;
 }
+
+// '1 team', '3 teams'.
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

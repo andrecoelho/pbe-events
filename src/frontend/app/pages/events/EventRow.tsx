@@ -1,6 +1,7 @@
-import { RUN_STATUS_LABEL, setupProblems } from '@/eventReadiness';
+import { plural, RUN_STATUS_LABEL, setupProblems } from '@/eventReadiness';
 import { allTags } from '@/eventTags';
 import { eventUrl } from '@/eventUrls';
+import { openPresenter } from '@/frontend/app/pages/event/EventLayout';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
@@ -20,38 +21,113 @@ const sentence = (parts: string[]) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-// Under the name: whether the event is running or done, else what it still needs (owners and admins only).
-// Nothing for archived events.
+// Under the name, for events that aren't archived. Before the run: what it still needs, or that it's ready, and
+// its size (owners and admins only). Once it has started: its status, the question on screen and how far grading
+// has got.
 function Hint({ event }: { event: Snapshot<PBEEvent> }) {
   if (event.archivedAt) {
     return null;
   }
 
-  if (event.runStatus !== 'not_started') {
+  const { counts, progress, runStatus } = event;
+
+  if (runStatus === 'not_started') {
+    if (!counts) {
+      return null;
+    }
+
+    const problems = setupProblems(counts);
+
     return (
-      <span className={`badge badge-sm ${event.runStatus === 'completed' ? 'badge-ghost' : 'badge-success'}`}>
-        {RUN_STATUS_LABEL[event.runStatus]}
-      </span>
+      <>
+        {problems.length === 0 ? (
+          <span className='text-sm text-success'>Ready to run</span>
+        ) : (
+          <span className='text-sm text-base-content/70'>
+            <Icon name='exclamation-triangle' className='size-4 inline -mt-0.5 mr-1 text-warning' />
+            {sentence(problems)}
+          </span>
+        )}
+        <span className='text-sm text-base-content/60'>
+          {[
+            plural(counts.questions, 'question'),
+            plural(counts.teams, 'team'),
+            counts.judges === 0 ? 'no judges' : plural(counts.judges, 'judge')
+          ].join(' · ')}
+        </span>
+      </>
     );
   }
 
-  if (!event.counts) {
-    return null;
-  }
+  const live = runStatus !== 'completed';
+  const allGraded = progress.questions > 0 && progress.questionsGraded === progress.questions;
+  const details = [
+    live && progress.currentQuestion !== null && `Question ${progress.currentQuestion} of ${progress.questions}`,
+    live && counts && `${counts.teamsJoined} of ${plural(counts.teams, 'team')} joined`,
+    progress.questions > 0 && !allGraded && `${progress.questionsGraded} of ${progress.questions} graded`
+  ].filter(Boolean);
 
-  const problems = setupProblems(event.counts);
-
-  return problems.length === 0 ? (
-    <span className='text-sm text-success'>Ready to run</span>
-  ) : (
-    <span className='text-sm text-base-content/70'>
-      <Icon name='exclamation-triangle' className='size-4 inline -mt-0.5 mr-1 text-warning' />
-      {sentence(problems)}
-    </span>
+  return (
+    <>
+      <span className={`badge badge-sm ${live ? 'badge-success' : 'badge-ghost'}`}>{RUN_STATUS_LABEL[runStatus]}</span>
+      {details.length > 0 && <span className='text-sm text-base-content/70'>{details.join(' · ')}</span>}
+      {allGraded && <span className='text-sm text-success'>All graded</span>}
+    </>
   );
 }
 
-// One event in the list (#71): name (opens the event), role, creation date and, for owners and admins, a menu.
+// Shortcuts to the event's run, presenter, grading, live connections and results, with the icons and colors of the old event cards.
+function Actions({ event }: { event: Snapshot<PBEEvent> }) {
+  const canManage = event.roleId === 'owner' || event.roleId === 'admin';
+  const button =
+    'btn btn-ghost btn-sm btn-square tooltip hover:bg-base-content/5 hover:border-transparent [&:hover>svg]:brightness-75';
+
+  return (
+    <div className='flex justify-end max-sm:-ml-2'>
+      {canManage && (
+        <a className={`${button} text-lime-600`} data-tip='Run' aria-label='Run' href={eventUrl(event.id, 'run')}>
+          <Icon name='play-circle' className='size-5' />
+        </a>
+      )}
+      {canManage && (
+        <button
+          className={`${button} text-indigo-600`}
+          data-tip='Present'
+          aria-label='Present'
+          onClick={() => openPresenter(event.id)}
+        >
+          <Icon name='presentation-chart-bar' className='size-5' />
+        </button>
+      )}
+      <a className={`${button} text-amber-600`} data-tip='Grade' aria-label='Grade' href={eventUrl(event.id, 'grade')}>
+        <Icon name='scale' className='size-5' />
+      </a>
+      {canManage && (
+        <a
+          className={`${button} text-emerald-600`}
+          data-tip='Live connections'
+          aria-label='Live connections'
+          href={eventUrl(event.id, 'connections')}
+        >
+          <Icon name='signal' className='size-5' />
+        </a>
+      )}
+      {canManage && (
+        <a
+          className={`${button} text-cyan-600`}
+          data-tip='Results'
+          aria-label='Results'
+          href={eventUrl(event.id, 'results')}
+        >
+          <Icon name='chart-bar' className='size-5' />
+        </a>
+      )}
+    </div>
+  );
+}
+
+// One event in the list (#71): name (opens the event), status, role, shortcuts, creation date and, for owners and
+// admins, a menu.
 export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
   const valt = useEventsValt();
   const menuRef = useRef<HTMLUListElement>(null);
@@ -116,7 +192,10 @@ export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
 
   return (
     <li className='list-row items-center [&:not(:last-child)]:after:border-base-300'>
-      <div className={`w-1.5 self-stretch rounded-full ${roleGradients[event.roleId]}`} aria-hidden='true' />
+      <div
+        className={`w-1.5 self-stretch rounded-full max-sm:row-span-2 ${roleGradients[event.roleId]}`}
+        aria-hidden='true'
+      />
       <div className='min-w-0'>
         <div className='flex items-center gap-2 min-w-0'>
           <a
@@ -146,10 +225,16 @@ export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
           )}
         </div>
       </div>
-      <span className={`badge badge-sm capitalize w-16 ${roleBadgeColors[event.roleId]}`}>{event.roleId}</span>
-      <span className='text-sm text-base-content/60 whitespace-nowrap hidden sm:inline w-36 text-right'>
-        Created {dateFormat.format(new Date(event.createdAt))}
-      </span>
+      {/* Under the name on phones, so the name keeps the row's width. */}
+      <div className='flex flex-col items-end gap-1 max-sm:row-start-2 max-sm:col-start-2 max-sm:items-start'>
+        <Actions event={event} />
+        <div className='flex items-center gap-3'>
+          <span className={`badge badge-sm capitalize w-16 ${roleBadgeColors[event.roleId]}`}>{event.roleId}</span>
+          <span className='text-sm text-base-content/60 whitespace-nowrap hidden sm:inline'>
+            Created {dateFormat.format(new Date(event.createdAt))}
+          </span>
+        </div>
+      </div>
       {canEdit ? (
         // One grid cell for the button and its menu (the menu shows in the top layer).
         <div className='flex'>

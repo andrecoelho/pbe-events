@@ -4,13 +4,11 @@ import { EventHomeValt, REFRESH_MS } from '@/frontend/app/pages/event/eventHomeV
 import { alertModal } from '@/frontend/components/AlertModal';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
-import { RUN_STATUS_LABEL, setupProblems } from '@/eventReadiness';
+import { plural, RUN_STATUS_LABEL, setupProblems } from '@/eventReadiness';
 import { eventUrl } from '@/eventUrls';
 import type { EventCounts, RunStatus } from '@/types';
 import { memo, useEffect, useMemo, type ReactNode } from 'react';
 import { useSnapshot } from 'valtio';
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 type ItemState = 'ready' | 'missing' | 'warning' | 'optional';
 

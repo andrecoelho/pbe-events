@@ -66,7 +66,8 @@ describe.skipIf(!isLocalDatabase())('getEventCounts', () => {
         slides: 0,
         judges: 0
       },
-      runStatus: 'not_started'
+      runStatus: 'not_started',
+      progress: { questions: 0, currentQuestion: null, questionsGraded: 0 }
     });
   });
 
@@ -90,6 +91,26 @@ describe.skipIf(!isLocalDatabase())('getEventCounts', () => {
     expect(counts.questionsMissingTranslations).toBe(2);
     expect(counts.teams).toBe(2);
     expect(counts.teamsJoined).toBe(1);
+  });
+
+  test('reports the question on screen and how many questions are graded', async () => {
+    const eventId = await makeEvent();
+    const en = await addLanguage(eventId, 'en');
+
+    await addQuestion(eventId, 1, [en]);
+    await addQuestion(eventId, 2, [en]);
+    await addQuestion(eventId, 3, [en]);
+    await sql`UPDATE questions SET graded = true WHERE id = ${`${eventId}-q1`}`;
+    await sql`
+      INSERT INTO runs (event_id, status, active_item)
+      VALUES (${eventId}, 'in_progress', ${{ type: 'question', number: 2 }}::jsonb)
+    `;
+
+    expect((await getEventCounts(eventId)).progress).toEqual({ questions: 3, currentQuestion: 2, questionsGraded: 1 });
+
+    await sql`UPDATE runs SET active_item = ${{ type: 'blank' }}::jsonb WHERE event_id = ${eventId}`;
+
+    expect((await getEventCounts(eventId)).progress.currentQuestion).toBeNull();
   });
 
   test('counts several events at once and leaves out unknown ids', async () => {

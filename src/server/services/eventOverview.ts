@@ -1,10 +1,11 @@
 // What events have so far, for the event home page (#69) and the event list's hint (#71).
-import type { EventCounts, RunStatus } from '@/types';
+import type { EventCounts, RunProgress, RunStatus } from '@/types';
 import { sql } from 'bun';
 
 export interface EventCountsWithStatus {
   counts: EventCounts;
   runStatus: RunStatus;
+  progress: RunProgress;
 }
 
 interface Row {
@@ -17,6 +18,8 @@ interface Row {
   slides: number;
   judges: number;
   run_status: RunStatus;
+  questions_graded: number;
+  current_question: number | null;
 }
 
 // Each event's counts and run status, by event id. Events that don't exist are left out.
@@ -43,7 +46,12 @@ export async function getEventCountsFor(eventIds: string[]): Promise<Map<string,
       (SELECT count(*)::int FROM teams WHERE event_id = e.id AND device_token_hash IS NOT NULL) AS teams_joined,
       (SELECT count(*)::int FROM slides WHERE event_id = e.id) AS slides,
       (SELECT count(*)::int FROM permissions WHERE event_id = e.id AND role_id = 'judge') AS judges,
-      coalesce((SELECT status FROM runs WHERE event_id = e.id), 'not_started') AS run_status
+      coalesce((SELECT status FROM runs WHERE event_id = e.id), 'not_started') AS run_status,
+      (SELECT count(*)::int FROM questions WHERE event_id = e.id AND graded) AS questions_graded,
+      (
+        SELECT (active_item->>'number')::int FROM runs
+        WHERE event_id = e.id AND active_item->>'type' = 'question'
+      ) AS current_question
     FROM events e
     WHERE e.id IN ${sql(eventIds)}
   `;
@@ -61,7 +69,12 @@ export async function getEventCountsFor(eventIds: string[]): Promise<Map<string,
           slides: row.slides,
           judges: row.judges
         },
-        runStatus: row.run_status
+        runStatus: row.run_status,
+        progress: {
+          questions: row.questions,
+          currentQuestion: row.current_question,
+          questionsGraded: row.questions_graded
+        }
       }
     ])
   );

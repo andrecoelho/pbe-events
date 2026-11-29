@@ -49,7 +49,8 @@ export const eventsRoutes: Routes = {
           tags: event.tags,
           archivedAt: event.archived_at?.toISOString() ?? null,
           runStatus: counts.get(event.id)?.runStatus ?? 'not_started',
-          counts: MANAGER_ROLES.includes(event.role_id) ? (counts.get(event.id)?.counts ?? null) : null
+          counts: MANAGER_ROLES.includes(event.role_id) ? (counts.get(event.id)?.counts ?? null) : null,
+          progress: counts.get(event.id)?.progress ?? { questions: 0, currentQuestion: null, questionsGraded: 0 }
         }))
       };
     }),

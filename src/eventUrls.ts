@@ -8,6 +8,7 @@ export const EVENT_SECTIONS = [
   'slides',
   'permissions',
   'run',
+  'connections',
   'grade',
   'results'
 ] as const;

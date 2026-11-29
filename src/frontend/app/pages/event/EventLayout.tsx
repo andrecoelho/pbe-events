@@ -15,6 +15,7 @@ const SECTIONS: { id: EventSection; label: string; roles: EventRoleId[]; group?:
   { id: 'slides', label: 'Slides', roles: MANAGERS },
   { id: 'permissions', label: 'Permissions', roles: MANAGERS },
   { id: 'run', label: 'Run', roles: MANAGERS, group: true },
+  { id: 'connections', label: 'Connections', roles: MANAGERS },
   { id: 'grade', label: 'Grade', roles: EVERYONE },
   { id: 'results', label: 'Results', roles: MANAGERS }
 ];

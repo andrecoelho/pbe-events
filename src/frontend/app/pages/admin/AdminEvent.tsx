@@ -125,11 +125,13 @@ function Management({ eventId, myRole }: { eventId: string; myRole: string | nul
   );
 }
 
-function EventPage() {
+// An event's live connections: the run's state, who is connected, its teams' devices and its people. Shown inside
+// Admin (/admin/events/:id, with super admins' tools) and in the event's Connections tab (`inEvent`), where the
+// navbar's breadcrumbs and the tabs stand in for the back link, the name and the Run link.
+export function EventConnections({ eventId, inEvent = false }: { eventId: string; inEvent?: boolean }) {
   const valt = useAdminValt();
   const snap = useSnapshot(valt.store.event);
   const { isSuperAdmin } = useSnapshot(useAppValt().store).user;
-  const eventId = eventIdFromUrl();
 
   useEffect(() => valt.poll(() => valt.loadEvent(eventId)), [valt, eventId]);
 
@@ -140,7 +142,7 @@ function EventPage() {
   if (!snap.data) {
     return (
       <div className='flex flex-col gap-4 max-w-6xl'>
-        <BackLink />
+        {!inEvent && <BackLink />}
         <div role='alert' className='alert alert-error'>
           {snap.error}
         </div>
@@ -190,29 +192,32 @@ function EventPage() {
 
   return (
     <div className='flex flex-col gap-6 max-w-6xl'>
-      <div className='flex flex-col gap-2'>
-        <BackLink />
-        <div className='flex flex-wrap items-center gap-3'>
-          <h2 className='text-2xl font-bold'>{event.name}</h2>
-          {live && <span className={`badge ${RUN_STATUS[live.runStatus][1]}`}>{RUN_STATUS[live.runStatus][0]}</span>}
-          {live?.activeItem && <span className='text-base-content/70'>{live.activeItem}</span>}
-          <span className='flex-1' />
-          {live && (
-            <button
-              className='btn btn-sm btn-warning tooltip tooltip-bottom'
-              data-tip='Reconnects every screen and reloads the event from the database'
-              onClick={handleReset}
-            >
-              Reset in memory
-            </button>
-          )}
-          {canRun && (
-            <a className='btn btn-sm' href={eventUrl(event.id, 'run')}>
-              Open the Run screen
-            </a>
-          )}
+      {/* In the event's tab, nothing is left in the header when the event isn't open. */}
+      {(!inEvent || live) && (
+        <div className='flex flex-col gap-2'>
+          {!inEvent && <BackLink />}
+          <div className='flex flex-wrap items-center gap-3'>
+            {!inEvent && <h2 className='text-2xl font-bold'>{event.name}</h2>}
+            {live && <span className={`badge ${RUN_STATUS[live.runStatus][1]}`}>{RUN_STATUS[live.runStatus][0]}</span>}
+            {live?.activeItem && <span className='text-base-content/70'>{live.activeItem}</span>}
+            <span className='flex-1' />
+            {live && (
+              <button
+                className='btn btn-sm btn-warning tooltip tooltip-bottom'
+                data-tip='Reconnects every screen and reloads the event from the database'
+                onClick={handleReset}
+              >
+                Reset in memory
+              </button>
+            )}
+            {canRun && !inEvent && (
+              <a className='btn btn-sm' href={eventUrl(event.id, 'run')}>
+                Open the Run screen
+              </a>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {snap.error && (
         <div role='alert' className='alert alert-error'>
@@ -354,7 +359,7 @@ function EventPage() {
         )}
       </section>
 
-      {isSuperAdmin && <Management eventId={event.id} myRole={myRole} />}
+      {isSuperAdmin && !inEvent && <Management eventId={event.id} myRole={myRole} />}
     </div>
   );
 }
@@ -364,7 +369,7 @@ export function AdminEvent() {
 
   return (
     <AdminLayout tab={isSuperAdmin ? 'events' : 'connections'}>
-      <EventPage />
+      <EventConnections eventId={eventIdFromUrl()} />
     </AdminLayout>
   );
 }
