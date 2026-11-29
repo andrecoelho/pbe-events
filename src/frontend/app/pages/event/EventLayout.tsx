@@ -22,11 +22,14 @@ const SECTIONS: { id: EventSection; label: string; roles: EventRoleId[]; group?:
 // The sections the role can open, for the menu and the event's landing page.
 export const sectionsFor = (roleId: EventRoleId) => SECTIONS.filter((s) => s.roles.includes(roleId));
 
+// A section's name in the menu and the navbar's breadcrumbs.
+export const sectionLabel = (id: EventSection) => SECTIONS.find((s) => s.id === id)?.label ?? id;
+
 // Opens the presenter screen in its own window.
 export const openPresenter = (eventId: string) =>
   window.open(`/event-run/presenter?eventId=${eventId}`, '_blank', 'width=800,height=600,popup=yes');
 
-// The event workspace's frame (#15): breadcrumbs (#70), a menu of the event's sections and the section's page.
+// The event workspace's frame (#15): a menu of the event's sections and the section's page.
 export const EventLayout = memo(({ section, Page }: { section: EventSection | null; Page: ElementType }) => {
   const appValt = useAppValt();
   const snap = useSnapshot(appValt.store);
@@ -58,46 +61,12 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
 
   const sections = sectionsFor(event.roleId);
   const canPresent = MANAGERS.includes(event.roleId);
-  const current = SECTIONS.find((s) => s.id === section);
 
   return (
     <div className='flex-1 min-h-0 flex flex-col'>
-      <nav aria-label='Event' className='flex-none bg-base-200 px-8 border-b border-base-300'>
-        <div className='flex items-center gap-4 pt-2'>
-          <div className='breadcrumbs text-sm py-0 flex-1 min-w-0'>
-            <ul>
-              <li>
-                <a href='/'>Events</a>
-              </li>
-              <li className='min-w-0'>
-                {current ? (
-                  <a href={eventUrl(eventId)} className='truncate max-w-64 inline-block' title={event.name}>
-                    {event.name}
-                  </a>
-                ) : (
-                  <span aria-current='page' className='truncate max-w-64 inline-block' title={event.name}>
-                    {event.name}
-                  </span>
-                )}
-              </li>
-              {current && (
-                <li>
-                  {/* The section's name is the page's heading. */}
-                  <h1 aria-current='page' className='font-semibold'>
-                    {current.label}
-                  </h1>
-                </li>
-              )}
-            </ul>
-          </div>
-          {canPresent && (
-            <button className='btn btn-ghost btn-sm flex-none' onClick={() => openPresenter(eventId)}>
-              <Icon name='presentation-chart-bar' className='size-4' />
-              Present
-            </button>
-          )}
-        </div>
-        <div role='tablist' className='tabs tabs-border flex-nowrap overflow-x-auto -ml-3'>
+      {/* The breadcrumbs (#70) are in the navbar. */}
+      <nav aria-label='Event' className='flex-none bg-base-200 px-8 border-b border-base-300 flex items-center gap-4'>
+        <div role='tablist' className='tabs tabs-border flex-nowrap overflow-x-auto -ml-3 flex-1 min-w-0'>
           {sections.map((s) => (
             <a
               key={s.id}
@@ -110,6 +79,12 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
             </a>
           ))}
         </div>
+        {canPresent && (
+          <button className='btn btn-ghost btn-sm flex-none' onClick={() => openPresenter(eventId)}>
+            <Icon name='presentation-chart-bar' className='size-4' />
+            Present
+          </button>
+        )}
       </nav>
       <div className='flex-1 min-h-0 flex flex-col'>
         <Page />

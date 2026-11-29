@@ -71,7 +71,7 @@ export function App() {
   return (
     <AppValtContext.Provider value={appValt}>
       <div className='absolute inset-0 flex flex-col'>
-        <NavBar />
+        <NavBar pathname={window.location.pathname} />
         <AnnouncementBanner />
         <Page />
       </div>

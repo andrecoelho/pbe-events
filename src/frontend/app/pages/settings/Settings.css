@@ -19,13 +19,6 @@
   width: 100%;
 }
 
-.Settings__title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  margin-bottom: 2rem;
-  color: var(--color-base-100);
-}
-
 .Settings__section {
   background: var(--color-base-200);
   border-radius: 0.5rem;

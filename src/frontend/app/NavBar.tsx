@@ -1,11 +1,68 @@
 import logo from '@/assets/PBE-logo_600px.png';
 import { useAppValt } from '@/frontend/app/appValt';
+import { sectionLabel } from '@/frontend/app/pages/event/EventLayout';
+import { EVENT_SECTIONS, eventIdFromPath, eventUrl, type EventSection } from '@/eventUrls';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { Avatar } from '@/frontend/components/Avatar';
 import { memo, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { useSnapshot } from 'valtio';
 
-export const NavBar = memo(() => {
+// The navbar's title, from the page's path: a breadcrumb on event pages, otherwise "PBE <page>".
+const NavTitle = ({ pathname }: { pathname: string }) => {
+  const snap = useSnapshot(useAppValt().store);
+  const eventId = eventIdFromPath(pathname);
+
+  if (!eventId) {
+    const page =
+      pathname === '/'
+        ? 'Events'
+        : pathname.startsWith('/admin')
+          ? 'Admin'
+          : pathname.startsWith('/settings')
+            ? 'Settings'
+            : null;
+
+    return <h1 className='text-2xl font-bold ml-4'>{page ? `PBE ${page}` : 'PBE'}</h1>;
+  }
+
+  const event = snap.currentEvent?.id === eventId ? snap.currentEvent : null;
+  const last = pathname.replace(/\/$/, '').split('/').at(-1) as EventSection;
+  const section = EVENT_SECTIONS.includes(last) ? last : null;
+
+  return (
+    <nav aria-label='Breadcrumbs' className='breadcrumbs text-lg ml-4 py-0 min-w-0'>
+      <ul>
+        <li>
+          <a href='/'>Events</a>
+        </li>
+        {event && (
+          <li className='min-w-0'>
+            {section ? (
+              <a href={eventUrl(eventId)} className='truncate max-w-64 inline-block' title={event.name}>
+                {event.name}
+              </a>
+            ) : (
+              <span aria-current='page' className='truncate max-w-64 inline-block' title={event.name}>
+                {event.name}
+              </span>
+            )}
+          </li>
+        )}
+        {event && section && (
+          <li>
+            {/* The section's name is the page's heading. */}
+            <h1 aria-current='page' className='font-bold'>
+              {sectionLabel(section)}
+            </h1>
+          </li>
+        )}
+      </ul>
+    </nav>
+  );
+};
+
+// The page's path comes in as a prop so the navbar re-renders when App moves to another page.
+export const NavBar = memo(({ pathname }: { pathname: string }) => {
   const appValt = useAppValt();
   const snap = useSnapshot(appValt.store);
   const menuRef = useRef<HTMLUListElement>(null);
@@ -31,10 +88,7 @@ export const NavBar = memo(() => {
       <a href='/' className='flex-none'>
         <img src={logo} className='h-8' />
       </a>
-      <span className='text-2xl font-bold ml-4'>Pathfinder Bible Experience</span>
-      <a href='/' className='btn btn-ghost ml-6'>
-        Events
-      </a>
+      <NavTitle pathname={pathname} />
       <div className='flex-1' />
       <div className='flex-none'>
         <button

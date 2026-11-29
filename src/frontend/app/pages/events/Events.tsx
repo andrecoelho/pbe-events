@@ -47,7 +47,7 @@ export const Events = memo(() => {
       <div className='bg-base-100/95 flex-1 overflow-auto p-8'>
         <div className='max-w-4xl mx-auto'>
           <div className='flex flex-wrap items-center gap-4 mb-6'>
-            <h1 className='text-3xl font-bold flex-1'>Events</h1>
+            <div className='flex-1' />
             {snap.events.length > 0 && (
               <label className='input w-64'>
                 <Icon name='magnifying-glass' className='size-4 opacity-50' />

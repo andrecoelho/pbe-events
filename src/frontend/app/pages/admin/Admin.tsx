@@ -18,25 +18,44 @@ export type AdminTab = 'connections' | 'events' | 'users' | 'health' | 'announce
 
 const init = () => new AdminValt();
 
-// The admin page's frame: title, tabs and the section's content. Super admins and event admins get past it.
+// The admin page's frame: tabs and the section's content. Super admins and event admins get past it.
 export function AdminLayout({ tab, children }: { tab: AdminTab; children: ReactNode }) {
   const superAdminOnly = TABS.find((t) => t.id === tab)?.superAdminOnly;
   const appValt = useAppValt();
   const appSnap = useSnapshot(appValt.store);
   const valt = useMemo(init, []);
 
+  if (!appSnap.user.isEventAdmin) {
+    return (
+      <div className='bg-base-100/95 flex-1 overflow-auto p-8'>
+        <div role='status' className='alert max-w-xl'>
+          You’re not an admin of any event. This page shows the live connections of the events you own or are an admin
+          of.
+        </div>
+      </div>
+    );
+  }
+
+  // The tabs bar matches the event workspace's (EventLayout).
   return (
-    <div className='bg-base-100/95 flex-1 overflow-auto p-8 pt-4'>
-      <h1 className='text-3xl font-bold mb-4'>Admin</h1>
-      {appSnap.user.isEventAdmin ? (
-        <AdminValtContext.Provider value={valt}>
-          <div role='tablist' className='tabs tabs-border mb-6'>
+    <AdminValtContext.Provider value={valt}>
+      <div className='flex-1 min-h-0 flex flex-col'>
+        <nav aria-label='Admin' className='flex-none bg-base-200 px-8 border-b border-base-300'>
+          <div role='tablist' className='tabs tabs-border flex-nowrap overflow-x-auto -ml-3'>
             {TABS.filter((t) => appSnap.user.isSuperAdmin || !t.superAdminOnly).map((t) => (
-              <a key={t.id} role='tab' href={t.href} className={`tab ${t.id === tab ? 'tab-active' : ''}`}>
+              <a
+                key={t.id}
+                role='tab'
+                href={t.href}
+                aria-current={t.id === tab ? 'page' : undefined}
+                className={`tab whitespace-nowrap ${t.id === tab ? 'tab-active' : ''}`}
+              >
                 {t.label}
               </a>
             ))}
           </div>
+        </nav>
+        <div className='bg-base-100/95 flex-1 overflow-auto p-8'>
           {superAdminOnly && !appSnap.user.isSuperAdmin ? (
             <div role='status' className='alert max-w-xl'>
               Only super admins can see this section.
@@ -44,14 +63,9 @@ export function AdminLayout({ tab, children }: { tab: AdminTab; children: ReactN
           ) : (
             children
           )}
-        </AdminValtContext.Provider>
-      ) : (
-        <div role='status' className='alert max-w-xl'>
-          You’re not an admin of any event. This page shows the live connections of the events you own or are an admin
-          of.
         </div>
-      )}
-    </div>
+      </div>
+    </AdminValtContext.Provider>
   );
 }
 

@@ -170,8 +170,6 @@ export const Settings = memo(() => {
     <SettingsValtContext.Provider value={valt}>
       <div className='Settings'>
         <div className='Settings__content'>
-          <h1 className='Settings__title'>Account Settings</h1>
-
           {/* Avatar Section */}
           <div className='Settings__section'>
             <h2 className='Settings__section-title'>Profile Picture</h2>
