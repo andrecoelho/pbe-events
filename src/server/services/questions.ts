@@ -1,5 +1,6 @@
 // Questions and their translations. Callers check permissions first.
 import type { LanguageDefinition, QuestionImport, QuestionTranslation } from '@/server/questionsFile';
+import { fillInTheBlankPoints } from '@/fillInTheBlank';
 import { badRequest, conflict } from '@/server/http/route';
 import { sql } from 'bun';
 
@@ -37,6 +38,33 @@ async function shiftNumbers(tx: Tx, eventId: string, from: number, to: number, b
     WHERE event_id = ${eventId} AND number >= ${from} AND number <= ${to}
   `;
   await tx`UPDATE questions SET number = -number WHERE event_id = ${eventId} AND number < 0`;
+}
+
+// Sets each Fill in the blank question's points to its blank count (#63), for one question or a whole event.
+// Callers run it after anything that changes an FB question's prompts or makes a question FB.
+export async function syncBlankPoints(where: { questionId: string } | { eventId: string }, tx: Tx | typeof sql = sql) {
+  const rows: { id: string; max_points: number; prompts: string[] }[] =
+    'questionId' in where
+      ? await tx`
+          SELECT q.id, q.max_points, coalesce(array_agg(t.prompt) FILTER (WHERE t.id IS NOT NULL), '{}') AS prompts
+          FROM questions q LEFT JOIN translations t ON t.question_id = q.id
+          WHERE q.id = ${where.questionId} AND q.type = 'FB'
+          GROUP BY q.id
+        `
+      : await tx`
+          SELECT q.id, q.max_points, coalesce(array_agg(t.prompt) FILTER (WHERE t.id IS NOT NULL), '{}') AS prompts
+          FROM questions q LEFT JOIN translations t ON t.question_id = q.id
+          WHERE q.event_id = ${where.eventId} AND q.type = 'FB'
+          GROUP BY q.id
+        `;
+
+  for (const row of rows) {
+    const points = fillInTheBlankPoints(row.prompts);
+
+    if (points !== row.max_points) {
+      await tx`UPDATE questions SET max_points = ${points} WHERE id = ${row.id}`;
+    }
+  }
 }
 
 export async function getQuestion(questionId: string): Promise<Question | null> {
@@ -136,6 +164,8 @@ export async function createQuestion(
   const id = Bun.randomUUIDv7();
   // A new TF question starts as False.
   const trueFalseAnswer = question.type === 'TF' ? false : null;
+  // A new FB question has no prompt yet, so no blanks: 1 point until it has some (#63).
+  const maxPoints = question.type === 'FB' ? 1 : question.maxPoints;
 
   const number = await sql.begin(async (tx) => {
     let newNumber: number;
@@ -152,14 +182,14 @@ export async function createQuestion(
 
     await tx`
       INSERT INTO questions (id, number, type, max_points, seconds, true_false_answer, event_id)
-      VALUES (${id}, ${newNumber}, ${question.type}, ${question.maxPoints}, ${question.seconds}, ${trueFalseAnswer},
+      VALUES (${id}, ${newNumber}, ${question.type}, ${maxPoints}, ${question.seconds}, ${trueFalseAnswer},
         ${eventId})
     `;
 
     return newNumber;
   });
 
-  return { id, number, type: question.type, maxPoints: question.maxPoints, seconds: question.seconds, trueFalseAnswer };
+  return { id, number, type: question.type, maxPoints, seconds: question.seconds, trueFalseAnswer };
 }
 
 // Changes the given fields. A new number moves the question there and shifts the ones in between.
@@ -173,6 +203,10 @@ export async function updateQuestion(
 
   if (changes.trueFalseAnswer !== undefined && type !== 'TF') {
     throw badRequest('Only a True/False question has a true/false answer.');
+  }
+
+  if (changes.maxPoints !== undefined && type === 'FB') {
+    throw badRequest('A fill in the blank question is worth 1 point per blank, so its points can’t be set.');
   }
 
   const trueFalseAnswer =
@@ -201,6 +235,9 @@ export async function updateQuestion(
           true_false_answer = ${trueFalseAnswer}
       WHERE id = ${question.id}
     `;
+
+    // A question that becomes FB is worth its blanks.
+    await syncBlankPoints({ questionId: question.id }, tx);
   });
 }
 
@@ -417,25 +454,34 @@ export async function addTranslation(translation: {
 }) {
   const id = Bun.randomUUIDv7();
 
-  await sql`
-    INSERT INTO translations (id, prompt, answer, clarification, language_id, question_id)
-    VALUES (${id}, ${translation.prompt}, ${translation.answer}, ${translation.clarification ?? null},
-      ${translation.languageId}, ${translation.questionId})
-  `;
+  await sql.begin(async (tx) => {
+    await tx`
+      INSERT INTO translations (id, prompt, answer, clarification, language_id, question_id)
+      VALUES (${id}, ${translation.prompt}, ${translation.answer}, ${translation.clarification ?? null},
+        ${translation.languageId}, ${translation.questionId})
+    `;
+    await syncBlankPoints({ questionId: translation.questionId }, tx);
+  });
 
   return id;
 }
 
 export async function updateTranslation(translation: Translation) {
-  await sql`
-    UPDATE translations
-    SET prompt = ${translation.prompt}, answer = ${translation.answer}, clarification = ${translation.clarification}
-    WHERE id = ${translation.id}
-  `;
+  await sql.begin(async (tx) => {
+    await tx`
+      UPDATE translations
+      SET prompt = ${translation.prompt}, answer = ${translation.answer}, clarification = ${translation.clarification}
+      WHERE id = ${translation.id}
+    `;
+    await syncBlankPoints({ questionId: translation.question_id }, tx);
+  });
 }
 
-export async function deleteTranslation(translationId: string) {
-  await sql`DELETE FROM translations WHERE id = ${translationId}`;
+export async function deleteTranslation(translation: Pick<Translation, 'id' | 'question_id'>) {
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM translations WHERE id = ${translation.id}`;
+    await syncBlankPoints({ questionId: translation.question_id }, tx);
+  });
 }
 
 // Used by the live run. Not yet scoped to an event: #43 adds that for the WebSocket writes.

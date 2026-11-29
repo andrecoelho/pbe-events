@@ -150,7 +150,8 @@ export const questionsRoutes: Routes = {
       return {
         message: 'Questions and languages imported successfully',
         languageCount: validation.languages!.length,
-        questionCount: validation.questions!.length
+        questionCount: validation.questions!.length,
+        warnings: validation.warnings ?? []
       };
     })
   },
@@ -215,7 +216,7 @@ export const questionsRoutes: Routes = {
     }),
 
     DELETE: route(translationManagers(), async ({ translation }) => {
-      await deleteTranslation(translation.id);
+      await deleteTranslation(translation);
       return {};
     })
   }

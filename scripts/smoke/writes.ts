@@ -169,6 +169,16 @@ await call(demo, 'GET', `${ev}/questions`);
 await call(demo, 'GET', `${ev}/questions/export`);
 await call(demo, 'DELETE', `/api/questions/translations/${tr1}`);
 await call(demo, 'DELETE', `/api/questions/${q2}`);
+// Fill in the blank is 1 point per blank (#63): the given maxPoints is ignored and can't be set later.
+const q3 = (await call(demo, 'POST', `${ev}/questions`, { type: 'FB', maxPoints: 5, seconds: 20 })).question.id;
+await call(demo, 'POST', `/api/questions/${q3}/translations`, {
+  languageCode: 'en',
+  prompt: '__ and __',
+  answer: 'a | b'
+});
+await call(demo, 'PATCH', `/api/questions/${q3}`, { maxPoints: 7 });
+await call(demo, 'GET', `${ev}/questions`);
+await call(demo, 'DELETE', `/api/questions/${q3}`);
 await call(demo, 'DELETE', `/api/questions/nope`);
 await call(demo, 'GET', `${ev}/questions`);
 

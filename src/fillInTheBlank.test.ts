@@ -1,4 +1,10 @@
-import { answerParts, blankCountMismatch, countBlanks, translationProblem } from '@/fillInTheBlank';
+import {
+  answerParts,
+  blankCountMismatch,
+  countBlanks,
+  fillInTheBlankPoints,
+  translationProblem
+} from '@/fillInTheBlank';
 import { describe, expect, test } from 'bun:test';
 
 describe('countBlanks', () => {
@@ -52,5 +58,14 @@ describe('blankCountMismatch', () => {
         { lang: 'es', prompt: '__' }
       ])
     ).toBe('en: 2, es: 1');
+  });
+});
+
+describe('fillInTheBlankPoints', () => {
+  test('is 1 point per blank, the largest count when languages disagree, and at least 1', () => {
+    expect(fillInTheBlankPoints(['__, __ and __', '__, __ y __'])).toBe(3);
+    expect(fillInTheBlankPoints(['__ and __', '__'])).toBe(2);
+    expect(fillInTheBlankPoints(['No blanks'])).toBe(1);
+    expect(fillInTheBlankPoints([])).toBe(1);
   });
 });

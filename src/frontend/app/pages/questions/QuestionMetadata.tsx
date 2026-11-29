@@ -1,6 +1,7 @@
 import { reportFailure } from '@/frontend/utils/api';
 import { memo } from 'react';
 import { useSnapshot } from 'valtio';
+import { countBlanks } from '@/fillInTheBlank';
 import { useQuestionsValt, type QuestionType } from './questionsValt';
 
 const QUESTION_TYPES = [
@@ -35,6 +36,10 @@ export const QuestionMetadata = memo(() => {
   };
 
   const isTrueFalse = question.type === 'TF';
+  const isFillInTheBlank = question.type === 'FB';
+  const blanks = isFillInTheBlank
+    ? Math.max(0, ...Object.values(question.translations).map((t) => countBlanks(t.prompt)))
+    : 0;
   const answerIsTrue = question.trueFalseAnswer === true;
 
   return (
@@ -58,18 +63,25 @@ export const QuestionMetadata = memo(() => {
           </select>
         </div>
 
-        {/* Max Points */}
+        {/* Max Points: set by the blanks for Fill in the blank (#63) */}
         <div>
           <label className='label'>
             <span className='label-text font-semibold'>Max Points</span>
           </label>
-          <input
-            type='number'
-            className='input input-bordered w-full'
-            min='1'
-            value={question.maxPoints}
-            onChange={(e) => handleMaxPointsChange(Number(e.target.value))}
-          />
+          {isFillInTheBlank ? (
+            <div className='input input-bordered w-full bg-base-200' title='Fill in the blank is 1 point per blank'>
+              {blanks} {blanks === 1 ? 'blank' : 'blanks'} · {question.maxPoints}{' '}
+              {question.maxPoints === 1 ? 'point' : 'points'}
+            </div>
+          ) : (
+            <input
+              type='number'
+              className='input input-bordered w-full'
+              min='1'
+              value={question.maxPoints}
+              onChange={(e) => handleMaxPointsChange(Number(e.target.value))}
+            />
+          )}
         </div>
 
         {/* Seconds */}

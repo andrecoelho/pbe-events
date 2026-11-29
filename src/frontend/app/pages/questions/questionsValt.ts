@@ -1,4 +1,4 @@
-import { blankCountMismatch, translationProblem } from '@/fillInTheBlank';
+import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
 import { api, NO_CONNECTION, type Outcome } from '@/frontend/utils/api';
 import { createContext, useContext } from 'react';
 import { proxy, type Snapshot } from 'valtio';
@@ -72,7 +72,7 @@ export function fillInTheBlankIssues(question: Snapshot<Question>) {
   return { problems, mismatch, any: mismatch !== null || Object.keys(problems).length > 0 };
 }
 
-export type ImportResult = { ok: true } | { ok: false; error?: string; conflict?: ImportConflict };
+export type ImportResult = { ok: true; warnings: string[] } | { ok: false; error?: string; conflict?: ImportConflict };
 
 export class QuestionsValt {
   store: QuestionsStore;
@@ -172,6 +172,13 @@ export class QuestionsValt {
 
     if (updates.prompt !== undefined) {
       translationInStore.prompt = updates.prompt;
+
+      // The server sets a Fill in the blank question's points from its blanks; show the same as it's typed.
+      if (questionInStore.type === 'FB') {
+        questionInStore.maxPoints = fillInTheBlankPoints(
+          Object.values(questionInStore.translations).map((t) => t.prompt)
+        );
+      }
     }
 
     if (updates.answer !== undefined) {
@@ -323,6 +330,13 @@ export class QuestionsValt {
       questionInStore.type = updates.type ?? questionInStore.type;
       questionInStore.maxPoints = updates.maxPoints ?? questionInStore.maxPoints;
       questionInStore.seconds = updates.seconds ?? questionInStore.seconds;
+
+      // As on the server: a question that becomes FB is worth its blanks (#63).
+      if (questionInStore.type === 'FB') {
+        questionInStore.maxPoints = fillInTheBlankPoints(
+          Object.values(questionInStore.translations).map((t) => t.prompt)
+        );
+      }
 
       // As on the server: a question that becomes TF starts as False unless it had an answer before.
       if (updates.trueFalseAnswer !== undefined) {
@@ -502,7 +516,7 @@ export class QuestionsValt {
     if (result.ok) {
       // Reload questions after successful import
       await this.init(this.store.eventId);
-      return { ok: true };
+      return { ok: true, warnings: (result.data as { warnings?: string[] }).warnings ?? [] };
     }
 
     if (result.status === 409) {

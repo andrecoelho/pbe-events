@@ -1,3 +1,4 @@
+import { syncBlankPoints } from '@/server/services/questions';
 import { sql } from 'bun';
 
 export interface Language {
@@ -58,6 +59,10 @@ export async function updateLanguage(eventId: string, languageId: string, code: 
   return rows.length > 0;
 }
 
+// Its translations go with it, so the event's Fill in the blank points are recounted (#63).
 export async function deleteLanguage(eventId: string, languageId: string) {
-  await sql`DELETE FROM languages WHERE id = ${languageId} AND event_id = ${eventId}`;
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM languages WHERE id = ${languageId} AND event_id = ${eventId}`;
+    await syncBlankPoints({ eventId }, tx);
+  });
 }

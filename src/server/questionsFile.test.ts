@@ -166,6 +166,33 @@ questions:
       expect(result.error).toContain('(en): The prompt has no blanks');
     });
 
+    test('sets the points to 1 per blank and warns when the file said otherwise (#63)', () => {
+      const translations = [
+        { lang: 'en', prompt: '____ and ____', answer: 'a | b' },
+        { lang: 'es', prompt: '____ y ____', answer: 'a | b' }
+      ];
+      const stated = validateQuestionsData(file(translations));
+      const left = validateQuestionsData({
+        ...file(translations),
+        questions: [{ type: 'FB', seconds: 30, translations }]
+      });
+
+      expect(stated.questions?.[0]?.maxPoints).toBe(2);
+      expect(stated.warnings).toEqual([]);
+      expect(left.error).toBeUndefined();
+      expect(left.questions?.[0]?.maxPoints).toBe(2);
+
+      const wrong = validateQuestionsData({
+        ...file(translations),
+        questions: [{ type: 'FB', maxPoints: 8, seconds: 30, translations }]
+      });
+
+      expect(wrong.questions?.[0]?.maxPoints).toBe(2);
+      expect(wrong.warnings).toEqual([
+        'Question 1 ("____ and ____"): 2 points, not 8, since fill in the blank is 1 point per blank.'
+      ]);
+    });
+
     test('rejects languages with different numbers of blanks', () => {
       const result = validateQuestionsData(
         file([

@@ -1,5 +1,5 @@
 // The YAML questions file (docs/QUESTIONS_IMPORT_API.md): its types and validation.
-import { blankCountMismatch, translationProblem } from '@/fillInTheBlank';
+import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
 import type { QuestionType } from '@/types';
 
 // Types for the YAML import
@@ -36,6 +36,8 @@ export interface QuestionsFileFormat {
 export function validateQuestionsData(data: unknown): {
   valid: boolean;
   error?: string;
+  // Things the import changed rather than refused, to show the organizer.
+  warnings?: string[];
   languages?: LanguageDefinition[];
   questions?: QuestionImport[];
 } {
@@ -93,6 +95,7 @@ export function validateQuestionsData(data: unknown): {
   }
 
   const questions: QuestionImport[] = [];
+  const warnings: string[] = [];
   const validTypes = new Set<string>(['P', 'TF', 'FB']);
 
   for (let i = 0; i < fileData.questions.length; i++) {
@@ -131,8 +134,8 @@ export function validateQuestionsData(data: unknown): {
       };
     }
 
-    // Validate maxPoints
-    if (typeof q.maxPoints !== 'number' || q.maxPoints <= 0) {
+    // Validate maxPoints. A Fill in the blank question is worth its blanks, so its maxPoints is optional (#63).
+    if (q.type !== 'FB' && (typeof q.maxPoints !== 'number' || q.maxPoints <= 0)) {
       return {
         valid: false,
         error: `Question ${i + 1}${getPromptHint()}: maxPoints must be a positive number`
@@ -298,12 +301,23 @@ export function validateQuestionsData(data: unknown): {
           error: `Question ${i + 1}${getPromptHint()}: The languages have different numbers of blanks (${mismatch}). Every language needs the same number.`
         };
       }
+
+      // 1 point per blank (#63), whatever the file says.
+      const points = fillInTheBlankPoints(q.translations.map((t: { prompt: string }) => t.prompt));
+
+      if (q.maxPoints !== undefined && q.maxPoints !== points) {
+        warnings.push(
+          `Question ${i + 1}${getPromptHint()}: ${points} ${points === 1 ? 'point' : 'points'}, not ${q.maxPoints}, since fill in the blank is 1 point per blank.`
+        );
+      }
+
+      q.maxPoints = points;
     }
 
     questions.push(q as QuestionImport);
   }
 
-  return { valid: true, languages, questions };
+  return { valid: true, warnings, languages, questions };
 }
 
 /**

@@ -74,6 +74,10 @@ export const Questions = memo(() => {
       if (!result.ok && result.error) {
         alertModal.open(`Error importing questions: ${result.error}`);
       }
+
+      if (result.ok && result.warnings.length > 0) {
+        alertModal.open(`Questions imported, with these changes:\n\n${result.warnings.join('\n')}`);
+      }
     }
 
     // Reset file input

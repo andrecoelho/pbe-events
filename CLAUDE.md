@@ -48,7 +48,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests. Ru
 - IDs are `Bun.randomUUIDv7()` strings. Passwords use `Bun.password.hash` / `Bun.password.verify`.
 - Frontend state: each feature has a Valt class holding a Valtio `proxy` store, created with `useMemo(init, [])`, provided through a React context (`useFooValt()`), and read with `useSnapshot(valt.store)`. Methods mutate the store directly.
 - UI is daisyUI 5 components on Tailwind 4. Before writing or changing UI, read `docs/daisyui.md` (the daisyUI reference for agents).
-- Question types: `P` points (judge-graded; YAML import still reads the old `PG`/`PS` as `P`), `TF` true/false (one answer for every language, in `questions.true_false_answer`; its translations carry none), `FB` fill in the blank (blanks are 2+ underscores in the prompt; one answer part per blank, joined with `' | '`, and every language has the same number of blanks: `src/fillInTheBlank.ts`).
+- Question types: `P` points (judge-graded; YAML import still reads the old `PG`/`PS` as `P`), `TF` true/false (one answer for every language, in `questions.true_false_answer`; its translations carry none), `FB` fill in the blank (1 point per blank, set by the server; blanks are 2+ underscores in the prompt; one answer part per blank, joined with `' | '`, and every language has the same number of blanks: `src/fillInTheBlank.ts`).
 
 ## Database
 

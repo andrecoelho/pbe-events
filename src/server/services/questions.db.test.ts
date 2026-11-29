@@ -2,12 +2,16 @@
 // (`mise run db`); CI has none, so it skips there. Each test builds its own throwaway event.
 import { HttpError } from '@/server/http/route';
 import type { LanguageDefinition, QuestionImport } from '@/server/questionsFile';
+import { deleteLanguage } from '@/server/services/languages';
 import {
+  addTranslation,
   createQuestion,
+  deleteTranslation,
   getQuestion,
   getQuestionsForExport,
   replaceQuestions,
-  updateQuestion
+  updateQuestion,
+  updateTranslation
 } from '@/server/services/questions';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
@@ -275,6 +279,84 @@ describe.skipIf(!isLocalDatabase())('True/False answers (#9)', () => {
         { lang: 'es', prompt: '¿Verdad?' }
       ]
     });
+  });
+});
+
+describe.skipIf(!isLocalDatabase())('Fill in the blank points (#63)', () => {
+  test('follow the blanks as translations are added, edited and deleted', async () => {
+    const eventId = `test-fb-${Bun.randomUUIDv7()}`;
+    events.push(eventId);
+    await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'FB test')`;
+    await replaceQuestions(eventId, [english, spanish], []);
+    const languages: { id: string; code: string }[] =
+      await sql`SELECT id, code FROM languages WHERE event_id = ${eventId}`;
+    const languageId = (code: string) => languages.find((l) => l.code === code)!.id;
+    const points = async (id: string) => (await getQuestion(id))!.max_points;
+
+    const created = await createQuestion(eventId, { type: 'FB', maxPoints: 5, seconds: 20 });
+    expect(created.maxPoints).toBe(1);
+
+    const enId = await addTranslation({
+      questionId: created.id,
+      languageId: languageId('en'),
+      prompt: '__, __ and __',
+      answer: 'a | b | c'
+    });
+    expect(await points(created.id)).toBe(3);
+
+    const [en]: {
+      id: string;
+      prompt: string;
+      answer: string;
+      clarification: string | null;
+      language_id: string;
+      question_id: string;
+    }[] =
+      await sql`SELECT id, prompt, answer, clarification, language_id, question_id FROM translations WHERE id = ${enId}`;
+    await updateTranslation({ ...en!, prompt: '__ and __', answer: 'a | b' });
+    expect(await points(created.id)).toBe(2);
+
+    const esId = await addTranslation({
+      questionId: created.id,
+      languageId: languageId('es'),
+      prompt: '__, __, __, __',
+      answer: ''
+    });
+    expect(await points(created.id)).toBe(4);
+
+    await deleteTranslation({ id: esId, question_id: created.id });
+    expect(await points(created.id)).toBe(2);
+
+    expect((await rejection(updateQuestion((await getQuestion(created.id))!, { maxPoints: 9 }))).status).toBe(400);
+  });
+
+  test('a question that becomes FB takes its blanks, and deleting a language recounts', async () => {
+    const eventId = `test-fb-${Bun.randomUUIDv7()}`;
+    events.push(eventId);
+    await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'FB test')`;
+    await replaceQuestions(
+      eventId,
+      [english, spanish],
+      [
+        {
+          type: 'P',
+          maxPoints: 7,
+          seconds: 20,
+          translations: [
+            { lang: 'en', prompt: '__ and __', answer: 'a | b' },
+            { lang: 'es', prompt: '__, __ y __', answer: 'a | b | c' }
+          ]
+        }
+      ]
+    );
+    const [question]: { id: string }[] = await sql`SELECT id FROM questions WHERE event_id = ${eventId}`;
+
+    await updateQuestion((await getQuestion(question!.id))!, { type: 'FB' });
+    expect((await getQuestion(question!.id))!.max_points).toBe(3);
+
+    const [es]: { id: string }[] = await sql`SELECT id FROM languages WHERE event_id = ${eventId} AND code = 'es'`;
+    await deleteLanguage(eventId, es!.id);
+    expect((await getQuestion(question!.id))!.max_points).toBe(2);
   });
 });
 

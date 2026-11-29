@@ -79,7 +79,7 @@ An array of question objects.
 
 ```yaml
 - type: P # Required: Question type (P, TF, or FB)
-  maxPoints: 10 # Required: Maximum points (positive number)
+  maxPoints: 10 # Required for P and TF: Maximum points (positive number). FB is 1 point per blank
   seconds: 30 # Required: Time limit in seconds (positive number)
   translations: # Required: Array of question translations (at least one)
     - lang: en # Required: Language code (must be defined in languages section)
@@ -124,7 +124,7 @@ Older files that put `answer: true`/`answer: false` on every translation of a TF
 
 - **P** (Points): Judges award up to `maxPoints` for a free-text answer. Put guidance on how specific the answer must be in `clarification`. Files using the older `PG` (Points General) and `PS` (Points Specific) still import, as `P`.
 - **TF** (True/False): One `answer` on the question, `true` or `false`, the same for every language
-- **FB** (Fill in the Blank): Mark each blank in the prompt with 2 or more underscores (`____`). The answer has one part per blank, in order, separated by `|` (`answer: Shadrach | Meshach | Abednego`); commas inside a part are fine. Every language must have the same number of blanks.
+- **FB** (Fill in the Blank): Mark each blank in the prompt with 2 or more underscores (`____`). The answer has one part per blank, in order, separated by `|` (`answer: Shadrach | Meshach | Abednego`); commas inside a part are fine. Every language must have the same number of blanks. It's worth 1 point per blank, so `maxPoints` can be left out; a different value is replaced by the blank count, and the response's `warnings` say so.
 
 ### Multi-language Support
 
@@ -175,9 +175,14 @@ questions:
   "ok": true,
   "message": "Questions and languages imported successfully",
   "languageCount": 2,
-  "questionCount": 7
+  "questionCount": 7,
+  "warnings": [
+    "Question 4 (\"The _____ is the largest planet...\"): 1 point, not 8, since fill in the blank is 1 point per blank."
+  ]
 }
 ```
+
+`warnings` lists what the import changed rather than refused (empty when nothing).
 
 ### Error Responses
 
@@ -300,7 +305,7 @@ The import would strand teams on a deleted language and/or erase recorded answer
 5. **Language Name:** Must be a non-empty string
 6. **Questions Section:** Must be an array
 7. **Question Type:** Must be one of: P, TF, FB (the old PG and PS are read as P)
-8. **Max Points:** Must be a positive number
+8. **Max Points:** Must be a positive number (optional for FB, which is worth 1 point per blank)
 9. **Seconds:** Must be a positive number
 10. **Translations Array:** Must have at least one entry
 11. **Complete Translations:** Each question must have a translation for **every** language defined in the languages section

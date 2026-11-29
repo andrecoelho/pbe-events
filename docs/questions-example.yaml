@@ -8,7 +8,7 @@
 #   P  = Points (judges award up to maxPoints; older files' PG and PS are read as P)
 #   TF = True/False (one answer on the question, true or false, the same in every language)
 #   FB = Fill in the Blank (2+ underscores mark each blank; the answer has one part per blank, separated by |,
-#        and every language has the same number of blanks)
+#        and every language has the same number of blanks). It's worth 1 point per blank, so it needs no maxPoints.
 #
 # IMPORTANT: Each question MUST have a translation for EVERY language defined in the languages section
 # Each question can have multiple language versions in the translations array
@@ -59,7 +59,6 @@ questions:
         answer: evaporación condensación precipitación recolección
 
   - type: FB
-    maxPoints: 8
     seconds: 20
     translations:
       - lang: en
@@ -99,7 +98,6 @@ questions:
         clarification: Python es un lenguaje interpretado
 
   - type: FB
-    maxPoints: 10
     seconds: 25
     translations:
       - lang: en

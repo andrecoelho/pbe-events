@@ -17,6 +17,12 @@ export function answerParts(answer: string) {
   return answer.trim() === '' ? [] : answer.split('|').map((part) => part.trim());
 }
 
+// A Fill in the blank question is worth 1 point per blank (#63). The server sets its points from the prompts;
+// where the languages disagree (a problem the editor flags), the largest count wins, and it's never below 1.
+export function fillInTheBlankPoints(prompts: string[]) {
+  return Math.max(1, ...prompts.map(countBlanks));
+}
+
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 // What's wrong with one translation, or null.
