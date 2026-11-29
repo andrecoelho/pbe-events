@@ -1,5 +1,6 @@
 import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
 import { api, NO_CONNECTION, type ApiResult, type Outcome } from '@/frontend/utils/api';
+import { HEADERS, parsePositive, parseTrueFalse, parseType, type Column, type PastePlan } from './questionsGrid';
 import { createContext, useContext } from 'react';
 import { proxy, type Snapshot } from 'valtio';
 
@@ -35,6 +36,8 @@ export interface QuestionsStore {
   selectedQuestion: Question | null;
   // The event's run is in progress or paused, so the server refuses every change (#12).
   locked: boolean;
+  // The questions table's "Saved" indicator (#66): idle until the first change.
+  saveState: 'idle' | 'saving' | 'saved' | 'failed';
 }
 
 export interface ImportOptions {
@@ -80,6 +83,9 @@ export class QuestionsValt {
   store: QuestionsStore;
   // Translation creates in flight, by `${questionId}:${languageCode}`.
   private pendingCreates = new Map<string, Promise<Outcome>>();
+  // Changes in flight, for saveState.
+  private saving = 0;
+  private saveFailed = false;
 
   constructor() {
     this.store = proxy<QuestionsStore>({
@@ -89,19 +95,43 @@ export class QuestionsValt {
       languages: {},
       questions: {},
       selectedQuestion: null,
-      locked: false
+      locked: false,
+      saveState: 'idle'
     });
   }
 
   // api(), noticing when the server says the questions are locked: a run started while this page was open (#12).
+  // Every change also drives saveState.
   private async api<T = unknown>(...args: Parameters<typeof api>): Promise<ApiResult<T>> {
+    const change = (args[1]?.method ?? 'GET') !== 'GET';
+
+    if (change) {
+      this.saving++;
+      this.store.saveState = 'saving';
+    }
+
     const result = await api<T>(...args);
 
     if (!result.ok && result.status === 423) {
       this.store.locked = true;
     }
 
+    if (change) {
+      this.saving--;
+      this.saveFailed ||= !result.ok;
+
+      if (this.saving === 0) {
+        this.store.saveState = this.saveFailed ? 'failed' : 'saved';
+        this.saveFailed = false;
+      }
+    }
+
     return result;
+  }
+
+  // The questions in table order.
+  sortedQuestions() {
+    return Object.values(this.store.questions).sort((a, b) => a.number - b.number);
   }
 
   async init(eventId: string) {
@@ -209,7 +239,11 @@ export class QuestionsValt {
   /**
    * Create a new question (without translations)
    */
-  async addQuestion(type: QuestionType, maxPoints: number, seconds: number): Promise<Outcome> {
+  async addQuestion(
+    type: QuestionType,
+    maxPoints: number,
+    seconds: number
+  ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
     const result = await this.api(`/api/events/${this.store.eventId}/questions`, {
       method: 'POST',
       json: { type, maxPoints, seconds }
@@ -245,7 +279,7 @@ export class QuestionsValt {
       // Select the newly added question
       this.store.selectedQuestion = newQuestion;
 
-      return { ok: true };
+      return { ok: true, id: newQuestion.id };
     }
 
     return { ok: false, error: result.error };
@@ -508,6 +542,145 @@ export class QuestionsValt {
     }
 
     return { ok: false, error: result.error };
+  }
+
+  // Saves one cell of the questions table (#66), checking the typed value first. An unchanged value saves nothing.
+  async saveCell(questionId: string, column: Column, language: string, text: string): Promise<Outcome> {
+    const question = this.store.questions[questionId];
+    const value = text.trim();
+
+    if (!question) {
+      return { ok: true };
+    }
+
+    if (column === 'number') {
+      const count = Object.keys(this.store.questions).length;
+      const number = Number(value);
+
+      if (!Number.isInteger(number) || number < 1 || number > count) {
+        return { ok: false, error: `The question number must be a whole number from 1 to ${count}.` };
+      }
+
+      return number === question.number ? { ok: true } : await this.updateQuestion(question, { number });
+    }
+
+    if (column === 'type') {
+      const type = parseType(value);
+
+      if (!type) {
+        return { ok: false, error: `“${value}” isn’t a question type. Use Points, True/False or Fill in the blank.` };
+      }
+
+      return type === question.type ? { ok: true } : await this.updateQuestion(question, { type });
+    }
+
+    if (column === 'maxPoints' || column === 'seconds') {
+      const number = parsePositive(value);
+
+      if (number === null) {
+        return { ok: false, error: `${HEADERS[column]} must be a positive number.` };
+      }
+
+      return number === question[column] ? { ok: true } : await this.updateQuestion(question, { [column]: number });
+    }
+
+    if (column === 'trueFalse') {
+      const trueFalseAnswer = parseTrueFalse(value);
+
+      if (trueFalseAnswer === null) {
+        return { ok: false, error: 'The answer must be True or False.' };
+      }
+
+      return trueFalseAnswer === question.trueFalseAnswer
+        ? { ok: true }
+        : await this.updateQuestion(question, { trueFalseAnswer });
+    }
+
+    const translation = question.translations[language];
+
+    if (!translation || column === 'language') {
+      return { ok: true };
+    }
+
+    const field = column === 'answer' && question.type === 'TF' ? 'clarification' : column;
+
+    if ((translation[field] ?? '') === value) {
+      return { ok: true };
+    }
+
+    this.changeStoreTranslation(question, translation, { [field]: value });
+
+    return await this.upsertTranslation(question, translation, { [field]: value });
+  }
+
+  // Saves a block pasted into the questions table (#66): new questions first, at the end and in order, then
+  // each question's changes, a few questions at a time.
+  async applyPaste(plan: PastePlan): Promise<Outcome> {
+    const sorted = this.sortedQuestions();
+    const ids = new Map(sorted.map((question, index) => [index, question.id]));
+    const errors: string[] = [];
+
+    for (const entry of plan.questions.filter((e) => e.index >= sorted.length)) {
+      const { type = 'P', maxPoints = 1, seconds = 30 } = entry.changes;
+      const result = await this.addQuestion(type, maxPoints, seconds);
+
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+
+      ids.set(entry.index, result.id);
+    }
+
+    const tasks = plan.questions.map((entry) => async () => {
+      const question = this.store.questions[ids.get(entry.index) ?? ''];
+
+      if (!question) {
+        return;
+      }
+
+      const changes = { ...entry.changes };
+
+      if (entry.index >= sorted.length) {
+        delete changes.type;
+        delete changes.maxPoints;
+        delete changes.seconds;
+      }
+
+      if (Object.keys(changes).length > 0) {
+        const result = await this.updateQuestion(question, changes);
+
+        if (!result.ok) {
+          errors.push(result.error);
+          return;
+        }
+      }
+
+      for (const [language, updates] of Object.entries(entry.translations)) {
+        const translation = question.translations[language];
+
+        if (translation) {
+          this.changeStoreTranslation(question, translation, updates);
+
+          const result = await this.upsertTranslation(question, translation, updates);
+
+          if (!result.ok) {
+            errors.push(result.error);
+          }
+        }
+      }
+    });
+
+    const workers = Array.from({ length: Math.min(4, tasks.length) }, async () => {
+      while (tasks.length > 0) {
+        await tasks.shift()?.();
+      }
+    });
+
+    await Promise.all(workers);
+
+    return errors.length === 0
+      ? { ok: true }
+      : { ok: false, error: `${errors.length} of the pasted changes weren’t saved. ${errors[0]}` };
   }
 
   /**
