@@ -3,8 +3,8 @@ import { sql } from 'bun';
 import type { Session } from '@/server/types';
 import type { BunRequest } from 'bun';
 
-// A session lasts this long after its last use. It's renewed at most once a day, so most
-// requests only read it.
+// A session lasts this long after its last use. It's renewed (with its last_used_at, for the admin pages) at most
+// once a day, so most requests only read it.
 const SESSION_DAYS = 30;
 
 export interface SessionUser {
@@ -25,8 +25,8 @@ export async function createSession(userId: string) {
 
   await sql`DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP`;
   await sql`
-    INSERT INTO sessions (id, user_id, expires_at)
-    VALUES (${sessionId}, ${userId}, CURRENT_TIMESTAMP + make_interval(days => ${SESSION_DAYS}))
+    INSERT INTO sessions (id, user_id, expires_at, last_used_at)
+    VALUES (${sessionId}, ${userId}, CURRENT_TIMESTAMP + make_interval(days => ${SESSION_DAYS}), CURRENT_TIMESTAMP)
   `;
 
   return sessionId;
@@ -37,7 +37,8 @@ async function renewSession(session: { id: string; expires_at: Date }) {
 
   if (new Date(session.expires_at).getTime() < renewAfter) {
     await sql`
-      UPDATE sessions SET expires_at = CURRENT_TIMESTAMP + make_interval(days => ${SESSION_DAYS})
+      UPDATE sessions
+      SET expires_at = CURRENT_TIMESTAMP + make_interval(days => ${SESSION_DAYS}), last_used_at = CURRENT_TIMESTAMP
       WHERE id = ${session.id}
     `;
   }

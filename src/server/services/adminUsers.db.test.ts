@@ -36,6 +36,24 @@ describe.skipIf(!isLocalDatabase())('user management', () => {
     `;
   });
 
+  test('last active is when a session was last used, and unknown for sessions from before that was recorded', async () => {
+    await sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${`${userId}-old`}, ${userId}, now() + interval '9 days')`;
+
+    expect((await getAdminUser(userId))?.last_active_at).toBeNull();
+
+    // As createSession and renewals record it. (Importing session.ts here would clash with route.test.ts's mock.)
+    await sql`
+      INSERT INTO sessions (id, user_id, expires_at, last_used_at)
+      VALUES (${`${userId}-new`}, ${userId}, now() + interval '30 days', now() - interval '2 days')
+    `;
+
+    const lastActive = (await getAdminUser(userId))?.last_active_at;
+
+    expect(Math.round((Date.now() - (lastActive?.getTime() ?? 0)) / 86_400_000)).toBe(2);
+
+    await sql`DELETE FROM sessions WHERE user_id = ${userId}`;
+  });
+
   test('search matches email or name, and treats % and _ literally', async () => {
     expect((await searchUsers(userId, 10)).map((u) => u.id)).toEqual([userId]);
     expect((await searchUsers('percent_test user', 10)).map((u) => u.id)).toContain(userId);

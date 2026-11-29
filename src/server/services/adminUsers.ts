@@ -15,7 +15,8 @@ export interface AdminUserRow {
   created_at: Date;
   event_count: number;
   session_count: number;
-  // Sessions last 30 days and are renewed at most once a day, so this is the last use to within a day.
+  // The last use of any of their sessions, to within a day (sessions record it at most once a day). Null when
+  // unknown: no sessions, or only sessions from before last_used_at was recorded (migration 0009).
   last_active_at: Date | null;
 }
 
@@ -23,8 +24,7 @@ const USER_COLUMNS = sql`
   u.id, u.email, u.first_name, u.last_name, u.is_super_admin, u.disabled_at, u.created_at,
   (SELECT count(*)::int FROM permissions p WHERE p.user_id = u.id) AS event_count,
   (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.expires_at > CURRENT_TIMESTAMP) AS session_count,
-  (SELECT max(s.expires_at) - INTERVAL '30 days' FROM sessions s WHERE s.user_id = u.id)
-    AS last_active_at
+  (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_active_at
 `;
 
 // Users whose email or name contains `query` (all users when it's empty), by email, at most `limit`.
