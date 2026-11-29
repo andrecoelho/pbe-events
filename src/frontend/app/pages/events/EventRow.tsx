@@ -105,37 +105,38 @@ function Details({ event }: { event: Snapshot<PBEEvent> }) {
 
 type Shortcut = { label: string; icon: IconName; color: string; href?: string; onClick?: () => void };
 
-// Shortcuts to the event's sections and to running it, with the icons and colors of the old event cards. The setup
-// sections come first, in the event menu's order, then a divider and the run's pages, as in the event's tabs.
+// Shortcuts to the event's sections and to running it, with the old event cards' icons. The setup sections come
+// first, in the event menu's order, then a divider and the run's pages, as in the event's tabs. Each group's colors
+// are distinct hues at the same strength (600, stone 500), so no two icons in a group look alike.
 function Actions({ event }: { event: Snapshot<PBEEvent> }) {
   const canManage = event.roleId === 'owner' || event.roleId === 'admin';
   const button =
     'btn btn-ghost btn-sm btn-square tooltip hover:bg-base-content/5 hover:border-transparent [&:hover>svg]:brightness-75';
 
   const setup: Shortcut[] = [
-    { label: 'Languages', icon: 'language', color: 'text-lime-500', href: eventUrl(event.id, 'languages') },
-    { label: 'Questions', icon: 'light-bulb', color: 'text-yellow-500', href: eventUrl(event.id, 'questions') },
-    { label: 'Teams', icon: 'user-group', color: 'text-purple-500', href: eventUrl(event.id, 'teams') },
+    { label: 'Languages', icon: 'language', color: 'text-cyan-600', href: eventUrl(event.id, 'languages') },
+    { label: 'Questions', icon: 'light-bulb', color: 'text-yellow-600', href: eventUrl(event.id, 'questions') },
+    { label: 'Teams', icon: 'user-group', color: 'text-purple-600', href: eventUrl(event.id, 'teams') },
     {
       label: 'Intro slides',
       icon: 'chat-bubble-bottom-center-text',
-      color: 'text-emerald-600',
+      color: 'text-pink-600',
       href: eventUrl(event.id, 'slides')
     },
     { label: 'Permissions', icon: 'key', color: 'text-stone-500', href: eventUrl(event.id, 'permissions') }
   ];
 
   const run: Shortcut[] = [
-    { label: 'Run', icon: 'play-circle', color: 'text-lime-600', href: eventUrl(event.id, 'run') },
+    { label: 'Run', icon: 'play-circle', color: 'text-green-600', href: eventUrl(event.id, 'run') },
     {
       label: 'Present',
       icon: 'presentation-chart-bar',
       color: 'text-indigo-600',
       onClick: () => openPresenter(event.id)
     },
-    { label: 'Grade', icon: 'scale', color: 'text-amber-600', href: eventUrl(event.id, 'grade') },
-    { label: 'Live connections', icon: 'signal', color: 'text-emerald-600', href: eventUrl(event.id, 'connections') },
-    { label: 'Results', icon: 'chart-bar', color: 'text-cyan-600', href: eventUrl(event.id, 'results') }
+    { label: 'Grade', icon: 'scale', color: 'text-orange-600', href: eventUrl(event.id, 'grade') },
+    { label: 'Live connections', icon: 'signal', color: 'text-red-500', href: eventUrl(event.id, 'connections') },
+    { label: 'Results', icon: 'chart-bar', color: 'text-sky-600', href: eventUrl(event.id, 'results') }
   ];
 
   const render = ({ label, icon, color, href, onClick }: Shortcut) => {
