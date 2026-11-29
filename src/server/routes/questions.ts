@@ -1,8 +1,9 @@
-import { eventRole, json, type EventRoleAdds } from '@/server/http/middleware';
+import { eventRole, json, questionsUnlocked, type EventRoleAdds } from '@/server/http/middleware';
 import { badRequest, middleware, notFound, route } from '@/server/http/route';
 import { toSafeFilename, validateQuestionsData, type QuestionsFileFormat } from '@/server/questionsFile';
 import { listLanguages } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
+import { questionsLocked } from '@/server/services/runs';
 import {
   addTranslation,
   createQuestion,
@@ -95,16 +96,21 @@ const translationManagers = () =>
 export const questionsRoutes: Routes = {
   '/api/events/:eventId/questions': {
     GET: route(managers(), async ({ event }) => {
-      const [languages, questions] = await Promise.all([listLanguages(event.id), listQuestionsForEditor(event.id)]);
+      const [languages, questions, locked] = await Promise.all([
+        listLanguages(event.id),
+        listQuestionsForEditor(event.id),
+        questionsLocked(event.id)
+      ]);
 
       return {
         eventName: event.name,
+        questionsLocked: locked,
         languages: Object.fromEntries(languages.map((language) => [language.code, language.name])),
         questions
       };
     }),
 
-    POST: route(managers(), json(NewQuestion), async ({ event, body }) => ({
+    POST: route(managers(), questionsUnlocked(), json(NewQuestion), async ({ event, body }) => ({
       question: await createQuestion(event.id, body)
     }))
   },
@@ -112,7 +118,7 @@ export const questionsRoutes: Routes = {
   // Replaces the event's questions with a YAML file's (multipart form: `file`, and optionally
   // `teamLanguage` and `deleteAnswers` to resolve a 409; see docs/QUESTIONS_IMPORT_API.md).
   '/api/events/:eventId/questions/import': {
-    POST: route(managers(), async ({ event, req }) => {
+    POST: route(managers(), questionsUnlocked(), async ({ event, req }) => {
       const form = await req.formData();
       const file = form.get('file');
       const teamLanguage = form.get('teamLanguage');
@@ -174,19 +180,19 @@ export const questionsRoutes: Routes = {
   },
 
   '/api/questions/:questionId': {
-    PATCH: route(questionManagers(), json(QuestionChange), async ({ question, body }) => {
+    PATCH: route(questionManagers(), questionsUnlocked(), json(QuestionChange), async ({ question, body }) => {
       await updateQuestion(question, body);
       return {};
     }),
 
-    DELETE: route(questionManagers(), async ({ question }) => {
+    DELETE: route(questionManagers(), questionsUnlocked(), async ({ question }) => {
       await deleteQuestion(question);
       return {};
     })
   },
 
   '/api/questions/:questionId/translations': {
-    POST: route(questionManagers(), json(NewTranslation), async ({ question, body }) => {
+    POST: route(questionManagers(), questionsUnlocked(), json(NewTranslation), async ({ question, body }) => {
       const language = (await listLanguages(question.event_id)).find((l) => l.code === body.languageCode);
 
       if (!language) {
@@ -202,7 +208,7 @@ export const questionsRoutes: Routes = {
   },
 
   '/api/questions/translations/:translationId': {
-    PATCH: route(translationManagers(), json(TranslationChange), async ({ translation, body }) => {
+    PATCH: route(translationManagers(), questionsUnlocked(), json(TranslationChange), async ({ translation, body }) => {
       checkNoTrueFalseAnswer(translation.type, body.answer);
 
       await updateTranslation({
@@ -215,7 +221,7 @@ export const questionsRoutes: Routes = {
       return {};
     }),
 
-    DELETE: route(translationManagers(), async ({ translation }) => {
+    DELETE: route(translationManagers(), questionsUnlocked(), async ({ translation }) => {
       await deleteTranslation(translation);
       return {};
     })

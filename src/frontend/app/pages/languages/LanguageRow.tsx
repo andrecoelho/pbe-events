@@ -184,23 +184,28 @@ export function LanguageRow({ language, valt, isAddMode, onCancelAdd }: Props) {
     <>
       <div className='col-code'>{language.code}</div>
       <div className='col-name'>{language.name}</div>
+      {/* A locked event (#12) can't change its languages. */}
       <div className='col-actions'>
-        <button
-          className='tooltip tooltip-neutral'
-          data-tip='Edit'
-          onClick={handleEdit}
-          aria-label={`Edit language ${language.name}`}
-        >
-          <Icon name='pencil-square' className='text-accent cursor-pointer hover:brightness-75' />
-        </button>
-        <button
-          className='tooltip tooltip-neutral'
-          data-tip='Delete'
-          onClick={handleDelete}
-          aria-label={`Delete language ${language.name}`}
-        >
-          <Icon name='trash' className='text-error cursor-pointer hover:brightness-75' />
-        </button>
+        {!snap.locked && (
+          <>
+            <button
+              className='tooltip tooltip-neutral'
+              data-tip='Edit'
+              onClick={handleEdit}
+              aria-label={`Edit language ${language.name}`}
+            >
+              <Icon name='pencil-square' className='text-accent cursor-pointer hover:brightness-75' />
+            </button>
+            <button
+              className='tooltip tooltip-neutral'
+              data-tip='Delete'
+              onClick={handleDelete}
+              aria-label={`Delete language ${language.name}`}
+            >
+              <Icon name='trash' className='text-error cursor-pointer hover:brightness-75' />
+            </button>
+          </>
+        )}
       </div>
     </>
   );

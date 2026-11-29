@@ -3,6 +3,7 @@ import { reportFailure } from '@/frontend/utils/api';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
+import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
 import { toast } from '@/frontend/components/Toast';
 import { memo, useMemo, useRef } from 'react';
 import { useSnapshot } from 'valtio';
@@ -94,6 +95,8 @@ export const Questions = memo(() => {
     <QuestionsValtContext.Provider value={valt}>
       <div className='Questions bg-base-100/95 flex-1 relative flex flex-col overflow-hidden'>
         <div className='flex-1 overflow-hidden p-8 flex flex-col'>
+          {snap.locked && <QuestionsLockedBanner eventId={snap.eventId} />}
+
           {valt.store.initialized && Object.keys(snap.languages).length === 0 && (
             <div className='flex-1 flex items-center justify-center'>
               <div className='text-center'>
@@ -110,7 +113,9 @@ export const Questions = memo(() => {
 
           {Object.keys(snap.languages).length > 0 && Object.keys(snap.questions).length === 0 && (
             <div className='text-center py-8'>
-              <p className='text-neutral mb-4'>No questions yet. Add your first question to get started.</p>
+              <p className='text-neutral mb-4'>
+                No questions yet.{!snap.locked && ' Add your first question to get started.'}
+              </p>
             </div>
           )}
 
@@ -127,7 +132,7 @@ export const Questions = memo(() => {
 
         <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end gap-4 shadow-md-top'>
           <input ref={fileInputRef} type='file' accept='.yaml,.yml' onChange={handleFileChange} className='hidden' />
-          <button className='btn btn-secondary' disabled={!valt.store.initialized} onClick={handleImportClick}>
+          <button className='btn btn-secondary' disabled={!snap.initialized || snap.locked} onClick={handleImportClick}>
             <Icon name='arrow-down-tray' className='size-4' />
             Import
           </button>
@@ -139,7 +144,7 @@ export const Questions = memo(() => {
           <button
             className='btn btn-primary'
             onClick={handleAddQuestion}
-            disabled={!valt.store.initialized || Object.keys(snap.languages).length === 0}
+            disabled={!snap.initialized || snap.locked || Object.keys(snap.languages).length === 0}
           >
             <Icon name='plus' className='size-4' />
             Add Question

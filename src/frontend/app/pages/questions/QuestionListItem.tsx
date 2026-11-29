@@ -2,7 +2,7 @@ import { reportFailure } from '@/frontend/utils/api';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { memo } from 'react';
-import { type Snapshot } from 'valtio';
+import { useSnapshot, type Snapshot } from 'valtio';
 import { fillInTheBlankIssues, useQuestionsValt, type Question } from './questionsValt';
 
 interface QuestionListItemProps {
@@ -13,6 +13,8 @@ interface QuestionListItemProps {
 
 export const QuestionListItem = memo(({ question, isSelected, isFirst }: QuestionListItemProps) => {
   const questionsValt = useQuestionsValt();
+  // A locked event (#12) can't add or delete questions.
+  const { locked } = useSnapshot(questionsValt.store);
 
   const handleInsertBefore = async () => {
     await questionsValt.insertQuestionBefore(question.number, 'P', 1, 30);
@@ -35,7 +37,7 @@ export const QuestionListItem = memo(({ question, isSelected, isFirst }: Questio
   return (
     <div>
       {/* Divider to insert question before */}
-      {!isFirst && (
+      {!isFirst && !locked && (
         <div
           className='h-[3px] my-2 cursor-pointer bg-transparent hover:bg-neutral transition-colors'
           onClick={handleInsertBefore}
@@ -64,16 +66,18 @@ export const QuestionListItem = memo(({ question, isSelected, isFirst }: Questio
         )}
 
         {/* Delete button - visible on hover */}
-        <button
-          className='absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-error/20 cursor-pointer'
-          onClick={(e) => {
-            e.stopPropagation();
-            handleDelete();
-          }}
-          title='Delete question'
-        >
-          <Icon name='trash' className='size-3 text-error' />
-        </button>
+        {!locked && (
+          <button
+            className='absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-error/20 cursor-pointer'
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDelete();
+            }}
+            title='Delete question'
+          >
+            <Icon name='trash' className='size-3 text-error' />
+          </button>
+        )}
       </div>
     </div>
   );

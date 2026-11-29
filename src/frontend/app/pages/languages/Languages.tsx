@@ -1,5 +1,6 @@
 import { eventIdFromPath } from '@/eventUrls';
 import { Icon } from '@/frontend/components/Icon';
+import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
 import { toast } from '@/frontend/components/Toast';
 import { useMemo, useState } from 'react';
 import { useSnapshot } from 'valtio';
@@ -31,6 +32,11 @@ export function Languages() {
   return (
     <div className='Languages bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
       <div className='flex-1 overflow-auto p-8 justify-items-center'>
+        {snap.locked && (
+          <div className='w-[800px]'>
+            <QuestionsLockedBanner eventId={snap.eventId} />
+          </div>
+        )}
         <div className='grid grid-cols-[120px_1fr_140px] text-sm w-[800px] self-center'>
           {/* Header */}
           <div className='col-code col-header font-bold'>Code</div>
@@ -47,7 +53,11 @@ export function Languages() {
         </div>
       </div>
       <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end shadow-md-top'>
-        <button className='btn btn-primary' disabled={!snap.initialized || isAdding} onClick={() => setIsAdding(true)}>
+        <button
+          className='btn btn-primary'
+          disabled={!snap.initialized || snap.locked || isAdding}
+          onClick={() => setIsAdding(true)}
+        >
           <Icon name='plus' className='size-4' />
           Add Language
         </button>

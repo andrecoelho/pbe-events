@@ -1,4 +1,4 @@
-import { eventRole, json } from '@/server/http/middleware';
+import { eventRole, json, questionsUnlocked } from '@/server/http/middleware';
 import { badRequest, route } from '@/server/http/route';
 import {
   addLanguage,
@@ -8,6 +8,7 @@ import {
   updateLanguage
 } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
+import { questionsLocked } from '@/server/services/runs';
 import { listTeams } from '@/server/services/teams';
 import type { Routes } from '@/server/types';
 import { z } from 'zod';
@@ -25,10 +26,11 @@ export const languagesRoutes: Routes = {
   '/api/events/:id/languages': {
     GET: route(managers(), async ({ event }) => ({
       eventName: event.name,
+      questionsLocked: await questionsLocked(event.id),
       languages: await listLanguagesWithDates(event.id)
     })),
 
-    POST: route(managers(), json(NewLanguage), async ({ event, body }) => {
+    POST: route(managers(), questionsUnlocked(), json(NewLanguage), async ({ event, body }) => {
       if (await findLanguageByCode(event.id, body.code)) {
         throw badRequest('A language with this code already exists');
       }
@@ -36,7 +38,7 @@ export const languagesRoutes: Routes = {
       return { id: await addLanguage(event.id, body.code, body.name) };
     }),
 
-    PATCH: route(managers(), json(LanguageChange), async ({ event, body }) => {
+    PATCH: route(managers(), questionsUnlocked(), json(LanguageChange), async ({ event, body }) => {
       const sameCode = await findLanguageByCode(event.id, body.code);
 
       if (sameCode && sameCode !== body.id) {
@@ -50,7 +52,7 @@ export const languagesRoutes: Routes = {
       return {};
     }),
 
-    DELETE: route(managers(), json(LanguageId), async ({ event, body }) => {
+    DELETE: route(managers(), questionsUnlocked(), json(LanguageId), async ({ event, body }) => {
       // Teams can't be left without a language, so say which ones to move first.
       const teams = (await listTeams(event.id)).filter((team) => team.language_id === body.id);
 

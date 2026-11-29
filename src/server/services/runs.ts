@@ -59,3 +59,12 @@ export async function setRunStatus(eventId: string, status: RunStatus) {
 export async function setGracePeriod(eventId: string, gracePeriod: number) {
   await sql`UPDATE runs SET grace_period = ${gracePeriod} WHERE event_id = ${eventId}`;
 }
+
+// Questions are locked while teams are answering them (#12): from the run's start until it's completed or reset.
+// Paused still counts, since the event picks up where it left off with the same questions and saved answers.
+export const QUESTIONS_LOCKED_STATUSES: readonly RunStatus[] = ['in_progress', 'paused'];
+
+export async function questionsLocked(eventId: string): Promise<boolean> {
+  const rows: { status: RunStatus }[] = await sql`SELECT status FROM runs WHERE event_id = ${eventId}`;
+  return rows[0] !== undefined && QUESTIONS_LOCKED_STATUSES.includes(rows[0].status);
+}

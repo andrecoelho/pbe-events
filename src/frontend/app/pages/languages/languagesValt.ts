@@ -1,4 +1,4 @@
-import { api, type Outcome } from '@/frontend/utils/api';
+import { api, type ApiResult, type Outcome } from '@/frontend/utils/api';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 
@@ -13,6 +13,8 @@ interface LanguagesStore {
   eventId: string;
   eventName: string;
   languages: Language[];
+  // The event's run is in progress or paused, so the server refuses every change (#12).
+  locked: boolean;
   editingId: string | null;
   editForm: {
     code: string;
@@ -33,22 +35,35 @@ export class LanguagesValt {
       eventId: '',
       eventName: '',
       languages: [],
+      locked: false,
       editingId: null,
       editForm: { code: '', name: '' },
       errors: {}
     } as LanguagesStore);
   }
 
+  // api(), noticing when the server says the languages are locked: a run started while this page was open (#12).
+  private async api<T = unknown>(...args: Parameters<typeof api>): Promise<ApiResult<T>> {
+    const result = await api<T>(...args);
+
+    if (!result.ok && result.status === 423) {
+      this.store.locked = true;
+    }
+
+    return result;
+  }
+
   async init(eventId: string) {
-    const result = await api(`/api/events/${eventId}/languages`);
+    const result = await this.api(`/api/events/${eventId}/languages`);
 
     if (!result.ok) {
       return { ok: false, error: `Couldn’t load the languages. ${result.error}` } as const;
     }
 
-    const response = result.data as { eventName: string; languages: Language[] };
+    const response = result.data as { eventName: string; questionsLocked: boolean; languages: Language[] };
 
     this.store.eventId = eventId;
+    this.store.locked = response.questionsLocked;
     this.store.eventName = response.eventName;
     this.store.languages = response.languages;
     this.store.initialized = true;
@@ -97,7 +112,7 @@ export class LanguagesValt {
       return { ok: false, error: 'Please fix validation errors' };
     }
 
-    const result = await api(`/api/events/${this.store.eventId}/languages`, {
+    const result = await this.api(`/api/events/${this.store.eventId}/languages`, {
       method: 'PATCH',
       json: {
         id: this.store.editingId,
@@ -123,7 +138,7 @@ export class LanguagesValt {
   }
 
   async addLanguage(code: string, name: string): Promise<Outcome> {
-    const result = await api(`/api/events/${this.store.eventId}/languages`, {
+    const result = await this.api(`/api/events/${this.store.eventId}/languages`, {
       method: 'POST',
       json: { code: code.trim(), name: name.trim() }
     });
@@ -141,7 +156,7 @@ export class LanguagesValt {
   }
 
   async deleteLanguage(id: string): Promise<Outcome> {
-    const result = await api(`/api/events/${this.store.eventId}/languages`, { method: 'DELETE', json: { id } });
+    const result = await this.api(`/api/events/${this.store.eventId}/languages`, { method: 'DELETE', json: { id } });
 
     if (result.ok) {
       this.store.languages = this.store.languages.filter((l) => l.id !== id);

@@ -1,6 +1,15 @@
-import { badRequest, forbidden, middleware, notFound, tooManyRequests, unauthorized } from '@/server/http/route';
+import {
+  badRequest,
+  forbidden,
+  locked,
+  middleware,
+  notFound,
+  tooManyRequests,
+  unauthorized
+} from '@/server/http/route';
 import type { BaseCtx } from '@/server/http/route';
 import { getEventForRoles, getEventRole, type EventWithRole, type Role } from '@/server/services/permissions';
+import { questionsLocked } from '@/server/services/runs';
 import { getSessionUser, type SessionUser } from '@/server/session';
 import type { Session } from '@/server/types';
 import { z } from 'zod';
@@ -94,6 +103,26 @@ export function eventRole(...args: [...Role[]] | [...Role[], EventRoleOptions]) 
 
 // Parses the JSON body with a Zod schema. 400 with the first problem's message in `error` and
 // every problem by field in `fields`. Adds `body`, typed from the schema.
+export const QUESTIONS_LOCKED_MESSAGE =
+  'The event is running, so its questions and languages are locked. Change them once the run is completed or reset.';
+
+// Refuses a change to the event's questions or languages while its run is in progress or paused (#12), with a
+// 423 and `questionsLocked: true`. Goes after eventRole(), which loads the event.
+export const questionsUnlocked = () =>
+  middleware<{}>(async (ctx, next) => {
+    const { event } = ctx as BaseCtx & Partial<EventRoleAdds>;
+
+    if (!event) {
+      throw new Error('questionsUnlocked() goes after eventRole()');
+    }
+
+    if (await questionsLocked(event.id)) {
+      throw locked(QUESTIONS_LOCKED_MESSAGE, { questionsLocked: true });
+    }
+
+    return next();
+  });
+
 export const json = <S extends z.ZodType>(schema: S) =>
   middleware<{ body: z.output<S> }>(async (ctx, next) => {
     let raw: unknown;

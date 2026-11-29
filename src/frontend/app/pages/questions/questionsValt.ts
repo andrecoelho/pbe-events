@@ -1,5 +1,5 @@
 import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
-import { api, NO_CONNECTION, type Outcome } from '@/frontend/utils/api';
+import { api, NO_CONNECTION, type ApiResult, type Outcome } from '@/frontend/utils/api';
 import { createContext, useContext } from 'react';
 import { proxy, type Snapshot } from 'valtio';
 
@@ -33,6 +33,8 @@ export interface QuestionsStore {
   languages: Record<string, string>; // key: language code, value: language name
   questions: Record<string, Question>; // key: question id, value: question
   selectedQuestion: Question | null;
+  // The event's run is in progress or paused, so the server refuses every change (#12).
+  locked: boolean;
 }
 
 export interface ImportOptions {
@@ -86,12 +88,24 @@ export class QuestionsValt {
       eventName: '',
       languages: {},
       questions: {},
-      selectedQuestion: null
+      selectedQuestion: null,
+      locked: false
     });
   }
 
+  // api(), noticing when the server says the questions are locked: a run started while this page was open (#12).
+  private async api<T = unknown>(...args: Parameters<typeof api>): Promise<ApiResult<T>> {
+    const result = await api<T>(...args);
+
+    if (!result.ok && result.status === 423) {
+      this.store.locked = true;
+    }
+
+    return result;
+  }
+
   async init(eventId: string) {
-    const result = await api(`/api/events/${eventId}/questions`);
+    const result = await this.api(`/api/events/${eventId}/questions`);
 
     if (!result.ok) {
       return { ok: false, error: `Couldn’t load the questions. ${result.error}` } as const;
@@ -101,10 +115,12 @@ export class QuestionsValt {
       eventName: string;
       languages: { [code: string]: string };
       questions: Record<string, Question>;
+      questionsLocked: boolean;
     };
 
     this.store.eventId = eventId;
     this.store.eventName = response.eventName;
+    this.store.locked = response.questionsLocked;
 
     // Convert languages array to object
     this.store.languages = response.languages;
@@ -194,7 +210,7 @@ export class QuestionsValt {
    * Create a new question (without translations)
    */
   async addQuestion(type: QuestionType, maxPoints: number, seconds: number): Promise<Outcome> {
-    const result = await api(`/api/events/${this.store.eventId}/questions`, {
+    const result = await this.api(`/api/events/${this.store.eventId}/questions`, {
       method: 'POST',
       json: { type, maxPoints, seconds }
     });
@@ -244,7 +260,7 @@ export class QuestionsValt {
     maxPoints: number,
     seconds: number
   ): Promise<Outcome> {
-    const result = await api(`/api/events/${this.store.eventId}/questions`, {
+    const result = await this.api(`/api/events/${this.store.eventId}/questions`, {
       method: 'POST',
       json: { type, maxPoints, seconds, insertBefore: beforeNumber }
     });
@@ -301,7 +317,7 @@ export class QuestionsValt {
       return { ok: false, error: 'Question not found in store' };
     }
 
-    const result = await api(`/api/questions/${question.id}`, { method: 'PATCH', json: updates });
+    const result = await this.api(`/api/questions/${question.id}`, { method: 'PATCH', json: updates });
 
     if (result.ok) {
       // If number changed, we need to reorder questions in the store
@@ -355,7 +371,7 @@ export class QuestionsValt {
    * Delete a question
    */
   async deleteQuestion(question: Snapshot<Question>): Promise<Outcome> {
-    const result = await api(`/api/questions/${question.id}`, { method: 'DELETE' });
+    const result = await this.api(`/api/questions/${question.id}`, { method: 'DELETE' });
 
     if (result.ok) {
       // Get sorted questions before deletion to find adjacent questions
@@ -437,7 +453,7 @@ export class QuestionsValt {
       return { ok: false, error: 'Translation not found in store' };
     }
 
-    const result = await api(`/api/questions/${question.id}/translations`, {
+    const result = await this.api(`/api/questions/${question.id}/translations`, {
       method: 'POST',
       json: {
         languageCode: translationInStore.languageCode,
@@ -482,7 +498,7 @@ export class QuestionsValt {
       return { ok: false, error: 'Translation not found in store' };
     }
 
-    const result = await api(`/api/questions/translations/${translation.id}`, {
+    const result = await this.api(`/api/questions/translations/${translation.id}`, {
       method: 'PATCH',
       json: { languageCode: translation.languageCode, ...updates }
     });
@@ -511,7 +527,10 @@ export class QuestionsValt {
       formData.append('deleteAnswers', 'true');
     }
 
-    const result = await api(`/api/events/${this.store.eventId}/questions/import`, { method: 'POST', body: formData });
+    const result = await this.api(`/api/events/${this.store.eventId}/questions/import`, {
+      method: 'POST',
+      body: formData
+    });
 
     if (result.ok) {
       // Reload questions after successful import

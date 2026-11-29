@@ -20,7 +20,8 @@ export const QuestionEditor = memo(() => {
   const { mismatch } = fillInTheBlankIssues(selectedQuestion);
 
   return (
-    <div className='QuestionEditor flex-1 overflow-y-auto h-full'>
+    // A locked event (#12) shows the question read-only: the disabled fieldset disables every control inside it.
+    <fieldset className='QuestionEditor flex-1 overflow-y-auto h-full min-w-0' disabled={snap.locked}>
       <h3 className='text-xl font-bold mb-4'>Question {selectedQuestion.number}</h3>
 
       <QuestionMetadata />
@@ -40,7 +41,7 @@ export const QuestionEditor = memo(() => {
             })}
         </div>
       </div>
-    </div>
+    </fieldset>
   );
 });
 
