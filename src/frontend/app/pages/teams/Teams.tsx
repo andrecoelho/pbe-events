@@ -1,13 +1,17 @@
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
-import { formatJoinCode } from '@/joinCode';
-import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { encodeTsv } from '@/frontend/app/pages/questions/questionsGrid';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
+import { reportFailure } from '@/frontend/utils/api';
+import { copyText } from '@/frontend/utils/clipboard';
+import { formatJoinCode } from '@/joinCode';
 import { useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useSnapshot } from 'valtio';
 import './Teams.css';
-import { teamsModal } from './TeamsModal';
-import { TeamsValt, type Team } from './teamsValt';
+import { copyAllRows } from './teamsGrid';
+import { TeamsTable } from './TeamsTable';
+import { TeamsValt } from './teamsValt';
 
 const init = () => {
   const valt = new TeamsValt();
@@ -23,41 +27,25 @@ const init = () => {
   }
 
   const handleAddTeam = async () => {
-    await teamsModal.open(valt);
+    reportFailure(await valt.addTeam());
   };
 
-  const handleEditTeam = async (team: Team) => {
-    await teamsModal.open(valt, team);
-  };
-
-  const handleRemoveTeam = async (team: Team) => {
-    const confirmation = await confirmModal.open(`Are you sure you want to delete team "${team.name}"?`);
-
-    if (confirmation) {
-      await valt.deleteTeam(team.id);
+  const handleCopyAll = async () => {
+    if (await copyText(encodeTsv(copyAllRows(valt.store.teams, valt.store.languages)))) {
+      toast.show({ type: 'success', message: 'Copied every team and join code. Paste it into a spreadsheet.' });
+    } else {
+      toast.show({ type: 'error', message: 'Couldn’t copy: the browser blocked the clipboard.' });
     }
   };
 
-  const handleCopyTeamLink = async (team: Team) => {
-    const result = await valt.copyTeamLink(team.id);
-
-    if (!result.ok) {
-      toast.show({
-        type: 'error',
-        message: `Your browser didn’t allow copying. ${team.name}’s join link: ${result.link}`,
-        persist: true
-      });
-    }
-  };
-
-  return { valt, handleAddTeam, handleEditTeam, handleRemoveTeam, handleCopyTeamLink };
+  return { valt, handleAddTeam, handleCopyAll };
 };
 
 export function Teams() {
-  const { valt, handleAddTeam, handleEditTeam, handleRemoveTeam, handleCopyTeamLink } = useMemo(init, []);
+  const { valt, handleAddTeam, handleCopyAll } = useMemo(init, []);
   const snap = useSnapshot(valt.store);
 
-  const languageCount = Object.keys(snap.languages).length;
+  const languageCount = snap.languages.length;
 
   useEffect(() => {
     return () => {
@@ -67,7 +55,7 @@ export function Teams() {
 
   return (
     <div className='Teams bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
-      <div className='flex-1 overflow-auto p-8'>
+      <div className='flex-1 min-h-0 flex flex-col p-8'>
         {snap.initialized && languageCount === 0 && (
           <div className='flex-1 flex items-center justify-center mt-40'>
             <div className='text-center'>
@@ -83,74 +71,84 @@ export function Teams() {
         )}
 
         {snap.initialized && languageCount > 0 && (
-          <div className='overflow-x-auto'>
-            <table className='table'>
-              <thead>
-                <tr>
-                  <th className='col-number'>#</th>
-                  <th className='col-name'>Name</th>
-                  <th className='col-language'>Language</th>
-                  <th className='col-code'>Join code</th>
-                  <th className='col-actions'>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {snap.teams.map((team) => (
-                  <tr key={team.id}>
-                    <td className='col-number'>{team.number}</td>
-                    <td className='col-name'>{team.name}</td>
-                    <td className='col-language'>{team.languageName}</td>
-                    <td className='col-code font-mono tracking-widest whitespace-nowrap'>
-                      {formatJoinCode(team.joinCode)}
-                    </td>
-                    <td className='col-actions'>
-                      <button
-                        className='tooltip tooltip-neutral'
-                        data-tip='Edit'
-                        onClick={() => handleEditTeam(team)}
-                        aria-label={`Edit team ${team.name}`}
-                      >
-                        <Icon name='pencil-square' className='text-accent cursor-pointer hover:brightness-75' />
-                      </button>
-                      <button
-                        className='tooltip tooltip-neutral'
-                        data-tip={snap.copiedTeamIds.has(team.id) ? 'Copied!' : 'Copy Join Link'}
-                        onClick={() => handleCopyTeamLink(team)}
-                        aria-label={`Join link for team ${team.name}`}
-                      >
-                        <Icon
-                          name={snap.copiedTeamIds.has(team.id) ? 'check' : 'link'}
-                          className={`${
-                            snap.copiedTeamIds.has(team.id) ? 'text-success' : 'text-info'
-                          } cursor-pointer hover:brightness-75`}
-                        />
-                      </button>
-                      <button
-                        className='tooltip tooltip-neutral'
-                        data-tip='Delete'
-                        onClick={() => handleRemoveTeam(team)}
-                        aria-label={`Delete team ${team.name}`}
-                      >
-                        <Icon name='trash' className='text-error cursor-pointer hover:brightness-75' />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className='flex items-center gap-4 mb-3'>
+              <p className='text-sm text-base-content/60'>
+                Paste team names, one per line, to add teams. Click a name or language to change it.
+              </p>
+              <div className='flex-1' />
+              <SaveState state={snap.saveState} />
+              <button className='btn btn-sm btn-ghost' onClick={handleCopyAll} disabled={snap.teams.length === 0}>
+                <Icon name='document-duplicate' className='size-4' />
+                Copy all
+              </button>
+              <button
+                className='btn btn-sm btn-ghost'
+                onClick={() => window.print()}
+                disabled={snap.teams.length === 0}
+              >
+                <Icon name='printer' className='size-4' />
+                Print codes
+              </button>
+            </div>
+
+            <TeamsTable valt={valt} />
+
+            {snap.teams.length === 0 && (
+              <p className='text-center text-neutral py-8'>
+                No teams yet. Paste a column of team names here, or click Add Team.
+              </p>
+            )}
+          </>
         )}
       </div>
       {snap.initialized && languageCount > 0 && (
         <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end shadow-md-top'>
-          <button className='btn btn-primary' disabled={!snap.initialized} onClick={handleAddTeam}>
+          <button className='btn btn-primary' onClick={handleAddTeam}>
             <Icon name='plus' className='size-4' />
             Add Team
           </button>
         </footer>
+      )}
+      {createPortal(
+        <div className='TeamsPrint'>
+          <h1>{snap.eventName}</h1>
+          <p>Join at {window.location.origin}/join</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Team</th>
+                <th>Join code</th>
+              </tr>
+            </thead>
+            <tbody>
+              {snap.teams.map((team) => (
+                <tr key={team.id}>
+                  <td>{team.name}</td>
+                  <td className='code'>{formatJoinCode(team.joinCode)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+        document.body
       )}
     </div>
   );
 }
 
 Teams.displayName = 'Teams';
+
+const SaveState = ({ state }: { state: 'idle' | 'saving' | 'saved' | 'failed' }) => {
+  if (state === 'idle') {
+    return null;
+  }
+
+  return (
+    <span className={`text-sm ${state === 'failed' ? 'text-error' : 'text-base-content/60'}`} aria-live='polite'>
+      {state === 'saving' && 'Saving…'}
+      {state === 'saved' && 'Saved'}
+      {state === 'failed' && 'Not saved'}
+    </span>
+  );
+};

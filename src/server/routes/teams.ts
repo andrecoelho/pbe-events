@@ -2,7 +2,7 @@ import { eventRole, json } from '@/server/http/middleware';
 import { badRequest, route } from '@/server/http/route';
 import { getLanguage, listLanguages } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
-import { addTeam, deleteTeam, findTeamByName, listTeams, updateTeam } from '@/server/services/teams';
+import { addTeam, deleteTeam, findTeamByName, listTeams, saveTeams, updateTeam } from '@/server/services/teams';
 import type { Routes } from '@/server/types';
 import { z } from 'zod';
 
@@ -15,6 +15,18 @@ const TeamChange = NewTeam.extend({
   number: z.number({ error: 'Team number is required' }).int().positive('Team number must be positive')
 });
 const TeamId = z.object({ id: z.string({ error: 'Team not found' }) });
+const TeamBatch = z.object({
+  teams: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        name: z.string().trim().optional(),
+        languageId: z.string().optional()
+      })
+    )
+    .min(1, 'Nothing to save')
+    .max(500, 'Paste at most 500 teams at once')
+});
 
 const managers = () => eventRole(...MANAGER_ROLES);
 
@@ -67,6 +79,51 @@ export const teamsRoutes: Routes = {
       }
 
       return {};
+    })
+  },
+
+  // A block pasted into the teams table (#67): every change saves, or none does. Returns the teams as saved.
+  '/api/events/:id/teams/batch': {
+    POST: route(managers(), json(TeamBatch), async ({ event, body }) => {
+      const [teams, languages] = await Promise.all([listTeams(event.id), listLanguages(event.id)]);
+      const languageIds = new Set(languages.map((language) => language.id));
+      const names = new Map(teams.map((team) => [team.id, team.name]));
+
+      for (const entry of body.teams) {
+        if (entry.id && !names.has(entry.id)) {
+          throw badRequest('Team not found');
+        }
+
+        if (!entry.id && (!entry.name || !entry.languageId)) {
+          throw badRequest('A new team needs a name and a language.');
+        }
+
+        if (entry.name === '') {
+          throw badRequest('Team name is required');
+        }
+
+        if (entry.languageId !== undefined && !languageIds.has(entry.languageId)) {
+          throw badRequest('Choose one of the event’s languages for the team.');
+        }
+
+        if (entry.name !== undefined) {
+          names.set(entry.id ?? Bun.randomUUIDv7(), entry.name);
+        }
+      }
+
+      const seen = new Set<string>();
+
+      for (const name of names.values()) {
+        if (seen.has(name)) {
+          throw badRequest(`Two teams would be named “${name}”.`);
+        }
+
+        seen.add(name);
+      }
+
+      await saveTeams(event.id, body.teams);
+
+      return { teams: await listTeams(event.id) };
     })
   }
 };

@@ -74,6 +74,41 @@ export async function updateTeam(
   `;
 }
 
+export interface TeamBatchEntry {
+  // An existing team to change; without one, a new team.
+  id?: string;
+  name?: string;
+  languageId?: string;
+}
+
+// Saves a block pasted into the teams table (#67) all at once: changes to existing teams, then new teams numbered
+// after the last. Callers check names and languages first. Renamed teams pass through a placeholder name, so
+// names can trade places without tripping UNIQUE (event_id, name).
+export async function saveTeams(eventId: string, entries: TeamBatchEntry[]) {
+  await sql.begin(async (tx) => {
+    const renamed = entries.filter((entry) => entry.id && entry.name !== undefined);
+
+    for (const entry of renamed) {
+      await tx`UPDATE teams SET name = ${`\u2063renaming ${entry.id}`} WHERE id = ${entry.id!} AND event_id = ${eventId}`;
+    }
+
+    for (const entry of entries.filter((e) => e.id)) {
+      await tx`
+        UPDATE teams SET name = COALESCE(${entry.name ?? null}, name), language_id = COALESCE(${entry.languageId ?? null}, language_id)
+        WHERE id = ${entry.id!} AND event_id = ${eventId}
+      `;
+    }
+
+    for (const entry of entries.filter((e) => !e.id)) {
+      await tx`
+        INSERT INTO teams (id, event_id, name, number, language_id)
+        VALUES (${Bun.randomUUIDv7()}, ${eventId}, ${entry.name!},
+          (SELECT COALESCE(MAX(number), 0) + 1 FROM teams WHERE event_id = ${eventId}), ${entry.languageId!})
+      `;
+    }
+  });
+}
+
 // Deletes the team and closes the gap in the numbering. Returns false if the event has no such team.
 export async function deleteTeam(eventId: string, teamId: string) {
   return await sql.begin(async (tx) => {

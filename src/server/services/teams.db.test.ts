@@ -6,9 +6,11 @@ import {
   getTeam,
   getTeamByDeviceToken,
   getTeamByJoinCode,
+  listTeams,
   newDeviceToken,
   releaseTeamDevice,
-  renewJoinCode
+  renewJoinCode,
+  saveTeams
 } from '@/server/services/teams';
 import { normalizeJoinCode } from '@/joinCode';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -97,5 +99,56 @@ describe.skipIf(!isLocalDatabase())('team join codes', () => {
 
     expect(row.device_token_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(row.device_token_hash).not.toContain(token);
+  });
+});
+
+// Saving a block pasted into the teams table (#67).
+async function makeEvent() {
+  const eventId = `test-teams-${Bun.randomUUIDv7()}`;
+  events.push(eventId);
+  await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Teams test')`;
+  const en = Bun.randomUUIDv7();
+  const es = Bun.randomUUIDv7();
+  await sql`INSERT INTO languages (id, code, name, event_id) VALUES (${en}, 'en', 'English', ${eventId}), (${es}, 'es', 'Spanish', ${eventId})`;
+
+  return { eventId, en, es };
+}
+
+describe.skipIf(!isLocalDatabase())('saveTeams', () => {
+  test('swaps names, changes languages and adds numbered teams in one go', async () => {
+    const { eventId, en, es } = await makeEvent();
+    const eagles = await addTeam(eventId, 'Eagles', en);
+    const lions = await addTeam(eventId, 'Lions', en);
+
+    await saveTeams(eventId, [
+      { id: eagles.id, name: 'Lions' },
+      { id: lions.id, name: 'Eagles', languageId: es },
+      { name: 'Owls', languageId: en },
+      { name: 'Bears', languageId: es }
+    ]);
+
+    const teams = await listTeams(eventId);
+
+    expect(teams.map((t) => [t.number, t.name, t.language_id])).toEqual([
+      [1, 'Lions', en],
+      [2, 'Eagles', es],
+      [3, 'Owls', en],
+      [4, 'Bears', es]
+    ]);
+    expect(new Set(teams.map((t) => t.join_code)).size).toBe(4);
+  });
+
+  test('saves nothing when one change fails', async () => {
+    const { eventId, en } = await makeEvent();
+    await addTeam(eventId, 'Eagles', en);
+
+    await expect(
+      saveTeams(eventId, [
+        { name: 'Owls', languageId: en },
+        { name: 'Eagles', languageId: en }
+      ])
+    ).rejects.toThrow();
+
+    expect((await listTeams(eventId)).map((t) => t.name)).toEqual(['Eagles']);
   });
 });

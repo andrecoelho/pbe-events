@@ -25,3 +25,100 @@
     @apply size-6 cursor-pointer hover:brightness-75;
   }
 }
+
+/* The teams table (#67), styled like the questions table (#66). */
+.TeamsTable td {
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.TeamsTable td.editable {
+  cursor: text;
+}
+
+.TeamsTable td.col-language {
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+
+/* Our own whole-cell shading replaces the browser's ragged text highlight while cells are selected. */
+.TeamsTable.multi ::selection {
+  background: transparent;
+}
+
+.TeamsTable td.selected {
+  background: color-mix(in oklab, var(--color-primary) 20%, transparent);
+}
+
+.TeamsTable td.editing {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  background: var(--color-base-100);
+}
+
+.TeamsTableEditor {
+  outline: none;
+  min-height: 1.25rem;
+}
+
+.TeamsTableEditor[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
+}
+
+.TeamsTable td .delete {
+  opacity: 0;
+}
+
+.TeamsTable td:hover .delete,
+.TeamsTable td .delete:focus-visible {
+  opacity: 1;
+}
+
+/* Print codes: only the two-column list of team names and join codes. */
+.TeamsPrint {
+  display: none;
+}
+
+@media print {
+  body > *:not(.TeamsPrint) {
+    display: none !important;
+  }
+
+  .TeamsPrint {
+    display: block;
+    color: black;
+    font-size: 14pt;
+
+    h1 {
+      font-size: 20pt;
+      font-weight: bold;
+    }
+
+    p {
+      margin: 4pt 0 16pt;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 6pt 8pt;
+      border-bottom: 1px solid #999;
+    }
+
+    tr {
+      break-inside: avoid;
+    }
+
+    .code {
+      font-family: ui-monospace, monospace;
+      font-size: 16pt;
+      letter-spacing: 0.15em;
+      white-space: nowrap;
+    }
+  }
+}
