@@ -33,7 +33,6 @@ export interface QuestionsStore {
   eventName: string;
   languages: Record<string, string>; // key: language code, value: language name
   questions: Record<string, Question>; // key: question id, value: question
-  selectedQuestion: Question | null;
   // The event's run is in progress or paused, so the server refuses every change (#12).
   locked: boolean;
   // The questions table's "Saved" indicator (#66): idle until the first change.
@@ -94,7 +93,6 @@ export class QuestionsValt {
       eventName: '',
       languages: {},
       questions: {},
-      selectedQuestion: null,
       locked: false,
       saveState: 'idle'
     });
@@ -174,29 +172,7 @@ export class QuestionsValt {
 
     this.store.initialized = true;
 
-    // Select first question if available (sorted by number)
-    const sortedQuestions = Object.values(this.store.questions).sort((a, b) => a.number - b.number);
-
-    if (sortedQuestions.length > 0) {
-      const firstQuestion = sortedQuestions[0];
-
-      if (firstQuestion) {
-        this.store.selectedQuestion = firstQuestion;
-      }
-    }
-
     return { ok: true } as const;
-  }
-
-  setSelectedQuestion(questionNumber: number | null) {
-    if (questionNumber === null) {
-      this.store.selectedQuestion = null;
-      return;
-    }
-
-    // Find question by number
-    const question = Object.values(this.store.questions).find((q) => q.number === questionNumber);
-    this.store.selectedQuestion = question ?? null;
   }
 
   changeStoreTranslation(
@@ -276,63 +252,7 @@ export class QuestionsValt {
       // Add question to the record
       this.store.questions[newQuestion.id] = newQuestion;
 
-      // Select the newly added question
-      this.store.selectedQuestion = newQuestion;
-
       return { ok: true, id: newQuestion.id };
-    }
-
-    return { ok: false, error: result.error };
-  }
-
-  /**
-   * Insert a new question before a specific question number
-   */
-  async insertQuestionBefore(
-    beforeNumber: number,
-    type: QuestionType,
-    maxPoints: number,
-    seconds: number
-  ): Promise<Outcome> {
-    const result = await this.api(`/api/events/${this.store.eventId}/questions`, {
-      method: 'POST',
-      json: { type, maxPoints, seconds, insertBefore: beforeNumber }
-    });
-
-    if (result.ok) {
-      const response = result.data as { question: Question };
-
-      // Create translations record with empty translations for each language (indexed by language code)
-      const translations: Record<string, IQuestionTranslation> = {};
-      for (const languageCode of Object.keys(this.store.languages)) {
-        translations[languageCode] = {
-          languageCode,
-          prompt: '',
-          answer: '',
-          clarification: null
-        };
-      }
-
-      // Update question numbers for all questions >= beforeNumber
-      for (const q of Object.values(this.store.questions)) {
-        if (q.number >= beforeNumber) {
-          q.number += 1;
-        }
-      }
-
-      // Create the new question
-      const newQuestion: Question = {
-        ...response.question,
-        translations
-      };
-
-      // Add to questions record
-      this.store.questions[newQuestion.id] = newQuestion;
-
-      // Select the newly inserted question
-      this.store.selectedQuestion = newQuestion;
-
-      return { ok: true };
     }
 
     return { ok: false, error: result.error };
@@ -408,10 +328,6 @@ export class QuestionsValt {
     const result = await this.api(`/api/questions/${question.id}`, { method: 'DELETE' });
 
     if (result.ok) {
-      // Get sorted questions before deletion to find adjacent questions
-      const sortedQuestions = Object.values(this.store.questions).sort((a, b) => a.number - b.number);
-      const deletedIndex = sortedQuestions.findIndex((q) => q.id === question.id);
-
       // Remove from the questions record
       delete this.store.questions[question.id];
 
@@ -419,18 +335,6 @@ export class QuestionsValt {
       for (const q of Object.values(this.store.questions)) {
         if (q.number > question.number) {
           q.number -= 1;
-        }
-      }
-
-      // Select a different question if the deleted one was selected
-      if (this.store.selectedQuestion?.id === question.id) {
-        const remainingQuestions = Object.values(this.store.questions).sort((a, b) => a.number - b.number);
-        if (remainingQuestions.length > 0) {
-          // Try to select the next question (at the same index), or the previous one if it was the last
-          const nextQuestion = remainingQuestions[deletedIndex] || remainingQuestions[deletedIndex - 1];
-          this.store.selectedQuestion = nextQuestion ?? null;
-        } else {
-          this.store.selectedQuestion = null;
         }
       }
 

@@ -348,7 +348,7 @@ export const QuestionsTable = memo(() => {
       >
         {column === 'number' && (
           <div className='flex items-start justify-between gap-1'>
-            {editing?.key === key ? null : <span>{text}</span>}
+            {editing?.key === key ? null : <span className='number'>{text}</span>}
             {!snap.locked && editing?.key !== key && (
               <button
                 type='button'
@@ -386,7 +386,7 @@ export const QuestionsTable = memo(() => {
         onMouseUp={handleMouseUp}
       >
         <colgroup>
-          <col className='w-16' />
+          <col className='w-20' />
           <col className='w-36' />
           <col className='w-18' />
           <col className='w-20' />

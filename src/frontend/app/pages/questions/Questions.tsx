@@ -5,12 +5,10 @@ import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
 import { toast } from '@/frontend/components/Toast';
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useSnapshot } from 'valtio';
 import { importConflictModal } from './ImportConflictModal';
-import { QuestionEditor } from './QuestionEditor';
 import './Questions.css';
-import { QuestionsList } from './QuestionsList';
 import { QuestionsTable } from './QuestionsTable';
 import { copyAllRows, encodeTsv } from './questionsGrid';
 import { QuestionsValt, QuestionsValtContext, type ImportOptions } from './questionsValt';
@@ -35,8 +33,6 @@ export const Questions = memo(() => {
   const { valt } = useMemo(init, []);
   const snap = useSnapshot(valt.store);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // The table (#66) is the default; the one-question editor stays for long prompts.
-  const [view, setView] = useState<'table' | 'editor'>('table');
 
   const handleCopyAll = async () => {
     const text = encodeTsv(copyAllRows(valt.sortedQuestions(), Object.keys(valt.store.languages)));
@@ -137,45 +133,15 @@ export const Questions = memo(() => {
           {Object.keys(snap.languages).length > 0 && Object.keys(snap.questions).length > 0 && (
             <>
               <div className='flex items-center gap-4 mb-3'>
-                <div className='join'>
-                  <button
-                    className={`btn btn-sm join-item ${view === 'table' ? 'btn-active' : ''}`}
-                    aria-pressed={view === 'table'}
-                    onClick={() => setView('table')}
-                  >
-                    <Icon name='bars-3' className='size-4' />
-                    Table
-                  </button>
-                  <button
-                    className={`btn btn-sm join-item ${view === 'editor' ? 'btn-active' : ''}`}
-                    aria-pressed={view === 'editor'}
-                    onClick={() => setView('editor')}
-                  >
-                    <Icon name='pencil-square' className='size-4' />
-                    Editor
-                  </button>
-                </div>
                 <div className='flex-1' />
                 <SaveState state={snap.saveState} />
-                {view === 'table' && (
-                  <button className='btn btn-sm btn-ghost' onClick={handleCopyAll}>
-                    <Icon name='document-duplicate' className='size-4' />
-                    Copy all
-                  </button>
-                )}
+                <button className='btn btn-sm btn-ghost' onClick={handleCopyAll}>
+                  <Icon name='document-duplicate' className='size-4' />
+                  Copy all
+                </button>
               </div>
 
-              {view === 'table' ? (
-                <QuestionsTable />
-              ) : (
-                <div className='QuestionsEditor flex gap-6 flex-1 min-h-0'>
-                  {/* Question Numbers Column */}
-                  <QuestionsList />
-
-                  {/* Question Editor */}
-                  <QuestionEditor />
-                </div>
-              )}
+              <QuestionsTable />
             </>
           )}
         </div>
