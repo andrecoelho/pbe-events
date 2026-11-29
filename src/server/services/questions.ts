@@ -13,6 +13,8 @@ export interface Question {
   type: QuestionType;
   max_points: number;
   seconds: number;
+  // The answer of a TF question (null for other types). TF answers live here, not on the translations (#9).
+  true_false_answer: boolean | null;
   event_id: string;
 }
 
@@ -39,7 +41,7 @@ async function shiftNumbers(tx: Tx, eventId: string, from: number, to: number, b
 
 export async function getQuestion(questionId: string): Promise<Question | null> {
   const rows: Question[] = await sql`
-    SELECT id, number, type, max_points, seconds, event_id FROM questions WHERE id = ${questionId}
+    SELECT id, number, type, max_points, seconds, true_false_answer, event_id FROM questions WHERE id = ${questionId}
   `;
 
   return rows[0] ?? null;
@@ -53,6 +55,7 @@ export async function listQuestionsForEditor(eventId: string) {
     type: QuestionType;
     max_points: number;
     seconds: number;
+    true_false_answer: boolean | null;
     translation_id: string | null;
     translation_language_code: string | null;
     translation_prompt: string | null;
@@ -65,6 +68,7 @@ export async function listQuestionsForEditor(eventId: string) {
       q.type,
       q.max_points,
       q.seconds,
+      q.true_false_answer,
       t.id AS translation_id,
       l.code AS translation_language_code,
       t.prompt AS translation_prompt,
@@ -85,6 +89,7 @@ export async function listQuestionsForEditor(eventId: string) {
       type: QuestionType;
       maxPoints: number;
       seconds: number;
+      trueFalseAnswer: boolean | null;
       translations: Record<
         string,
         { id: string; languageCode: string; prompt: string | null; answer: string | null; clarification: string | null }
@@ -102,6 +107,7 @@ export async function listQuestionsForEditor(eventId: string) {
         type: row.type,
         maxPoints: row.max_points,
         seconds: row.seconds,
+        trueFalseAnswer: row.true_false_answer,
         translations: {}
       };
       questions.set(row.question_id, question);
@@ -128,6 +134,8 @@ export async function createQuestion(
   question: { type: QuestionType; maxPoints: number; seconds: number; insertBefore?: number }
 ) {
   const id = Bun.randomUUIDv7();
+  // A new TF question starts as False.
+  const trueFalseAnswer = question.type === 'TF' ? false : null;
 
   const number = await sql.begin(async (tx) => {
     let newNumber: number;
@@ -143,21 +151,33 @@ export async function createQuestion(
     }
 
     await tx`
-      INSERT INTO questions (id, number, type, max_points, seconds, event_id)
-      VALUES (${id}, ${newNumber}, ${question.type}, ${question.maxPoints}, ${question.seconds}, ${eventId})
+      INSERT INTO questions (id, number, type, max_points, seconds, true_false_answer, event_id)
+      VALUES (${id}, ${newNumber}, ${question.type}, ${question.maxPoints}, ${question.seconds}, ${trueFalseAnswer},
+        ${eventId})
     `;
 
     return newNumber;
   });
 
-  return { id, number, type: question.type, maxPoints: question.maxPoints, seconds: question.seconds };
+  return { id, number, type: question.type, maxPoints: question.maxPoints, seconds: question.seconds, trueFalseAnswer };
 }
 
 // Changes the given fields. A new number moves the question there and shifts the ones in between.
+// A question that becomes TF keeps the answer it had as TF before, or starts as False; one that stops being TF
+// keeps it too, unused, in case it changes back.
 export async function updateQuestion(
   question: Question,
-  changes: { number?: number; type?: QuestionType; maxPoints?: number; seconds?: number }
+  changes: { number?: number; type?: QuestionType; maxPoints?: number; seconds?: number; trueFalseAnswer?: boolean }
 ) {
+  const type = changes.type ?? question.type;
+
+  if (changes.trueFalseAnswer !== undefined && type !== 'TF') {
+    throw badRequest('Only a True/False question has a true/false answer.');
+  }
+
+  const trueFalseAnswer =
+    type === 'TF' ? (changes.trueFalseAnswer ?? question.true_false_answer ?? false) : question.true_false_answer;
+
   await sql.begin(async (tx) => {
     const { number } = changes;
 
@@ -175,9 +195,10 @@ export async function updateQuestion(
     await tx`
       UPDATE questions
       SET number = ${number ?? question.number},
-          type = ${changes.type ?? question.type},
+          type = ${type},
           max_points = ${changes.maxPoints ?? question.max_points},
-          seconds = ${changes.seconds ?? question.seconds}
+          seconds = ${changes.seconds ?? question.seconds},
+          true_false_answer = ${trueFalseAnswer}
       WHERE id = ${question.id}
     `;
   });
@@ -296,8 +317,9 @@ export async function replaceQuestions(
       const questionId = Bun.randomUUIDv7();
 
       await tx`
-        INSERT INTO questions (id, number, type, max_points, seconds, event_id)
-        VALUES (${questionId}, ${index + 1}, ${question.type}, ${question.maxPoints}, ${question.seconds}, ${eventId})
+        INSERT INTO questions (id, number, type, max_points, seconds, true_false_answer, event_id)
+        VALUES (${questionId}, ${index + 1}, ${question.type}, ${question.maxPoints}, ${question.seconds},
+          ${question.type === 'TF' ? question.answer : null}, ${eventId})
       `;
 
       for (const translation of question.translations) {
@@ -307,8 +329,8 @@ export async function replaceQuestions(
           throw new Error(`Language ID not found for code: ${translation.lang}`);
         }
 
-        // TF answers are stored as "true"/"false".
-        const answer = typeof translation.answer === 'boolean' ? String(translation.answer) : translation.answer.trim();
+        // A TF question's answer is on the question; validateQuestionsData leaves its translations without one.
+        const answer = typeof translation.answer === 'string' ? translation.answer.trim() : '';
 
         await tx`
           INSERT INTO translations (id, prompt, answer, clarification, language_id, question_id)
@@ -327,7 +349,8 @@ export async function getQuestionsForExport(eventId: string) {
     SELECT id, code, name FROM languages WHERE event_id = ${eventId} ORDER BY code
   `;
   const questions: Question[] = await sql`
-    SELECT id, number, type, max_points, seconds, event_id FROM questions WHERE event_id = ${eventId} ORDER BY number
+    SELECT id, number, type, max_points, seconds, true_false_answer, event_id
+    FROM questions WHERE event_id = ${eventId} ORDER BY number
   `;
   const translations: (Translation & { language_id: string })[] = await sql`
     SELECT t.id, t.prompt, t.answer, t.clarification, t.language_id, t.question_id
@@ -344,6 +367,8 @@ export async function getQuestionsForExport(eventId: string) {
     languages: languages.map(({ code, name }) => ({ code, name })),
     questions: questions.map((question): QuestionImport => ({
       type: question.type,
+      // TF questions have one answer, so it comes before the translations; the others have one per translation.
+      ...(question.type === 'TF' ? { answer: question.true_false_answer ?? false } : {}),
       maxPoints: question.max_points,
       seconds: question.seconds,
       translations: translations
@@ -355,12 +380,11 @@ export async function getQuestionsForExport(eventId: string) {
             throw new Error(`Language code not found for languageId: ${t.language_id}`);
           }
 
-          const translation: QuestionTranslation = {
-            lang,
-            prompt: t.prompt,
-            // TF answers go back to booleans.
-            answer: question.type === 'TF' ? t.answer === 'true' : t.answer
-          };
+          const translation: QuestionTranslation = { lang, prompt: t.prompt };
+
+          if (question.type !== 'TF') {
+            translation.answer = t.answer;
+          }
 
           if (t.clarification) {
             translation.clarification = t.clarification;

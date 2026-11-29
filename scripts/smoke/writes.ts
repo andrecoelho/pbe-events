@@ -150,7 +150,7 @@ await call(demo, 'POST', `/api/questions/${q2}/translations`, { languageCode: 'e
 await call(demo, 'POST', `/api/questions/${q2}/translations`, {
   languageCode: 'fr',
   prompt: 'Vrai?',
-  answer: 'true',
+  answer: '',
   clarification: ' c '
 });
 await call(demo, 'POST', `/api/questions/nope/translations`, { languageCode: 'en', prompt: 'x', answer: 'y' });
@@ -158,6 +158,9 @@ await call(demo, 'PATCH', `/api/questions/translations/${tr1}`, { answer: ' Dani
 await call(demo, 'PATCH', `/api/questions/translations/${tr1}`, { prompt: 5 });
 await call(demo, 'PATCH', `/api/questions/translations/nope`, { prompt: 'x' });
 await call(demo, 'PATCH', `/api/questions/${q2}`, { number: 1 });
+await call(demo, 'PATCH', `/api/questions/${q2}`, { trueFalseAnswer: true });
+await call(demo, 'PATCH', `/api/questions/${q2}`, { trueFalseAnswer: 'yes' });
+await call(demo, 'PATCH', `/api/questions/${q1}`, { trueFalseAnswer: true });
 await call(demo, 'PATCH', `/api/questions/${q1}`, { maxPoints: 5, type: 'P' });
 await call(demo, 'PATCH', `/api/questions/${q1}`, { seconds: -1 });
 await call(demo, 'PATCH', `/api/questions/${q1}`, { type: 'ZZ' });

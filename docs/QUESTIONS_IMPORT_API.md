@@ -83,11 +83,29 @@ An array of question objects.
   seconds: 30 # Required: Time limit in seconds (positive number)
   translations: # Required: Array of question translations (at least one)
     - lang: en # Required: Language code (must be defined in languages section)
-      body: Question? # Required: Question text (non-empty string, supports multi-line)
-      answer: Answer # Required: Answer text (non-empty string)
+      prompt: Question? # Required: Question text (non-empty string, supports multi-line)
+      answer: Answer # Required for P and FB: Answer text (non-empty string)
 ```
 
-**Note:** Question bodies support multi-line text using YAML's `|` syntax:
+A True/False question has one answer for every language, so it goes on the question rather than on each translation:
+
+```yaml
+- type: TF
+  answer: false # Required for TF: true or false (not quoted)
+  maxPoints: 1
+  seconds: 20
+  translations:
+    - lang: en
+      prompt: The Earth is flat.
+      clarification: The Earth is round # Optional: shown with the answer
+    - lang: es
+      prompt: La Tierra es plana.
+      clarification: La Tierra es redonda
+```
+
+Older files that put `answer: true`/`answer: false` on every translation of a TF question still import, as long as every language has the same answer.
+
+**Note:** Question prompts support multi-line text using YAML's `|` syntax:
 
 ```yaml
 - type: P
@@ -95,7 +113,7 @@ An array of question objects.
   seconds: 30
   translations:
     - lang: en
-      body: |
+      prompt: |
         This is a multi-line question.
 
         You can include multiple paragraphs or instructions.
@@ -105,7 +123,7 @@ An array of question objects.
 ### Question Types
 
 - **P** (Points): Judges award up to `maxPoints` for a free-text answer. Put guidance on how specific the answer must be in `clarification`. Files using the older `PG` (Points General) and `PS` (Points Specific) still import, as `P`.
-- **TF** (True/False): Answer must be "true" or "false" (case-insensitive)
+- **TF** (True/False): One `answer` on the question, `true` or `false`, the same for every language
 - **FB** (Fill in the Blank): Answer fills in the blank(s) in the question
 
 ### Multi-language Support
@@ -130,13 +148,13 @@ questions:
     translations:
       # All three languages are required for every question
       - lang: en
-        body: What is the capital of France?
+        prompt: What is the capital of France?
         answer: Paris
       - lang: es
-        body: ¿Cuál es la capital de Francia?
+        prompt: ¿Cuál es la capital de Francia?
         answer: París
       - lang: fr
-        body: Quelle est la capitale de la France?
+        prompt: Quelle est la capitale de la France?
         answer: Paris
 ```
 
@@ -288,9 +306,9 @@ The import would strand teams on a deleted language and/or erase recorded answer
 11. **Complete Translations:** Each question must have a translation for **every** language defined in the languages section
 12. **No Duplicate Translations:** Each question cannot have multiple translations for the same language
 13. **Language Code in Question:** Must match a language code defined in the languages section
-14. **Question Body:** Must be a non-empty string
-15. **Answer:** Must be a non-empty string
-16. **True/False Answers:** For TF type, answer must be "true" or "false"
+14. **Question Prompt:** Must be a non-empty string
+15. **Answer:** For P and FB, each translation's answer must be a non-empty string
+16. **True/False Answers:** For TF, the question's `answer` must be `true` or `false` (a boolean, not a string). Answers left on the translations by older files must all match it.
 
 ## Example Usage
 

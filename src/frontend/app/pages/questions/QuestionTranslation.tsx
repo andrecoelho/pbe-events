@@ -13,7 +13,6 @@ export const QuestionTranslation = memo(({ languageCode }: Props) => {
   const snap = useSnapshot(questionsValt.store, { sync: true });
 
   const promptRef = useRef<HTMLTextAreaElement>(null);
-  const answerRef = useRef<HTMLInputElement>(null);
   const clarificationRef = useRef<HTMLInputElement>(null);
 
   // This snapshot is sync while the editor's isn't, so right after a reload (an import that drops a
@@ -47,10 +46,8 @@ export const QuestionTranslation = memo(({ languageCode }: Props) => {
   };
 
   const handleAnswerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = question.type === 'TF' ? (e.target.checked ? 'true' : 'false') : e.target.value;
-
-    questionsValt.changeStoreTranslation(question, translation, { answer: value });
-    handleTranslationChange(question, translation, 'answer', value);
+    questionsValt.changeStoreTranslation(question, translation, { answer: e.target.value });
+    handleTranslationChange(question, translation, 'answer', e.target.value);
   };
 
   const handleClarificationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -80,25 +77,12 @@ export const QuestionTranslation = memo(({ languageCode }: Props) => {
         </div>
 
         <div className='flex gap-8'>
-          {/* Answer */}
-          <div className={question.type !== 'TF' ? 'w-full' : ''}>
-            <label className='label'>
-              <span className='label-text'>Answer</span>
-            </label>
-            {question.type === 'TF' ? (
-              <label className='label cursor-pointer justify-start gap-2 flex place-items-center mt-2'>
-                <input
-                  ref={answerRef}
-                  type='checkbox'
-                  className={`toggle ${translation?.answer === 'true' ? 'toggle-success' : 'toggle-error'}`}
-                  checked={translation?.answer === 'true'}
-                  onChange={handleAnswerChange}
-                />
-                <span className={`badge ${translation?.answer === 'true' ? 'badge-success' : 'badge-error'}`}>
-                  {translation?.answer === 'true' ? 'True' : 'False'}
-                </span>
+          {/* Answer (a TF question's is set once, with the question's type and points) */}
+          {question.type !== 'TF' && (
+            <div className='w-full'>
+              <label className='label'>
+                <span className='label-text'>Answer</span>
               </label>
-            ) : (
               <input
                 type='text'
                 className='input input-bordered w-full'
@@ -106,8 +90,8 @@ export const QuestionTranslation = memo(({ languageCode }: Props) => {
                 value={translation?.answer || ''}
                 onChange={handleAnswerChange}
               />
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Clarification (for TF questions only) */}
           {question.type === 'TF' && (

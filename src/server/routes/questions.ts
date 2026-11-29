@@ -35,7 +35,8 @@ const QuestionChange = z.object({
   number: positive('number must be a positive number').optional(),
   type: z.enum(TYPES, { error: invalidType }).optional(),
   maxPoints: positive('maxPoints must be a positive number').optional(),
-  seconds: positive('seconds must be a positive number').optional()
+  seconds: positive('seconds must be a positive number').optional(),
+  trueFalseAnswer: z.boolean({ error: 'trueFalseAnswer must be true or false' }).optional()
 });
 const missingTranslation = 'Missing required fields: languageCode, prompt, and answer';
 const NewTranslation = z.object({
@@ -52,13 +53,10 @@ const TranslationChange = z.object({
   clarification: z.string().trim().nullish()
 });
 
-function checkTrueFalse(type: string, answer: string | undefined) {
-  if (type === 'TF' && answer !== undefined) {
-    const normalized = answer.toLowerCase().trim();
-
-    if (normalized !== 'true' && normalized !== 'false') {
-      throw badRequest('True/False answer must be "true" or "false"');
-    }
+// A TF question's answer is on the question (trueFalseAnswer), the same in every language (#9).
+function checkNoTrueFalseAnswer(type: string, answer: string | undefined) {
+  if (type === 'TF' && answer) {
+    throw badRequest('A True/False question has one answer for every language: set trueFalseAnswer on the question.');
   }
 }
 
@@ -194,7 +192,7 @@ export const questionsRoutes: Routes = {
         throw badRequest(`Invalid language code "${body.languageCode}" for this event`);
       }
 
-      checkTrueFalse(question.type, body.answer);
+      checkNoTrueFalseAnswer(question.type, body.answer);
 
       const id = await addTranslation({ questionId: question.id, languageId: language.id, ...body });
 
@@ -204,7 +202,7 @@ export const questionsRoutes: Routes = {
 
   '/api/questions/translations/:translationId': {
     PATCH: route(translationManagers(), json(TranslationChange), async ({ translation, body }) => {
-      checkTrueFalse(translation.type, body.answer);
+      checkNoTrueFalseAnswer(translation.type, body.answer);
 
       await updateTranslation({
         ...translation,

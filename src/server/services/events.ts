@@ -105,7 +105,8 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
       type: string;
       max_points: number;
       seconds: number;
-    }> = await tx`SELECT id, number, type, max_points, seconds
+      true_false_answer: boolean | null;
+    }> = await tx`SELECT id, number, type, max_points, seconds, true_false_answer
         FROM questions WHERE event_id = ${sourceEventId} ORDER BY number`;
 
     const questionIdMap = new Map<string, string>();
@@ -114,9 +115,9 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
       const newQuestionId = Bun.randomUUIDv7();
       questionIdMap.set(question.id, newQuestionId);
       questionNumberToIdMap.set(question.number, newQuestionId);
-      await tx`INSERT INTO questions (id, event_id, number, type, max_points, seconds)
+      await tx`INSERT INTO questions (id, event_id, number, type, max_points, seconds, true_false_answer)
           VALUES (${newQuestionId}, ${newEventId}, ${question.number}, ${question.type},
-            ${question.max_points}, ${question.seconds})`;
+            ${question.max_points}, ${question.seconds}, ${question.true_false_answer})`;
     }
 
     // 5. Duplicate slides and build ID mapping (before runs, needed for active_item remapping)

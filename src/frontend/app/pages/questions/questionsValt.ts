@@ -20,6 +20,8 @@ export interface Question {
   type: QuestionType;
   maxPoints: number;
   seconds: number;
+  // A TF question's answer, the same in every language (null for other types).
+  trueFalseAnswer: boolean | null;
   translations: Record<string, IQuestionTranslation>; // key: language code, value: translation
 }
 
@@ -184,6 +186,7 @@ export class QuestionsValt {
         type: response.question.type,
         maxPoints: response.question.maxPoints,
         seconds: response.question.seconds,
+        trueFalseAnswer: response.question.trueFalseAnswer,
         translations
       };
 
@@ -253,11 +256,11 @@ export class QuestionsValt {
   }
 
   /**
-   * Update question metadata (number, type, maxPoints, seconds)
+   * Update question metadata (number, type, maxPoints, seconds, and a TF question's answer)
    */
   async updateQuestion(
     question: Snapshot<Question>,
-    updates: Partial<Pick<Question, 'number' | 'type' | 'maxPoints' | 'seconds'>>
+    updates: Partial<Pick<Question, 'number' | 'type' | 'maxPoints' | 'seconds'>> & { trueFalseAnswer?: boolean }
   ): Promise<Outcome> {
     const questionInStore = this.store.questions[question.id];
 
@@ -294,6 +297,13 @@ export class QuestionsValt {
       questionInStore.type = updates.type ?? questionInStore.type;
       questionInStore.maxPoints = updates.maxPoints ?? questionInStore.maxPoints;
       questionInStore.seconds = updates.seconds ?? questionInStore.seconds;
+
+      // As on the server: a question that becomes TF starts as False unless it had an answer before.
+      if (updates.trueFalseAnswer !== undefined) {
+        questionInStore.trueFalseAnswer = updates.trueFalseAnswer;
+      } else if (questionInStore.type === 'TF' && questionInStore.trueFalseAnswer === null) {
+        questionInStore.trueFalseAnswer = false;
+      }
 
       return { ok: true };
     }

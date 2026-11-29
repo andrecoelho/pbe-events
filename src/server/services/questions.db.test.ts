@@ -2,7 +2,13 @@
 // (`mise run db`); CI has none, so it skips there. Each test builds its own throwaway event.
 import { HttpError } from '@/server/http/route';
 import type { LanguageDefinition, QuestionImport } from '@/server/questionsFile';
-import { getQuestionsForExport, replaceQuestions } from '@/server/services/questions';
+import {
+  createQuestion,
+  getQuestion,
+  getQuestionsForExport,
+  replaceQuestions,
+  updateQuestion
+} from '@/server/services/questions';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 
@@ -187,6 +193,88 @@ describe.skipIf(!isLocalDatabase())('replaceQuestions with teams', () => {
     const error = await rejection(replaceQuestions(eventId, [english], questionsIn([english])));
 
     expect(error.details).toMatchObject({ missingLanguages: [{ code: 'es', teamCount: 1 }], answerCount: 1 });
+  });
+});
+
+describe.skipIf(!isLocalDatabase())('True/False answers (#9)', () => {
+  async function emptyEvent() {
+    const eventId = `test-tf-${Bun.randomUUIDv7()}`;
+    events.push(eventId);
+    await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'TF test')`;
+    return eventId;
+  }
+
+  test('a new TF question starts as False, and the answer can be changed', async () => {
+    const eventId = await emptyEvent();
+    const created = await createQuestion(eventId, { type: 'TF', maxPoints: 1, seconds: 20 });
+
+    expect(created.trueFalseAnswer).toBe(false);
+
+    await updateQuestion((await getQuestion(created.id))!, { trueFalseAnswer: true });
+    expect((await getQuestion(created.id))!.true_false_answer).toBe(true);
+  });
+
+  test('a question that becomes TF gets False, and only TF questions take an answer', async () => {
+    const eventId = await emptyEvent();
+    const created = await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 20 });
+
+    expect(created.trueFalseAnswer).toBeNull();
+    expect((await rejection(updateQuestion((await getQuestion(created.id))!, { trueFalseAnswer: true }))).status).toBe(
+      400
+    );
+
+    await updateQuestion((await getQuestion(created.id))!, { type: 'TF' });
+    expect((await getQuestion(created.id))!.true_false_answer).toBe(false);
+  });
+
+  test('the database refuses a TF question without an answer', async () => {
+    const eventId = await emptyEvent();
+
+    await expect(
+      sql`INSERT INTO questions (id, number, type, max_points, seconds, event_id)
+        VALUES (${Bun.randomUUIDv7()}, 1, 'TF', 1, 20, ${eventId})`
+    ).rejects.toThrow('questions_true_false_answer_check');
+  });
+
+  test('import stores the answer once and export writes it on the question', async () => {
+    const eventId = await emptyEvent();
+
+    await replaceQuestions(
+      eventId,
+      [english, spanish],
+      [
+        {
+          type: 'TF',
+          answer: true,
+          maxPoints: 1,
+          seconds: 20,
+          translations: [
+            { lang: 'en', prompt: 'True?', clarification: 'Because' },
+            { lang: 'es', prompt: '¿Verdad?' }
+          ]
+        }
+      ]
+    );
+
+    const stored: { true_false_answer: boolean; answers: string[] }[] = await sql`
+      SELECT q.true_false_answer, array_agg(t.answer) AS answers
+      FROM questions q JOIN translations t ON t.question_id = q.id
+      WHERE q.event_id = ${eventId} GROUP BY q.id
+    `;
+    expect(stored[0]!.true_false_answer).toBe(true);
+    expect(stored[0]!.answers).toEqual(['', '']);
+
+    const exported = await getQuestionsForExport(eventId);
+    expect(exported.questions[0]).toEqual({
+      type: 'TF',
+      answer: true,
+      maxPoints: 1,
+      seconds: 20,
+      translations: [
+        { lang: 'en', prompt: 'True?', clarification: 'Because' },
+        { lang: 'es', prompt: '¿Verdad?' }
+      ]
+    });
   });
 });
 

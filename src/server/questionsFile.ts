@@ -10,12 +10,15 @@ export interface LanguageDefinition {
 export interface QuestionTranslation {
   lang: string;
   prompt: string;
-  answer: string | boolean; // boolean for TF questions, string for others
-  clarification?: string; // Required for TF questions when answer is false
+  // Each language's answer, for P and FB questions. TF questions have one answer, on the question.
+  answer?: string;
+  clarification?: string;
 }
 
 export interface QuestionImport {
   type: QuestionType;
+  // The answer of a TF question, the same in every language (#9). Other types leave it out.
+  answer?: boolean;
   maxPoints: number;
   seconds: number;
   translations: QuestionTranslation[];
@@ -195,8 +198,8 @@ export function validateQuestionsData(data: unknown): {
 
       // Validate answer
       if (q.type === 'TF') {
-        // For True/False questions, answer must be a boolean
-        if (typeof translation.answer !== 'boolean') {
+        // Older files put a TF answer on every translation; it's checked against the others below.
+        if (translation.answer !== undefined && typeof translation.answer !== 'boolean') {
           return {
             valid: false,
             error: `Question ${i + 1}${getPromptHint()}, Translation ${
@@ -229,6 +232,50 @@ export function validateQuestionsData(data: unknown): {
         error: `Question ${i + 1}${getPromptHint()}: Missing translations for language(s): ${missingLanguages.join(
           ', '
         )}`
+      };
+    }
+
+    if (q.type === 'TF') {
+      if (q.answer !== undefined && typeof q.answer !== 'boolean') {
+        return {
+          valid: false,
+          error: `Question ${i + 1}${getPromptHint()}: True/False answer must be a boolean (true or false, not a string)`
+        };
+      }
+
+      // One answer for every language: the question's, and any the translations still carry must agree with it.
+      const answers = [
+        ...(q.answer !== undefined ? [{ from: 'the question', answer: q.answer as boolean }] : []),
+        ...(q.translations as { lang: string; answer?: unknown }[])
+          .filter((t) => typeof t.answer === 'boolean')
+          .map((t) => ({ from: t.lang, answer: t.answer as boolean }))
+      ];
+
+      if (answers.length === 0) {
+        return {
+          valid: false,
+          error: `Question ${i + 1}${getPromptHint()}: True/False question needs an answer: add \`answer: true\` or \`answer: false\``
+        };
+      }
+
+      if (answers.some((a) => a.answer !== answers[0]!.answer)) {
+        return {
+          valid: false,
+          error: `Question ${i + 1}${getPromptHint()}: True/False answers differ (${answers
+            .map((a) => `${a.from}: ${a.answer}`)
+            .join(', ')}). A True/False question has one answer for every language.`
+        };
+      }
+
+      q.answer = answers[0]!.answer;
+
+      for (const translation of q.translations) {
+        delete translation.answer;
+      }
+    } else if (q.answer !== undefined) {
+      return {
+        valid: false,
+        error: `Question ${i + 1}${getPromptHint()}: Only True/False questions have an answer on the question; put each language's answer on its translation`
       };
     }
 

@@ -148,9 +148,13 @@ await sql.begin(async (tx) => {
   for (const [i, question] of questions.entries()) {
     const questionId = `seed-question-${i + 1}`;
 
+    // A TF question's answer lives on the question (#9); its translations carry none.
+    const trueFalseAnswer = question.type === 'TF' ? question.en.answer === 'true' : null;
+
     await tx`
-      INSERT INTO questions (id, number, type, max_points, seconds, event_id)
-      VALUES (${questionId}, ${i + 1}, ${question.type}, ${question.maxPoints}, ${question.seconds}, ${eventId})
+      INSERT INTO questions (id, number, type, max_points, seconds, true_false_answer, event_id)
+      VALUES (${questionId}, ${i + 1}, ${question.type}, ${question.maxPoints}, ${question.seconds}, ${trueFalseAnswer},
+        ${eventId})
     `;
 
     for (const language of languages) {
@@ -159,7 +163,7 @@ await sql.begin(async (tx) => {
       await tx`
         INSERT INTO translations (id, prompt, answer, clarification, language_id, question_id)
         VALUES (
-          ${`${questionId}-${language.code}`}, ${translation.prompt}, ${translation.answer},
+          ${`${questionId}-${language.code}`}, ${translation.prompt}, ${question.type === 'TF' ? '' : translation.answer},
           ${translation.clarification ?? null}, ${language.id}, ${questionId}
         )
       `;

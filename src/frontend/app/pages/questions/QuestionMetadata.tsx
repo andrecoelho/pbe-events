@@ -30,9 +30,16 @@ export const QuestionMetadata = memo(() => {
     reportFailure(await questionsValt.updateQuestion(question, { seconds }));
   };
 
+  const handleTrueFalseAnswerChange = async (trueFalseAnswer: boolean) => {
+    reportFailure(await questionsValt.updateQuestion(question, { trueFalseAnswer }));
+  };
+
+  const isTrueFalse = question.type === 'TF';
+  const answerIsTrue = question.trueFalseAnswer === true;
+
   return (
     <fieldset className='fieldset bg-base-300 border-neutral rounded-box border p-4 mb-6'>
-      <div className='grid grid-cols-3 gap-4'>
+      <div className={`grid gap-4 ${isTrueFalse ? 'grid-cols-4' : 'grid-cols-3'}`}>
         {/* Question Type */}
         <div>
           <label className='label'>
@@ -78,6 +85,26 @@ export const QuestionMetadata = memo(() => {
             onChange={(e) => handleSecondsChange(Number(e.target.value))}
           />
         </div>
+
+        {/* True/False answer: one for every language */}
+        {isTrueFalse && (
+          <div>
+            <label className='label'>
+              <span className='label-text font-semibold'>Answer</span>
+            </label>
+            <label className='label cursor-pointer justify-start gap-2 flex place-items-center mt-2'>
+              <input
+                type='checkbox'
+                className={`toggle ${answerIsTrue ? 'toggle-success' : 'toggle-error'}`}
+                checked={answerIsTrue}
+                onChange={(e) => handleTrueFalseAnswerChange(e.target.checked)}
+              />
+              <span className={`badge ${answerIsTrue ? 'badge-success' : 'badge-error'}`}>
+                {answerIsTrue ? 'True' : 'False'}
+              </span>
+            </label>
+          </div>
+        )}
       </div>
     </fieldset>
   );

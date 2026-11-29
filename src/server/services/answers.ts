@@ -31,7 +31,7 @@ export async function getQuestionsWithAnswers(eventId: string) {
             l.code as language_code,
             l.name as language_name,
             tr.prompt,
-            tr.answer,
+            CASE WHEN q.type = 'TF' THEN q.true_false_answer::text ELSE tr.answer END AS answer,
             tr.clarification
           FROM questions q
           JOIN translations tr ON q.id = tr.question_id
