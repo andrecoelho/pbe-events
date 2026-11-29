@@ -124,6 +124,60 @@ questions:
     });
   });
 
+  describe('Fill in the blank (#14)', () => {
+    const file = (translations: object[]) => ({
+      languages: [
+        { code: 'en', name: 'English' },
+        { code: 'es', name: 'Spanish' }
+      ],
+      questions: [{ type: 'FB', maxPoints: 2, seconds: 30, translations }]
+    });
+
+    test('accepts one part per blank in every language', () => {
+      const result = validateQuestionsData(
+        file([
+          { lang: 'en', prompt: '____ and ____', answer: 'Mesach | Abednego' },
+          { lang: 'es', prompt: '____ y ____', answer: 'Mesac|Abed-nego' }
+        ])
+      );
+
+      expect(result.error).toBeUndefined();
+    });
+
+    test('rejects an answer with fewer parts than blanks, naming the language', () => {
+      const result = validateQuestionsData(
+        file([
+          { lang: 'en', prompt: '____, ____ and ____', answer: 'Own, one, well-being' },
+          { lang: 'es', prompt: '____, ____ y ____', answer: 'a | b | c' }
+        ])
+      );
+
+      expect(result.error).toContain('Question 1 ("____, ____ and ____") (en): 3 blanks but 1 answer part');
+    });
+
+    test('rejects a prompt with no blanks', () => {
+      const result = validateQuestionsData(
+        file([
+          { lang: 'en', prompt: 'No blank', answer: 'a' },
+          { lang: 'es', prompt: '____', answer: 'a' }
+        ])
+      );
+
+      expect(result.error).toContain('(en): The prompt has no blanks');
+    });
+
+    test('rejects languages with different numbers of blanks', () => {
+      const result = validateQuestionsData(
+        file([
+          { lang: 'en', prompt: '____ and ____', answer: 'a | b' },
+          { lang: 'es', prompt: '____', answer: 'a' }
+        ])
+      );
+
+      expect(result.error).toContain('different numbers of blanks (en: 2, es: 1)');
+    });
+  });
+
   test('rejects an unknown type', () => {
     const result = validateQuestionsData({
       languages: [{ code: 'en', name: 'English' }],

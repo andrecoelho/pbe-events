@@ -1,3 +1,4 @@
+import { BLANK, PART_SEPARATOR } from '@/fillInTheBlank';
 import { QuestionTimer } from '@/frontend/components/ActiveItemScreens/QuestionTimer';
 import { toast } from '@/frontend/components/Toast';
 import { useTeamValt } from '@/frontend/team/teamValt';
@@ -12,8 +13,8 @@ import { useSnapshot, type Snapshot } from 'valtio';
 function parsePromptWithBlanks(prompt: string): Array<{ type: 'text' | 'blank'; content: string; index?: number }> {
   const parts: Array<{ type: 'text' | 'blank'; content: string; index?: number }> = [];
 
-  // Split by 2 or more consecutive underscores
-  const segments = prompt.split(/_{2,}/);
+  // Split at each blank (2 or more underscores)
+  const segments = prompt.split(BLANK);
 
   let blankIndex = 0;
   segments.forEach((segment, i) => {
@@ -160,7 +161,7 @@ export const FillInTheBlankAnswer = ({
     const parsed: Record<number, string> = {};
 
     if (typeof snap.answer === 'string' && snap.answer) {
-      snap.answer.split(' | ').forEach((val, idx) => {
+      snap.answer.split(PART_SEPARATOR).forEach((val, idx) => {
         if (val && val !== '__') {
           parsed[idx] = val;
         }
@@ -195,7 +196,7 @@ export const FillInTheBlankAnswer = ({
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const inputs = e.currentTarget.parentElement?.querySelectorAll('input') ?? [];
 
-    saveAnswer(Array.from(inputs, (input) => input.value || '__').join(' | '));
+    saveAnswer(Array.from(inputs, (input) => input.value || '__').join(PART_SEPARATOR));
   };
 
   const disabled = useAnswersClosed();

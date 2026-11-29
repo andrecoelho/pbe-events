@@ -322,6 +322,8 @@ export type EventCounts = {
   questions: number;
   // Questions without a translation in at least one of the event's languages.
   questionsMissingTranslations: number;
+  // Fill in the blank questions whose blanks and answer parts don't line up (#14, src/fillInTheBlank.ts).
+  questionsWithBlankProblems: number;
   teams: number;
   // Teams whose device joined with the join code.
   teamsJoined: number;

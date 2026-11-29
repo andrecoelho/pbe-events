@@ -39,12 +39,22 @@ function checklist(eventId: string, counts: EventCounts): Item[] {
           detail: counts.languages === 0 ? 'None yet. Add a language first.' : 'None yet',
           action: counts.languages === 0 ? null : { label: 'Add questions', href: eventUrl(eventId, 'questions') }
         }
-      : counts.questionsMissingTranslations > 0
+      : counts.questionsMissingTranslations > 0 || counts.questionsWithBlankProblems > 0
         ? {
             label: 'Questions',
             state: 'warning',
-            detail: `${plural(counts.questions, 'question')}, ${counts.questionsMissingTranslations} missing a translation`,
-            action: { label: 'Translate', href: eventUrl(eventId, 'questions') }
+            detail: [
+              plural(counts.questions, 'question'),
+              counts.questionsMissingTranslations > 0 && `${counts.questionsMissingTranslations} missing a translation`,
+              counts.questionsWithBlankProblems > 0 &&
+                `${plural(counts.questionsWithBlankProblems, 'fill in the blank')} with blank problems`
+            ]
+              .filter(Boolean)
+              .join(', '),
+            action: {
+              label: counts.questionsMissingTranslations > 0 ? 'Translate' : 'Fix blanks',
+              href: eventUrl(eventId, 'questions')
+            }
           }
         : { label: 'Questions', state: 'ready', detail: String(counts.questions), action: null };
 

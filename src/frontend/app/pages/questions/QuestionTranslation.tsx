@@ -1,7 +1,9 @@
 import { reportFailure } from '@/frontend/utils/api';
 import { debounce } from '@/frontend/utils/debounce';
 import { memo, useMemo, useRef } from 'react';
-import { useQuestionsValt, type IQuestionTranslation, type Question } from './questionsValt';
+import { answerParts, countBlanks } from '@/fillInTheBlank';
+import { Icon } from '@/frontend/components/Icon';
+import { fillInTheBlankIssues, useQuestionsValt, type IQuestionTranslation, type Question } from './questionsValt';
 import { useSnapshot } from 'valtio';
 
 interface Props {
@@ -39,6 +41,12 @@ export const QuestionTranslation = memo(({ languageCode }: Props) => {
   if (!question || !translation) {
     return null;
   }
+
+  // Fill in the blank (#14): one answer part per blank, checked as the organizer types.
+  const isFillInTheBlank = question.type === 'FB';
+  const blankProblem = fillInTheBlankIssues(question).problems[languageCode];
+  const blanks = countBlanks(translation.prompt);
+  const parts = answerParts(translation.answer).length;
 
   const handlePromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     questionsValt.changeStoreTranslation(question, translation, { prompt: e.target.value });
@@ -85,11 +93,18 @@ export const QuestionTranslation = memo(({ languageCode }: Props) => {
               </label>
               <input
                 type='text'
-                className='input input-bordered w-full'
-                placeholder='Enter the answer...'
+                className={`input input-bordered w-full ${blankProblem ? 'input-warning' : ''}`}
+                placeholder={isFillInTheBlank ? 'One part per blank, separated by |' : 'Enter the answer...'}
                 value={translation?.answer || ''}
                 onChange={handleAnswerChange}
               />
+              {isFillInTheBlank && translation.prompt.trim() !== '' && (
+                <p className={`label mt-1 text-sm ${blankProblem ? 'text-base-content' : ''}`} aria-live='polite'>
+                  {blankProblem && <Icon name='exclamation-triangle' className='size-4 shrink-0 text-warning' />}
+                  {blankProblem ??
+                    `${blanks} ${blanks === 1 ? 'blank' : 'blanks'} · ${parts} ${parts === 1 ? 'answer part' : 'answer parts'}`}
+                </p>
+              )}
             </div>
           )}
 

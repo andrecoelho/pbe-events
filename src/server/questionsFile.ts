@@ -1,4 +1,5 @@
 // The YAML questions file (docs/QUESTIONS_IMPORT_API.md): its types and validation.
+import { blankCountMismatch, translationProblem } from '@/fillInTheBlank';
 import type { QuestionType } from '@/types';
 
 // Types for the YAML import
@@ -277,6 +278,26 @@ export function validateQuestionsData(data: unknown): {
         valid: false,
         error: `Question ${i + 1}${getPromptHint()}: Only True/False questions have an answer on the question; put each language's answer on its translation`
       };
+    }
+
+    // Fill in the blank: one answer part per blank, and the same number of blanks in every language (#14).
+    if (q.type === 'FB') {
+      for (const translation of q.translations as { lang: string; prompt: string; answer: string }[]) {
+        const problem = translationProblem(translation.prompt, translation.answer);
+
+        if (problem) {
+          return { valid: false, error: `Question ${i + 1}${getPromptHint()} (${translation.lang}): ${problem}` };
+        }
+      }
+
+      const mismatch = blankCountMismatch(q.translations);
+
+      if (mismatch) {
+        return {
+          valid: false,
+          error: `Question ${i + 1}${getPromptHint()}: The languages have different numbers of blanks (${mismatch}). Every language needs the same number.`
+        };
+      }
     }
 
     questions.push(q as QuestionImport);

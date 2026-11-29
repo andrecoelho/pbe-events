@@ -163,7 +163,7 @@ Same app, at `/app/admin` (`/admin` until the app moves under `/app` in Phase 8)
 `answers.auto_points_awarded` is read but never written.
 
 - [ ] TF answer stored once on the question (removes #9).
-- [ ] FB answer parts stored as a JSON array, with a live blank-count check (#14); every translation has the same number of blanks.
+- [ ] FB answer parts checked against the blanks, live in the editor and on import (#14); every translation has the same number of blanks. Parts stay separated by `|` (already replaced commas), not a JSON array, which would only add a migration (decided Nov 28).
 - [ ] FB is always 1 point per blank: the points field is hidden (shows "4 blanks · 4 points"), a migration sets existing FB questions to their blank count, and YAML import ignores `maxPoints` for FB (warns on mismatch). All 8 FB questions in the 2025 set already follow this.
 - [ ] **Automatic grading** into `auto_points_awarded`:
   - TF: exact match = full points, otherwise 0.

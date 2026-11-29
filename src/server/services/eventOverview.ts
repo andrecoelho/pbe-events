@@ -13,6 +13,7 @@ interface Row {
   languages: number;
   questions: number;
   questions_missing_translations: number;
+  questions_with_blank_problems: number;
   teams: number;
   teams_joined: number;
   slides: number;
@@ -42,6 +43,23 @@ export async function getEventCountsFor(eventIds: string[]): Promise<Map<string,
               AND NOT EXISTS (SELECT 1 FROM translations t WHERE t.question_id = q.id AND t.language_id = l.id)
           )
       ) AS questions_missing_translations,
+      -- The rules in src/fillInTheBlank.ts: each translation has blanks (2+ underscores) and one '|'-separated
+      -- answer part per blank, and every language has the same number of blanks.
+      (
+        SELECT count(*)::int FROM (
+          SELECT q.id
+          FROM questions q
+          JOIN translations t ON t.question_id = q.id
+          WHERE q.event_id = e.id AND q.type = 'FB' AND trim(t.prompt) <> ''
+          GROUP BY q.id
+          HAVING bool_or(
+              regexp_count(t.prompt, '_{2,}') = 0
+              OR regexp_count(t.prompt, '_{2,}')
+                <> CASE WHEN trim(t.answer) = '' THEN 0 ELSE cardinality(string_to_array(t.answer, '|')) END
+            )
+            OR count(DISTINCT regexp_count(t.prompt, '_{2,}')) > 1
+        ) problems
+      ) AS questions_with_blank_problems,
       (SELECT count(*)::int FROM teams WHERE event_id = e.id) AS teams,
       (SELECT count(*)::int FROM teams WHERE event_id = e.id AND device_token_hash IS NOT NULL) AS teams_joined,
       (SELECT count(*)::int FROM slides WHERE event_id = e.id) AS slides,
@@ -64,6 +82,7 @@ export async function getEventCountsFor(eventIds: string[]): Promise<Map<string,
           languages: row.languages,
           questions: row.questions,
           questionsMissingTranslations: row.questions_missing_translations,
+          questionsWithBlankProblems: row.questions_with_blank_problems,
           teams: row.teams,
           teamsJoined: row.teams_joined,
           slides: row.slides,

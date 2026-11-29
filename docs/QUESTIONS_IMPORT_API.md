@@ -124,7 +124,7 @@ Older files that put `answer: true`/`answer: false` on every translation of a TF
 
 - **P** (Points): Judges award up to `maxPoints` for a free-text answer. Put guidance on how specific the answer must be in `clarification`. Files using the older `PG` (Points General) and `PS` (Points Specific) still import, as `P`.
 - **TF** (True/False): One `answer` on the question, `true` or `false`, the same for every language
-- **FB** (Fill in the Blank): Answer fills in the blank(s) in the question
+- **FB** (Fill in the Blank): Mark each blank in the prompt with 2 or more underscores (`____`). The answer has one part per blank, in order, separated by `|` (`answer: Shadrach | Meshach | Abednego`); commas inside a part are fine. Every language must have the same number of blanks.
 
 ### Multi-language Support
 
@@ -308,7 +308,8 @@ The import would strand teams on a deleted language and/or erase recorded answer
 13. **Language Code in Question:** Must match a language code defined in the languages section
 14. **Question Prompt:** Must be a non-empty string
 15. **Answer:** For P and FB, each translation's answer must be a non-empty string
-16. **True/False Answers:** For TF, the question's `answer` must be `true` or `false` (a boolean, not a string). Answers left on the translations by older files must all match it.
+16. **Fill in the Blank:** Each prompt has at least one blank (2+ underscores), each answer has one `|`-separated part per blank, and every language has the same number of blanks
+17. **True/False Answers:** For TF, the question's `answer` must be `true` or `false` (a boolean, not a string). Answers left on the translations by older files must all match it.
 
 ## Example Usage
 

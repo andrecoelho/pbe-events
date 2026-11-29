@@ -3,7 +3,7 @@ import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { memo } from 'react';
 import { type Snapshot } from 'valtio';
-import { useQuestionsValt, type Question } from './questionsValt';
+import { fillInTheBlankIssues, useQuestionsValt, type Question } from './questionsValt';
 
 interface QuestionListItemProps {
   question: Snapshot<Question>;
@@ -52,6 +52,16 @@ export const QuestionListItem = memo(({ question, isSelected, isFirst }: Questio
         <button className={`QuestionNumber ${isSelected ? 'active' : ''}`} onClick={handleSelect}>
           {question.number}
         </button>
+
+        {fillInTheBlankIssues(question).any && (
+          <span
+            className='badge badge-warning badge-xs absolute -top-1.5 -left-1.5 z-10 px-1 font-bold'
+            title='Blanks and answer parts don’t line up'
+            aria-label='Blanks and answer parts don’t line up'
+          >
+            !
+          </span>
+        )}
 
         {/* Delete button - visible on hover */}
         <button

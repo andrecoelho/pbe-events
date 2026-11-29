@@ -1,3 +1,4 @@
+import { blankCountMismatch, translationProblem } from '@/fillInTheBlank';
 import { api, NO_CONNECTION, type Outcome } from '@/frontend/utils/api';
 import { createContext, useContext } from 'react';
 import { proxy, type Snapshot } from 'valtio';
@@ -44,6 +45,31 @@ export interface ImportConflict {
   missingLanguages: { code: string; name: string; teamCount: number }[];
   answerCount: number;
   fileLanguages: { code: string; name: string }[];
+}
+
+// For a Fill in the blank question (#14): what's wrong with each written translation, by language code, and
+// a note when the languages have different numbers of blanks. Translations with no prompt yet are skipped.
+export function fillInTheBlankIssues(question: Snapshot<Question>) {
+  const written = Object.values(question.translations).filter((t) => t.prompt.trim() !== '');
+  const problems: Record<string, string> = {};
+
+  if (question.type !== 'FB') {
+    return { problems, mismatch: null, any: false };
+  }
+
+  for (const translation of written) {
+    const problem = translationProblem(translation.prompt, translation.answer);
+
+    if (problem) {
+      problems[translation.languageCode] = problem;
+    }
+  }
+
+  const mismatch = blankCountMismatch(
+    written.map((t) => ({ lang: t.languageCode, prompt: t.prompt })).sort((a, b) => a.lang.localeCompare(b.lang))
+  );
+
+  return { problems, mismatch, any: mismatch !== null || Object.keys(problems).length > 0 };
 }
 
 export type ImportResult = { ok: true } | { ok: false; error?: string; conflict?: ImportConflict };

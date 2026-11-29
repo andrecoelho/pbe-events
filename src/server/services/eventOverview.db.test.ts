@@ -61,6 +61,7 @@ describe.skipIf(!isLocalDatabase())('getEventCounts', () => {
         languages: 0,
         questions: 0,
         questionsMissingTranslations: 0,
+        questionsWithBlankProblems: 0,
         teams: 0,
         teamsJoined: 0,
         slides: 0,
@@ -91,6 +92,37 @@ describe.skipIf(!isLocalDatabase())('getEventCounts', () => {
     expect(counts.questionsMissingTranslations).toBe(2);
     expect(counts.teams).toBe(2);
     expect(counts.teamsJoined).toBe(1);
+  });
+
+  test('counts fill in the blank questions whose blanks and answer parts do not line up (#14)', async () => {
+    const eventId = await makeEvent();
+    const en = await addLanguage(eventId, 'en');
+    const es = await addLanguage(eventId, 'es');
+    const fb = async (number: number, translations: Record<string, [string, string]>) => {
+      const id = `${eventId}-fb${number}`;
+      await sql`
+        INSERT INTO questions (id, number, type, max_points, seconds, event_id)
+        VALUES (${id}, ${number}, 'FB', 1, 30, ${eventId})
+      `;
+
+      for (const [languageId, [prompt, answer]] of Object.entries(translations)) {
+        await sql`
+          INSERT INTO translations (id, prompt, answer, language_id, question_id)
+          VALUES (${`${id}-${languageId}`}, ${prompt}, ${answer}, ${languageId}, ${id})
+        `;
+      }
+    };
+
+    await fb(1, { [en]: ['__ and __', 'a | b'], [es]: ['__ y __', 'a|b'] }); // fine
+    await fb(2, { [en]: ['__, __ and __', 'Own, one, well-being'], [es]: ['__, __ y __', 'a | b | c'] }); // parts
+    await fb(3, { [en]: ['__ and __', 'a | b'], [es]: ['__', 'a'] }); // languages differ
+    await fb(4, { [en]: ['No blanks', 'a'] }); // no blanks
+    await fb(5, { [en]: ['__', 'a'], [es]: ['', ''] }); // Spanish not written yet: not a blank problem
+    await addQuestion(eventId, 6, [en, es]); // Points questions are never counted
+
+    const { counts } = await getEventCounts(eventId);
+
+    expect(counts.questionsWithBlankProblems).toBe(3);
   });
 
   test('reports the question on screen and how many questions are graded', async () => {

@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { useSnapshot } from 'valtio';
 import { QuestionMetadata } from './QuestionMetadata';
 import { QuestionTranslation } from './QuestionTranslation';
-import { useQuestionsValt } from './questionsValt';
+import { fillInTheBlankIssues, useQuestionsValt } from './questionsValt';
 
 export const QuestionEditor = memo(() => {
   const questionsValt = useQuestionsValt();
@@ -17,11 +17,19 @@ export const QuestionEditor = memo(() => {
     );
   }
 
+  const { mismatch } = fillInTheBlankIssues(selectedQuestion);
+
   return (
     <div className='QuestionEditor flex-1 overflow-y-auto h-full'>
       <h3 className='text-xl font-bold mb-4'>Question {selectedQuestion.number}</h3>
 
       <QuestionMetadata />
+
+      {mismatch && (
+        <div role='alert' className='alert alert-warning mb-4'>
+          The languages have different numbers of blanks ({mismatch}). Every language needs the same number.
+        </div>
+      )}
 
       <div className='QuestionTranslations'>
         <div className='flex flex-col gap-4'>

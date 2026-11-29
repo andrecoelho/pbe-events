@@ -7,7 +7,8 @@
 # Question Types:
 #   P  = Points (judges award up to maxPoints; older files' PG and PS are read as P)
 #   TF = True/False (one answer on the question, true or false, the same in every language)
-#   FB = Fill in the Blank (answer fills in the blank)
+#   FB = Fill in the Blank (2+ underscores mark each blank; the answer has one part per blank, separated by |,
+#        and every language has the same number of blanks)
 #
 # IMPORTANT: Each question MUST have a translation for EVERY language defined in the languages section
 # Each question can have multiple language versions in the translations array
@@ -102,8 +103,8 @@ questions:
     seconds: 25
     translations:
       - lang: en
-        prompt: The process of plants converting sunlight into energy is called _____.
-        answer: photosynthesis
+        prompt: Plants turn _____ into energy through a process called _____.
+        answer: sunlight | photosynthesis
       - lang: es
-        prompt: El proceso por el cual las plantas convierten la luz solar en energía se llama _____.
-        answer: fotosíntesis
+        prompt: Las plantas convierten la _____ en energía mediante un proceso llamado _____.
+        answer: luz solar | fotosíntesis

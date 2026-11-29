@@ -26,6 +26,14 @@ export function setupProblems(counts: EventCounts): string[] {
     );
   }
 
+  if (counts.questionsWithBlankProblems > 0) {
+    problems.push(
+      counts.questionsWithBlankProblems === 1
+        ? '1 fill in the blank question with blank problems'
+        : `${counts.questionsWithBlankProblems} fill in the blank questions with blank problems`
+    );
+  }
+
   if (counts.teams === 0) {
     problems.push('no teams');
   }
