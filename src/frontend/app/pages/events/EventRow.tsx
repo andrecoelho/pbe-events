@@ -4,7 +4,7 @@ import { eventUrl } from '@/eventUrls';
 import { openPresenter } from '@/frontend/app/pages/event/EventLayout';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
-import { Icon } from '@/frontend/components/Icon';
+import { Icon, type IconName } from '@/frontend/components/Icon';
 import { roleBadgeColors, roleGradients } from '@/frontend/utils/roleColors';
 import { memo, useRef, type CSSProperties } from 'react';
 import { eventNameModal } from './EventNameModal';
@@ -21,59 +21,86 @@ const sentence = (parts: string[]) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-// Under the name, for events that aren't archived. Before the run: what it still needs, or that it's ready, and
-// its size (owners and admins only). Once it has started: its status, the question on screen and how far grading
-// has got.
-function Hint({ event }: { event: Snapshot<PBEEvent> }) {
-  if (event.archivedAt) {
+// Under the name, for events that aren't archived: before the run, what it still needs or that it's ready (owners
+// and admins only); once it has started, its status.
+function Status({ event }: { event: Snapshot<PBEEvent> }) {
+  const { archivedAt, counts, runStatus } = event;
+
+  if (archivedAt) {
     return null;
   }
 
-  const { counts, progress, runStatus } = event;
-
-  if (runStatus === 'not_started') {
-    if (!counts) {
-      return null;
-    }
-
-    const problems = setupProblems(counts);
-
+  if (runStatus !== 'not_started') {
     return (
-      <>
-        {problems.length === 0 ? (
-          <span className='text-sm text-success'>Ready to run</span>
-        ) : (
-          <span className='text-sm text-base-content/70'>
-            <Icon name='exclamation-triangle' className='size-4 inline -mt-0.5 mr-1 text-warning' />
-            {sentence(problems)}
-          </span>
-        )}
-        <span className='text-sm text-base-content/60'>
-          {[
-            plural(counts.questions, 'question'),
-            plural(counts.teams, 'team'),
-            counts.judges === 0 ? 'no judges' : plural(counts.judges, 'judge')
-          ].join(' · ')}
-        </span>
-      </>
+      <span className={`badge badge-sm ${runStatus === 'completed' ? 'badge-ghost' : 'badge-success'}`}>
+        {RUN_STATUS_LABEL[runStatus]}
+      </span>
     );
   }
 
-  const live = runStatus !== 'completed';
-  const allGraded = progress.questions > 0 && progress.questionsGraded === progress.questions;
-  const details = [
-    live && progress.currentQuestion !== null && `Question ${progress.currentQuestion} of ${progress.questions}`,
-    live && counts && `${counts.teamsJoined} of ${plural(counts.teams, 'team')} joined`,
-    progress.questions > 0 && !allGraded && `${progress.questionsGraded} of ${progress.questions} graded`
-  ].filter(Boolean);
+  if (!counts) {
+    return null;
+  }
 
-  return (
-    <>
-      <span className={`badge badge-sm ${live ? 'badge-success' : 'badge-ghost'}`}>{RUN_STATUS_LABEL[runStatus]}</span>
-      {details.length > 0 && <span className='text-sm text-base-content/70'>{details.join(' · ')}</span>}
-      {allGraded && <span className='text-sm text-success'>All graded</span>}
-    </>
+  const problems = setupProblems(counts);
+
+  return problems.length === 0 ? (
+    <span className='text-sm text-success'>Ready to run</span>
+  ) : (
+    <span className='text-sm text-base-content/70'>
+      <Icon name='exclamation-triangle' className='size-4 inline -mt-0.5 mr-1 text-warning' />
+      {sentence(problems)}
+    </span>
   );
+}
+
+// One fact about the event, with an icon so the facts on a line don't run together.
+const Detail = ({ icon, label, className = '' }: { icon: IconName; label: string; className?: string }) => (
+  <li className={`flex items-center gap-1 ${className}`}>
+    <Icon name={icon} className='size-4 opacity-70' />
+    {label}
+  </li>
+);
+
+// The line under the status: the event's size before the run, then the question on screen, the teams that joined
+// and how far grading has got.
+function Details({ event }: { event: Snapshot<PBEEvent> }) {
+  const { archivedAt, counts, progress, runStatus } = event;
+
+  if (archivedAt) {
+    return null;
+  }
+
+  const live = runStatus === 'in_progress' || runStatus === 'paused';
+  const allGraded = progress.questions > 0 && progress.questionsGraded === progress.questions;
+  const items =
+    runStatus === 'not_started' ? (
+      counts && (
+        <>
+          <Detail icon='light-bulb' label={plural(counts.questions, 'question')} />
+          <Detail icon='user-group' label={plural(counts.teams, 'team')} />
+          <Detail icon='scale' label={counts.judges === 0 ? 'No judges' : plural(counts.judges, 'judge')} />
+        </>
+      )
+    ) : (
+      <>
+        {live && progress.currentQuestion !== null && (
+          <Detail icon='play' label={`Question ${progress.currentQuestion} of ${progress.questions}`} />
+        )}
+        {live && counts && (
+          <Detail icon='signal' label={`${counts.teamsJoined} of ${plural(counts.teams, 'team')} joined`} />
+        )}
+        {progress.questions > 0 && (
+          <Detail
+            icon='check'
+            label={allGraded ? 'All graded' : `${progress.questionsGraded} of ${progress.questions} graded`}
+            className={allGraded ? 'text-success' : ''}
+          />
+        )}
+      </>
+    );
+
+  return <ul className='flex flex-wrap gap-x-4 gap-y-1 text-sm text-base-content/70 mt-1'>{items}</ul>;
 }
 
 // Shortcuts to the event's run, presenter, grading, live connections and results, with the icons and colors of the old event cards.
@@ -207,7 +234,7 @@ export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
           {event.archivedAt && <span className='badge badge-sm badge-ghost flex-none'>Archived</span>}
         </div>
         <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
-          <Hint event={event} />
+          <Status event={event} />
           {event.tags.length > 0 && (
             <ul className='flex flex-wrap gap-1' aria-label='Tags'>
               {event.tags.map((tag) => (
@@ -224,6 +251,7 @@ export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
             </ul>
           )}
         </div>
+        <Details event={event} />
       </div>
       {/* Under the name on phones, so the name keeps the row's width. */}
       <div className='flex flex-col items-end gap-1 max-sm:row-start-2 max-sm:col-start-2 max-sm:items-start'>
