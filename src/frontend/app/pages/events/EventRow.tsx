@@ -135,7 +135,7 @@ function Actions({ event }: { event: Snapshot<PBEEvent> }) {
       onClick: () => openPresenter(event.id)
     },
     { label: 'Grade', icon: 'scale', color: 'text-orange-600', href: eventUrl(event.id, 'grade') },
-    { label: 'Live connections', icon: 'signal', color: 'text-red-500', href: eventUrl(event.id, 'connections') },
+    { label: 'Live connections', icon: 'signal', color: 'text-fuchsia-600', href: eventUrl(event.id, 'connections') },
     { label: 'Results', icon: 'chart-bar', color: 'text-sky-600', href: eventUrl(event.id, 'results') }
   ];
 
