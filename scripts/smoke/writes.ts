@@ -107,13 +107,13 @@ await call(demo, 'DELETE', `/api/slides/nope`);
 await call(demo, 'GET', `${ev}/slides`);
 
 // Questions
-const q1 = (await call(demo, 'POST', `${ev}/questions`, { type: 'PS', maxPoints: 2, seconds: 30 })).question.id;
+const q1 = (await call(demo, 'POST', `${ev}/questions`, { type: 'P', maxPoints: 2, seconds: 30 })).question.id;
 const q2 = (await call(demo, 'POST', `${ev}/questions`, { type: 'TF', maxPoints: 1, seconds: 20 })).question.id;
-await call(demo, 'POST', `${ev}/questions`, { type: 'PG', maxPoints: 3, seconds: 40, insertBefore: 1 });
+await call(demo, 'POST', `${ev}/questions`, { type: 'P', maxPoints: 3, seconds: 40, insertBefore: 1 });
 await call(demo, 'POST', `${ev}/questions`, { type: 'XX', maxPoints: 1, seconds: 1 });
-await call(demo, 'POST', `${ev}/questions`, { type: 'PG', maxPoints: 0, seconds: 1 });
-await call(demo, 'POST', `${ev}/questions`, { type: 'PG', maxPoints: 1, seconds: 1, insertBefore: 0 });
-await call(demo, 'POST', `${ev}/questions`, { type: 'PG' });
+await call(demo, 'POST', `${ev}/questions`, { type: 'P', maxPoints: 0, seconds: 1 });
+await call(demo, 'POST', `${ev}/questions`, { type: 'P', maxPoints: 1, seconds: 1, insertBefore: 0 });
+await call(demo, 'POST', `${ev}/questions`, { type: 'P' });
 const tr1 = (
   await call(demo, 'POST', `/api/questions/${q1}/translations`, {
     languageCode: 'en',
@@ -158,7 +158,7 @@ await call(demo, 'PATCH', `/api/questions/translations/${tr1}`, { answer: ' Dani
 await call(demo, 'PATCH', `/api/questions/translations/${tr1}`, { prompt: 5 });
 await call(demo, 'PATCH', `/api/questions/translations/nope`, { prompt: 'x' });
 await call(demo, 'PATCH', `/api/questions/${q2}`, { number: 1 });
-await call(demo, 'PATCH', `/api/questions/${q1}`, { maxPoints: 5, type: 'PG' });
+await call(demo, 'PATCH', `/api/questions/${q1}`, { maxPoints: 5, type: 'P' });
 await call(demo, 'PATCH', `/api/questions/${q1}`, { seconds: -1 });
 await call(demo, 'PATCH', `/api/questions/${q1}`, { type: 'ZZ' });
 await call(demo, 'PATCH', `/api/questions/nope`, { seconds: 5 });

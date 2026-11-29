@@ -45,7 +45,7 @@ languages:
     name: Spanish
 
 questions:
-  - type: PS
+  - type: P
     maxPoints: 10
     # ... question details
 ```
@@ -78,7 +78,7 @@ An array of question objects.
 ### Question Object Structure
 
 ```yaml
-- type: PS # Required: Question type (PG, PS, TF, or FB)
+- type: P # Required: Question type (P, TF, or FB)
   maxPoints: 10 # Required: Maximum points (positive number)
   seconds: 30 # Required: Time limit in seconds (positive number)
   translations: # Required: Array of question translations (at least one)
@@ -90,7 +90,7 @@ An array of question objects.
 **Note:** Question bodies support multi-line text using YAML's `|` syntax:
 
 ```yaml
-- type: PS
+- type: P
   maxPoints: 10
   seconds: 30
   translations:
@@ -104,8 +104,7 @@ An array of question objects.
 
 ### Question Types
 
-- **PG** (Points General): Points awarded generally
-- **PS** (Points Specific): Fixed points awarded for correct answer
+- **P** (Points): Judges award up to `maxPoints` for a free-text answer. Put guidance on how specific the answer must be in `clarification`. Files using the older `PG` (Points General) and `PS` (Points Specific) still import, as `P`.
 - **TF** (True/False): Answer must be "true" or "false" (case-insensitive)
 - **FB** (Fill in the Blank): Answer fills in the blank(s) in the question
 
@@ -125,7 +124,7 @@ languages:
     name: French
 
 questions:
-  - type: PS
+  - type: P
     maxPoints: 10
     seconds: 30
     translations:
@@ -204,7 +203,7 @@ questions:
 
 ```json
 {
-  "error": "Question 3: Invalid type \"XX\". Must be PG, PS, TF, or FB"
+  "error": "Question 3: Invalid type \"XX\". Must be P, TF, or FB (PG and PS are read as P)"
 }
 ```
 
@@ -282,7 +281,7 @@ The import would strand teams on a deleted language and/or erase recorded answer
 4. **Language Code:** Must be a non-empty string and unique within the file
 5. **Language Name:** Must be a non-empty string
 6. **Questions Section:** Must be an array
-7. **Question Type:** Must be one of: PG, PS, TF, FB
+7. **Question Type:** Must be one of: P, TF, FB (the old PG and PS are read as P)
 8. **Max Points:** Must be a positive number
 9. **Seconds:** Must be a positive number
 10. **Translations Array:** Must have at least one entry

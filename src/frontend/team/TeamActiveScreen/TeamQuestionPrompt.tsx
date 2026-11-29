@@ -259,7 +259,7 @@ export const TeamQuestionPrompt = () => {
         </div>
       )}
       <div>
-        {(activeItem.questionType === 'PG' || activeItem.questionType === 'PS') && <GeneralAnswer />}
+        {activeItem.questionType === 'P' && <GeneralAnswer />}
         {activeItem.questionType === 'TF' && <TrueFalseAnswer />}
         {activeItem.questionType === 'FB' && (
           <FillInTheBlankAnswer

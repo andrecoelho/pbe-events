@@ -29,7 +29,7 @@ async function makeEvent() {
   await sql`INSERT INTO teams (id, number, name, event_id, language_id) VALUES (${id('t')}, 1, 'T', ${eventId}, ${id('en')})`;
   await sql`
     INSERT INTO questions (id, number, type, max_points, seconds, event_id)
-    VALUES (${id('q')}, 1, 'PG', 4, 30, ${eventId})
+    VALUES (${id('q')}, 1, 'P', 4, 30, ${eventId})
   `;
   await sql`
     INSERT INTO translations (id, prompt, answer, language_id, question_id)

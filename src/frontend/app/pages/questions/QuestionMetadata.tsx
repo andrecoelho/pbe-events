@@ -4,8 +4,7 @@ import { useSnapshot } from 'valtio';
 import { useQuestionsValt, type QuestionType } from './questionsValt';
 
 const QUESTION_TYPES = [
-  { value: 'PG', label: 'Points General' },
-  { value: 'PS', label: 'Points Specific' },
+  { value: 'P', label: 'Points' },
   { value: 'TF', label: 'True/False' },
   { value: 'FB', label: 'Fill in the Blank' }
 ];

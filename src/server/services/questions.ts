@@ -3,7 +3,9 @@ import type { LanguageDefinition, QuestionImport, QuestionTranslation } from '@/
 import { badRequest, conflict } from '@/server/http/route';
 import { sql } from 'bun';
 
-export type QuestionType = 'PG' | 'PS' | 'TF' | 'FB';
+import type { QuestionType } from '@/types';
+
+export type { QuestionType };
 
 export interface Question {
   id: string;

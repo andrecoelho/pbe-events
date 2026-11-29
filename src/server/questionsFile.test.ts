@@ -32,6 +32,31 @@ questions:
     expect(result.questions?.[0]?.translations[0]?.answer).toBe('1945');
   });
 
+  test('reads the old PG and PS types as P', () => {
+    const question = (type: string) => ({
+      type,
+      maxPoints: 2,
+      seconds: 30,
+      translations: [{ lang: 'en', prompt: 'Q?', answer: 'A' }]
+    });
+    const result = validateQuestionsData({
+      languages: [{ code: 'en', name: 'English' }],
+      questions: [question('PG'), question('PS'), question('P')]
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.questions?.map((q) => q.type)).toEqual(['P', 'P', 'P']);
+  });
+
+  test('rejects an unknown type', () => {
+    const result = validateQuestionsData({
+      languages: [{ code: 'en', name: 'English' }],
+      questions: [{ type: 'XX', maxPoints: 2, seconds: 30, translations: [{ lang: 'en', prompt: 'Q?', answer: 'A' }] }]
+    });
+
+    expect(result.error).toContain('Invalid type "XX"');
+  });
+
   test('still rejects a missing answer', () => {
     const result = validateQuestionsData({
       languages: [{ code: 'en', name: 'English' }],

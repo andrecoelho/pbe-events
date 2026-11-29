@@ -35,7 +35,7 @@ async function addQuestion(eventId: string, number: number, languageIds: string[
   const id = `${eventId}-q${number}`;
   await sql`
     INSERT INTO questions (id, number, type, max_points, seconds, event_id)
-    VALUES (${id}, ${number}, 'PS', 1, 30, ${eventId})
+    VALUES (${id}, ${number}, 'P', 1, 30, ${eventId})
   `;
 
   for (const languageId of languageIds) {

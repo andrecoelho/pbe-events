@@ -5,8 +5,7 @@
 # The import will override all existing languages for the event
 #
 # Question Types:
-#   PG = Points General (points awarded generally)
-#   PS = Points Specific (fixed points for correct answer)
+#   P  = Points (judges award up to maxPoints; older files' PG and PS are read as P)
 #   TF = True/False (answer must be "true" or "false")
 #   FB = Fill in the Blank (answer fills in the blank)
 #
@@ -20,7 +19,7 @@ languages:
     name: Spanish
 
 questions:
-  - type: PS
+  - type: P
     maxPoints: 10
     seconds: 30
     translations:
@@ -44,7 +43,7 @@ questions:
         answer: false
         clarification: La Tierra es redonda/esférica
 
-  - type: PG
+  - type: P
     maxPoints: 20
     seconds: 60
     translations:
@@ -70,7 +69,7 @@ questions:
         prompt: El _____ es el planeta más grande de nuestro sistema solar.
         answer: Júpiter
 
-  - type: PS
+  - type: P
     maxPoints: 15
     seconds: 45
     translations:

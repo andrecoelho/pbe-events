@@ -1,4 +1,4 @@
-import type { ActiveItem } from '@/types';
+import type { ActiveItem, QuestionType } from '@/types';
 import { sql } from 'bun';
 
 // Every question with its translations and an entry per team (answerText null when the team has not answered).
@@ -7,7 +7,7 @@ export async function getQuestionsWithAnswers(eventId: string) {
   const questionsData: {
     id: string;
     number: number;
-    type: 'PG' | 'PS' | 'TF' | 'FB';
+    type: QuestionType;
     max_points: number;
     seconds: number;
     locked: boolean;
@@ -79,7 +79,7 @@ export async function getQuestionsWithAnswers(eventId: string) {
     {
       id: string;
       number: number;
-      type: 'PG' | 'PS' | 'TF' | 'FB';
+      type: QuestionType;
       maxPoints: number;
       seconds: number;
       locked: boolean;

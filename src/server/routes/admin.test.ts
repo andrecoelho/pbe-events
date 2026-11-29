@@ -6,7 +6,7 @@ const prompt = {
   type: 'question',
   id: 'q3',
   number: 3,
-  questionType: 'PG',
+  questionType: 'P',
   maxPoints: 2,
   phase: 'prompt',
   seconds: 30,

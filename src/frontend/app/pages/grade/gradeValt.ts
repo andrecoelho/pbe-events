@@ -5,13 +5,13 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import type { ActiveItem, JudgeClientMessage, ServerMessage } from '@/types';
+import type { ActiveItem, JudgeClientMessage, QuestionType, ServerMessage } from '@/types';
 import { proxy } from 'valtio';
 
 export interface Question {
   id: string;
   number: number;
-  type: 'PG' | 'PS' | 'TF' | 'FB';
+  type: QuestionType;
   maxPoints: number;
   seconds: number;
   locked: boolean;

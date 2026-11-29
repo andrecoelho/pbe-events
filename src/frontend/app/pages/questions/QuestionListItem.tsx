@@ -15,7 +15,7 @@ export const QuestionListItem = memo(({ question, isSelected, isFirst }: Questio
   const questionsValt = useQuestionsValt();
 
   const handleInsertBefore = async () => {
-    await questionsValt.insertQuestionBefore(question.number, 'PG', 1, 30);
+    await questionsValt.insertQuestionBefore(question.number, 'P', 1, 30);
   };
 
   const handleDelete = async () => {

@@ -2,7 +2,9 @@ import { api, NO_CONNECTION, type Outcome } from '@/frontend/utils/api';
 import { createContext, useContext } from 'react';
 import { proxy, type Snapshot } from 'valtio';
 
-export type QuestionType = 'PG' | 'PS' | 'TF' | 'FB';
+import type { QuestionType } from '@/types';
+
+export type { QuestionType };
 
 export interface IQuestionTranslation {
   id?: string; // Optional for new translations

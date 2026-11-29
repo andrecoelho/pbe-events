@@ -1,4 +1,5 @@
 // The YAML questions file (docs/QUESTIONS_IMPORT_API.md): its types and validation.
+import type { QuestionType } from '@/types';
 
 // Types for the YAML import
 export interface LanguageDefinition {
@@ -14,7 +15,7 @@ export interface QuestionTranslation {
 }
 
 export interface QuestionImport {
-  type: 'PG' | 'PS' | 'TF' | 'FB';
+  type: QuestionType;
   maxPoints: number;
   seconds: number;
   translations: QuestionTranslation[];
@@ -88,7 +89,7 @@ export function validateQuestionsData(data: unknown): {
   }
 
   const questions: QuestionImport[] = [];
-  const validTypes = new Set(['PG', 'PS', 'TF', 'FB']);
+  const validTypes = new Set<string>(['P', 'TF', 'FB']);
 
   for (let i = 0; i < fileData.questions.length; i++) {
     const q = fileData.questions[i];
@@ -114,11 +115,15 @@ export function validateQuestionsData(data: unknown): {
       return '';
     };
 
-    // Validate type
+    // Validate type. PG and PS were merged into P (Points); older files still use them.
+    if (q.type === 'PG' || q.type === 'PS') {
+      q.type = 'P';
+    }
+
     if (!validTypes.has(q.type)) {
       return {
         valid: false,
-        error: `Question ${i + 1}${getPromptHint()}: Invalid type "${q.type}". Must be PG, PS, TF, or FB`
+        error: `Question ${i + 1}${getPromptHint()}: Invalid type "${q.type}". Must be P, TF, or FB (PG and PS are read as P)`
       };
     }
 

@@ -34,7 +34,7 @@ export const Questions = memo(() => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleAddQuestion = async () => {
-    reportFailure(await valt.addQuestion('PG', 1, 30));
+    reportFailure(await valt.addQuestion('P', 1, 30));
   };
 
   const handleImportClick = () => {

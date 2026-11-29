@@ -21,7 +21,7 @@ const spanish = { code: 'es', name: 'Spanish' };
 function questionsIn(languages: LanguageDefinition[]): QuestionImport[] {
   return [
     {
-      type: 'PG',
+      type: 'P',
       maxPoints: 2,
       seconds: 30,
       translations: languages.map((language) => ({ lang: language.code, prompt: `Q (${language.code})`, answer: 'A' }))

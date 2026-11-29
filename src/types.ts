@@ -1,5 +1,8 @@
 // Shared types used across server and frontend
 
+// P = Points, TF = True/False, FB = Fill in the Blank
+export type QuestionType = 'P' | 'TF' | 'FB';
+
 // Discriminated union for active item types stored in runs.active_item JSONB column
 export type ActiveItem =
   | { type: 'title'; title: string; remarks: string | null }
@@ -8,7 +11,7 @@ export type ActiveItem =
       type: 'question';
       id: string;
       number: number;
-      questionType: 'PG' | 'PS' | 'TF' | 'FB';
+      questionType: QuestionType;
       maxPoints: number;
       phase: 'reading';
       seconds: number;
@@ -18,7 +21,7 @@ export type ActiveItem =
       type: 'question';
       id: string;
       number: number;
-      questionType: 'PG' | 'PS' | 'TF' | 'FB';
+      questionType: QuestionType;
       maxPoints: number;
       phase: 'prompt';
       seconds: number;

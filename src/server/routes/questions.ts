@@ -20,8 +20,8 @@ import {
 import type { Routes } from '@/server/types';
 import { z } from 'zod';
 
-const TYPES = ['PG', 'PS', 'TF', 'FB'] as const;
-const invalidType = 'Invalid type. Must be PG, PS, TF, or FB';
+const TYPES = ['P', 'TF', 'FB'] as const;
+const invalidType = 'Invalid type. Must be P, TF, or FB';
 const missingFields = 'Missing or invalid fields: type, maxPoints, and seconds are required';
 const positive = (message: string) => z.number({ error: message }).positive(message);
 

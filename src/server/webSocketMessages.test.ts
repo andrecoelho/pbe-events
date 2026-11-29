@@ -29,7 +29,7 @@ describe('parseMessage', () => {
       type: 'question',
       id: 'q1',
       number: 1,
-      questionType: 'PG',
+      questionType: 'P',
       maxPoints: 4,
       phase: 'prompt',
       seconds: 30,

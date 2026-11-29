@@ -31,21 +31,21 @@ type Translation = { prompt: string; answer: string; clarification?: string };
 
 // One of each question type. FB is one point per blank; blanks are 2+ underscores, answers joined with ' | '.
 const questions: {
-  type: 'PG' | 'PS' | 'TF' | 'FB';
+  type: 'P' | 'TF' | 'FB';
   maxPoints: number;
   seconds: number;
   en: Translation;
   es: Translation;
 }[] = [
   {
-    type: 'PS',
+    type: 'P',
     maxPoints: 1,
     seconds: 30,
     en: { prompt: 'According to Daniel 1, for how many days did Daniel ask to be tested?', answer: 'Ten days' },
     es: { prompt: 'Según Daniel 1, ¿por cuántos días pidió Daniel ser probado?', answer: 'Diez días' }
   },
   {
-    type: 'PG',
+    type: 'P',
     maxPoints: 4,
     seconds: 45,
     en: {

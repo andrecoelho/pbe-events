@@ -6,7 +6,7 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import type { ActiveItem, HostClientMessage, ServerMessage } from '@/types';
+import type { ActiveItem, HostClientMessage, QuestionType, ServerMessage } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 
@@ -27,7 +27,7 @@ export interface TeamStatus {
 export interface Question {
   id: string;
   number: number;
-  type: 'PG' | 'PS' | 'TF' | 'FB';
+  type: QuestionType;
   maxPoints: number;
   seconds: number;
   locked: boolean;

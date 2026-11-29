@@ -13,7 +13,7 @@ import { z } from 'zod';
 // SET_ACTIVE_ITEM carries the whole active item (slide text, translations, every team's answer).
 export const MAX_MESSAGE_BYTES = 1024 * 1024;
 
-const QUESTION_TYPES = ['PG', 'PS', 'TF', 'FB'] as const;
+const QUESTION_TYPES = ['P', 'TF', 'FB'] as const;
 const RUN_STATUSES = ['not_started', 'in_progress', 'paused', 'completed'] as const;
 
 const id = z.string().min(1);
