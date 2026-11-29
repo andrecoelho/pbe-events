@@ -1,3 +1,4 @@
+import { autoGrade } from '@/autoGrade';
 import type { ActiveItem, QuestionType } from '@/types';
 import { sql } from 'bun';
 
@@ -208,19 +209,54 @@ export async function withAnswers<T extends ActiveItem | null>(eventId: string, 
   return item;
 }
 
-export async function saveAnswer(answer: { questionId: string; teamId: string; translationId: string; text: string }) {
+// `autoPoints` is the automatic grade (#64, src/autoGrade.ts), null for Points questions.
+export async function saveAnswer(answer: {
+  questionId: string;
+  teamId: string;
+  translationId: string;
+  text: string;
+  autoPoints: number | null;
+}) {
   // A new answer replaces the team's earlier one and clears its grading and challenge.
   const rows: { id: string }[] = await sql`
-    INSERT INTO answers (id, answer, question_id, team_id, translation_id, created_at, updated_at)
+    INSERT INTO answers (id, answer, question_id, team_id, translation_id, auto_points_awarded, created_at, updated_at)
     VALUES (${Bun.randomUUIDv7()}, ${answer.text}, ${answer.questionId}, ${answer.teamId}, ${answer.translationId},
-      CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      ${answer.autoPoints}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
     ON CONFLICT (question_id, team_id)
-    DO UPDATE SET answer = EXCLUDED.answer, points_awarded = NULL, auto_points_awarded = NULL, challenged = false,
-      updated_at = CURRENT_TIMESTAMP
+    DO UPDATE SET answer = EXCLUDED.answer, points_awarded = NULL, auto_points_awarded = EXCLUDED.auto_points_awarded,
+      challenged = false, updated_at = CURRENT_TIMESTAMP
     RETURNING id
   `;
 
   return rows[0]!.id;
+}
+
+// Grades the question's saved answers again (#64), after its answer key, type or points change. Judges' points
+// are left alone: they always win.
+export async function regradeAnswers(questionId: string, tx: Bun.TransactionSQL | typeof sql = sql) {
+  const rows: {
+    id: string;
+    answer: string;
+    auto_points_awarded: number | null;
+    type: QuestionType;
+    max_points: number;
+    key: string;
+  }[] = await tx`
+      SELECT a.id, a.answer, a.auto_points_awarded, q.type, q.max_points,
+        CASE WHEN q.type = 'TF' THEN q.true_false_answer::text ELSE tr.answer END AS key
+      FROM answers a
+      JOIN questions q ON q.id = a.question_id
+      JOIN translations tr ON tr.id = a.translation_id
+      WHERE a.question_id = ${questionId}
+    `;
+
+  for (const row of rows) {
+    const { points } = autoGrade(row.type, row.key ?? '', row.answer, row.max_points);
+
+    if (points !== row.auto_points_awarded) {
+      await tx`UPDATE answers SET auto_points_awarded = ${points} WHERE id = ${row.id}`;
+    }
+  }
 }
 
 export async function setAnswerChallenged(eventId: string, answerId: string, challenged: boolean) {

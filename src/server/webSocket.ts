@@ -1,3 +1,4 @@
+import { autoGrade } from '@/autoGrade';
 import type { Session } from '@/server/types';
 import { textServerError } from '@/server/utils/responses';
 import type { ActiveItem, AckMessage, RunStatus, ServerMessage, TeamConnectionStatus } from '@/types';
@@ -1058,11 +1059,19 @@ export class WebSocketServer {
       return refused('This question has no translation in your team’s language. Tell the host.');
     }
 
+    // True/False and Fill in the blank are graded as they're saved (#64); judges can override.
+    const { points: autoPoints } = autoGrade(
+      activeItem.questionType,
+      translation.answer_key ?? '',
+      answerText,
+      activeItem.maxPoints
+    );
     const answerId = await saveAnswer({
       questionId: activeItem.id,
       teamId: id,
       translationId: translation.id,
-      text: answerText
+      text: answerText,
+      autoPoints
     });
 
     activeItem.answers[id] = {
@@ -1072,7 +1081,7 @@ export class WebSocketServer {
       languageCode: translation.language_code,
       answerText,
       points: null,
-      autoPoints: null,
+      autoPoints,
       challenged: false
     };
 

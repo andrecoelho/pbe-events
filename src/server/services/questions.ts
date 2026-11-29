@@ -2,6 +2,7 @@
 import type { LanguageDefinition, QuestionImport, QuestionTranslation } from '@/server/questionsFile';
 import { fillInTheBlankPoints } from '@/fillInTheBlank';
 import { badRequest, conflict } from '@/server/http/route';
+import { regradeAnswers } from '@/server/services/answers';
 import { sql } from 'bun';
 
 import type { QuestionType } from '@/types';
@@ -238,6 +239,8 @@ export async function updateQuestion(
 
     // A question that becomes FB is worth its blanks.
     await syncBlankPoints({ questionId: question.id }, tx);
+    // A new TF answer, type or points changes the automatic grades (#64).
+    await regradeAnswers(question.id, tx);
   });
 }
 
@@ -474,6 +477,8 @@ export async function updateTranslation(translation: Translation) {
       WHERE id = ${translation.id}
     `;
     await syncBlankPoints({ questionId: translation.question_id }, tx);
+    // A corrected answer key changes the automatic grades (#64).
+    await regradeAnswers(translation.question_id, tx);
   });
 }
 
@@ -503,12 +508,15 @@ export async function setQuestionGraded(eventId: string, questionId: string, gra
   return rows.length > 0;
 }
 
-// The question's translation in a language, with the language code.
+// The question's translation in a language, with the language code and the answer key to grade against
+// ("true"/"false" for a TF question, whose answer is on the question).
 export async function getTranslation(questionId: string, languageId: string) {
-  const rows: { id: string; language_code: string }[] = await sql`
-    SELECT tr.id, l.code AS language_code
+  const rows: { id: string; language_code: string; answer_key: string }[] = await sql`
+    SELECT tr.id, l.code AS language_code,
+      CASE WHEN q.type = 'TF' THEN q.true_false_answer::text ELSE tr.answer END AS answer_key
     FROM translations tr
     JOIN languages l ON tr.language_id = l.id
+    JOIN questions q ON q.id = tr.question_id
     WHERE tr.question_id = ${questionId} AND tr.language_id = ${languageId}
   `;
 

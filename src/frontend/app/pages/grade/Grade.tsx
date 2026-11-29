@@ -1,3 +1,4 @@
+import { autoGrade } from '@/autoGrade';
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { GradeValt } from '@/frontend/app/pages/grade/gradeValt';
 import { Icon } from '@/frontend/components/Icon';
@@ -88,6 +89,29 @@ const init = () => {
     }
   };
 
+  const handleConfirmAuto = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    const teamId = event.currentTarget.getAttribute('data-team-id');
+    const questionId = event.currentTarget.getAttribute('data-question-id');
+
+    if (teamId && questionId) {
+      const result = await gradeValt.confirmAutoPoints(questionId, teamId);
+
+      if (!result.ok) {
+        toast.show({ type: 'error', message: result.error });
+      }
+    }
+  };
+
+  const handleConfirmAllAuto = async () => {
+    if (gradeValt.store.selectedQuestion) {
+      const result = await gradeValt.confirmAllAutoPoints(gradeValt.store.selectedQuestion.id);
+
+      if (!result.ok) {
+        toast.show({ type: 'error', message: result.error });
+      }
+    }
+  };
+
   const markGraded = async (graded: boolean) => {
     if (gradeValt.store.selectedQuestion) {
       const result = await gradeValt.setQuestionGraded(gradeValt.store.selectedQuestion.id, graded);
@@ -115,6 +139,8 @@ const init = () => {
     handleGiveMaxPoints,
     handleGiveZeroPoints,
     handleClearPoints,
+    handleConfirmAuto,
+    handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
     handleMarkQuestionAsNotGraded,
     handleReconnect
@@ -131,6 +157,8 @@ export const Grade = () => {
     handleGiveMaxPoints,
     handleGiveZeroPoints,
     handleClearPoints,
+    handleConfirmAuto,
+    handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
     handleMarkQuestionAsNotGraded,
     handleReconnect
@@ -150,6 +178,21 @@ export const Grade = () => {
   const statusInfo = runStatusConfig[snap.runStatus] || { label: snap.runStatus, color: 'badge-neutral' };
   const readyToGrade = snap.connectionState === 'connected' && selectedQuestion?.locked;
   const editDisabled = !readyToGrade || selectedQuestion?.graded;
+  // Automatic grades (#64) no judge has confirmed or changed yet.
+  const pendingAuto = Object.values(selectedQuestion?.answers ?? {}).filter(
+    (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null
+  ).length;
+  // True when the team's Fill in the blank answer only matched its key once accents were ignored.
+  const accentsDiffer = (languageCode: string | null, answerText: string | null) => {
+    const key = selectedQuestion?.translations.find((t) => t.languageCode === languageCode)?.answer;
+
+    return (
+      selectedQuestion?.type === 'FB' &&
+      key !== undefined &&
+      answerText !== null &&
+      autoGrade('FB', key, answerText, selectedQuestion.maxPoints).accentsDiffer
+    );
+  };
 
   useEffect(() => gradeValt.cleanup, [gradeValt]);
 
@@ -267,7 +310,17 @@ export const Grade = () => {
                             <span className='badge badge-neutral'>{answer.languageCode.toUpperCase()}</span>
                           )}
                         </td>
-                        <td className='font-mono text-base'>{answer.answerText}</td>
+                        <td className='font-mono text-base'>
+                          {answer.answerText}
+                          {accentsDiffer(answer.languageCode, answer.answerText) && (
+                            <span
+                              className='badge badge-warning badge-sm ml-2 font-sans'
+                              title='Counted as correct, but the accents differ from the answer key'
+                            >
+                              accents differ
+                            </span>
+                          )}
+                        </td>
                         <td>
                           {answer.answerId && (
                             <input
@@ -280,10 +333,32 @@ export const Grade = () => {
                               onChange={handlePointsChange}
                               min='0'
                               max={selectedQuestion.maxPoints}
+                              placeholder={answer.autoPoints === null ? '' : String(answer.autoPoints)}
                             />
+                          )}
+                          {answer.answerId && answer.points === null && answer.autoPoints !== null && (
+                            <span
+                              className='badge badge-info badge-sm ml-2'
+                              title='Graded automatically; confirm it or type the points to override'
+                            >
+                              auto {answer.autoPoints}
+                            </span>
                           )}
                         </td>
                         <td className='flex gap-2 justify-center'>
+                          {answer.answerId && answer.points === null && answer.autoPoints !== null && (
+                            <button
+                              className='tooltip tooltip-neutral'
+                              data-tip='Confirm Automatic Grade'
+                              data-team-id={answer.teamId}
+                              data-question-id={selectedQuestion.id}
+                              disabled={editDisabled}
+                              onClick={handleConfirmAuto}
+                              aria-label='Confirm Automatic Grade'
+                            >
+                              <Icon name='check' className='size-6 cursor-pointer text-info hover:brightness-150' />
+                            </button>
+                          )}
                           {answer.answerId && (
                             <button
                               className='tooltip tooltip-neutral'
@@ -393,7 +468,13 @@ export const Grade = () => {
           <span className={`badge ${statusInfo.color} ml-6`}>{statusInfo.label}</span>
         )}
 
-        <div>
+        <div className='flex gap-2'>
+          {!selectedQuestion?.graded && pendingAuto > 0 && (
+            <button className='btn btn-info' disabled={!readyToGrade} onClick={handleConfirmAllAuto}>
+              <Icon name='check' className='size-4' />
+              Confirm {pendingAuto} automatic {pendingAuto === 1 ? 'grade' : 'grades'}
+            </button>
+          )}
           {!selectedQuestion?.graded && (
             <button className='btn btn-success' disabled={!readyToGrade} onClick={handleMarkQuestionAsGraded}>
               <Icon name='academic-cap' className='size-4' />

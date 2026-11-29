@@ -203,6 +203,35 @@ export class GradeValt {
     return NO_ANSWER;
   };
 
+  // Keeps an answer's automatic grade (#64) as the judge's points: the one-click confirm.
+  confirmAutoPoints = async (questionId: string, teamId: string): Promise<MessageResult> => {
+    const answer = this.store.questions.find((q) => q.id === questionId)?.answers[teamId];
+
+    if (!answer?.answerId || answer.autoPoints === null) {
+      return NO_ANSWER;
+    }
+
+    return await this.updatePoints(questionId, teamId, answer.autoPoints);
+  };
+
+  // Confirms every automatic grade on the question that no judge has changed.
+  confirmAllAutoPoints = async (questionId: string): Promise<MessageResult> => {
+    const question = this.store.questions.find((q) => q.id === questionId);
+    const pending = Object.values(question?.answers ?? {}).filter(
+      (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null
+    );
+
+    for (const answer of pending) {
+      const result = await this.updatePoints(questionId, answer.teamId, answer.autoPoints);
+
+      if (!result.ok) {
+        return result;
+      }
+    }
+
+    return { ok: true };
+  };
+
   notifyPointsUpdated = async (questionId: string, answerId: string, points: number | null) => {
     return (await this.ws?.sendMessage({ type: 'UPDATE_POINTS', questionId, answerId, points })) ?? NOT_CONNECTED;
   };
