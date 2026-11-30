@@ -48,11 +48,14 @@ interface EditorProps {
   onDone: (text: string) => void;
   onClose: () => void;
   onMove: (step: 1 | -1) => void;
+  // Sees pasted text first; returning true takes the paste over (a block spread across cells, say), and the
+  // edit is cancelled.
+  onPaste?: (text: string) => boolean;
 }
 
 // The one editable cell. It's given its text once and then left to the browser, so React never rewrites what's
 // being typed; the value is saved when it closes, unless Esc cancelled it.
-export const CellEditor = ({ text, caret, placeholder, multiline, onDone, onClose, onMove }: EditorProps) => {
+export const CellEditor = ({ text, caret, placeholder, multiline, onDone, onClose, onMove, onPaste }: EditorProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const cancelled = useRef(false);
   const done = useRef(onDone);
@@ -95,10 +98,15 @@ export const CellEditor = ({ text, caret, placeholder, multiline, onDone, onClos
   };
 
   const handlePaste = (e: React.ClipboardEvent) => {
-    if (!multiline) {
+    const pasted = e.clipboardData.getData('text/plain');
+
+    if (onPaste?.(pasted)) {
+      e.preventDefault();
+      cancelled.current = true;
+    } else if (!multiline) {
       // One line, as plain text.
       e.preventDefault();
-      document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' ').trim());
+      document.execCommand('insertText', false, pasted.replace(/\s+/g, ' ').trim());
     }
   };
 

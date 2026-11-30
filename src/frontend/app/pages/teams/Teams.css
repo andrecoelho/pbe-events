@@ -55,16 +55,6 @@
   background: var(--color-base-100);
 }
 
-.TeamsTableEditor {
-  outline: none;
-  min-height: 1.25rem;
-}
-
-.TeamsTableEditor[data-placeholder]:empty::before {
-  content: attr(data-placeholder);
-  color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
-}
-
 /* Print codes: only the two-column list of team names and join codes. */
 .TeamsPrint {
   display: none;

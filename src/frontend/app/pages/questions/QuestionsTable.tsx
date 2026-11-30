@@ -1,5 +1,6 @@
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
@@ -22,13 +23,6 @@ import { fillInTheBlankIssues, useQuestionsValt, type Question } from './questio
 // The questions table (#66): every question and language at once, as plain text. Dragging across cells selects
 // them (shaded whole, like a spreadsheet) and Cmd+C copies them as rows; clicking a cell edits just that cell.
 // Tab moves to the next cell, Enter finishes, Esc cancels, and pasting a block spreads it from the cell.
-
-type Caret = { x: number; y: number } | 'all';
-
-interface Editing {
-  key: string;
-  caret: Caret;
-}
 
 const cellKey = (questionId: string, column: Column, language: string) =>
   `${questionId}:${column}:${isQuestionColumn(COLUMNS.indexOf(column)) ? '' : language}`;
@@ -57,120 +51,28 @@ const rectOf = (a: HTMLElement, b: HTMLElement): Rect => {
 const sameRect = (a: Rect | null, b: Rect | null) =>
   a === b || (!!a && !!b && a.r0 === b.r0 && a.r1 === b.r1 && a.c0 === b.c0 && a.c1 === b.c1);
 
-function placeCaret(element: HTMLElement, caret: Caret) {
-  const selection = getSelection();
-  let range: Range | null = null;
-
-  if (caret !== 'all') {
-    const position = document.caretPositionFromPoint?.(caret.x, caret.y);
-
-    if (position && element.contains(position.offsetNode)) {
-      range = document.createRange();
-      range.setStart(position.offsetNode, position.offset);
-    }
-  }
-
-  if (!range) {
-    range = document.createRange();
-    range.selectNodeContents(element);
-
-    if (caret !== 'all') {
-      range.collapse(false);
-    }
-  }
-
-  selection?.removeAllRanges();
-  selection?.addRange(range);
-}
-
-interface EditorProps {
-  text: string;
-  caret: Caret;
-  placeholder?: string;
-  onDone: (text: string) => void;
-  onClose: () => void;
-  onMove: (step: 1 | -1) => void;
-  onPasteBlock: (text: string) => void;
-}
-
-// The one editable cell. It's given its text once and then left to the browser, so React never rewrites what's
-// being typed; the value is saved when it closes, unless Esc cancelled it.
-const CellEditor = ({ text, caret, placeholder, onDone, onClose, onMove, onPasteBlock }: EditorProps) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const cancelled = useRef(false);
-  const done = useRef(onDone);
-  useLayoutEffect(() => {
-    done.current = onDone;
-  });
-
-  useLayoutEffect(() => {
-    const element = ref.current;
-
-    if (!element) {
-      return;
-    }
-
-    element.textContent = text;
-    element.focus();
-    placeCaret(element, caret);
-
-    return () => {
-      if (!cancelled.current) {
-        done.current(element.innerText);
-      }
-    };
-    // Mounted once per edit: later renders must not touch the text being typed.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
-  }, []);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      onMove(e.shiftKey ? -1 : 1);
-    } else if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      cancelled.current = true;
-      onClose();
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    const pasted = e.clipboardData.getData('text/plain');
-
-    if (isBlock(pasted)) {
-      e.preventDefault();
-      cancelled.current = true;
-      onPasteBlock(pasted);
-    }
-  };
-
-  return (
-    <div
-      ref={ref}
-      contentEditable='plaintext-only'
-      suppressContentEditableWarning
-      className='QuestionsTableEditor'
-      data-placeholder={placeholder}
-      onKeyDown={handleKeyDown}
-      onPaste={handlePaste}
-      onBlur={onClose}
-    />
-  );
-};
-
 export const QuestionsTable = memo(() => {
   const valt = useQuestionsValt();
   const snap = useSnapshot(valt.store);
   const tableRef = useRef<HTMLTableElement>(null);
-  const [editing, setEditing] = useState<Editing | null>(null);
   const [rect, setRect] = useState<Rect | null>(null);
 
   const languages = Object.keys(snap.languages);
   const questions = Object.values(snap.questions).sort((a, b) => a.number - b.number);
   const n = languages.length;
+
+  // Tab past the last cell adds a question and starts on its prompt.
+  const { editing, setEditing, handleMouseUp, move, close } = useGridEditing(tableRef, async () => {
+    if (valt.store.locked) {
+      return null;
+    }
+
+    const result = await valt.addQuestion('P', 1, 30);
+
+    reportFailure(result);
+
+    return result.ok && languages[0] ? cellKey(result.id, 'prompt', languages[0]) : null;
+  });
 
   const latest = useRef({ questions, languages, rect });
   useLayoutEffect(() => {
@@ -208,49 +110,6 @@ export const QuestionsTable = memo(() => {
     };
   }, []);
 
-  // A click that didn't select anything edits the cell, with the caret where it was clicked.
-  const handleMouseUp = (e: React.MouseEvent) => {
-    const target = e.target as HTMLElement;
-    const td = target.closest<HTMLElement>('td[data-key]');
-
-    if (e.button !== 0 || !td || target.closest('button, [contenteditable]')) {
-      return;
-    }
-
-    const caret = { x: e.clientX, y: e.clientY };
-
-    setTimeout(() => {
-      if (getSelection()?.isCollapsed !== false && td.dataset.key) {
-        setEditing({ key: td.dataset.key, caret });
-      }
-    });
-  };
-
-  // Tab and Shift+Tab, in reading order. Tab past the last cell adds a question and starts on its prompt.
-  const move = async (step: 1 | -1) => {
-    const keys = [...(tableRef.current?.querySelectorAll<HTMLElement>('td[data-key]') ?? [])].map(
-      (td) => td.dataset.key ?? ''
-    );
-    const next = keys[keys.indexOf(editing?.key ?? '') + step];
-
-    if (next) {
-      setEditing({ key: next, caret: 'all' });
-      return;
-    }
-
-    setEditing(null);
-
-    if (step === 1 && !snap.locked) {
-      const result = await valt.addQuestion('P', 1, 30);
-
-      reportFailure(result);
-
-      if (result.ok && languages[0]) {
-        setEditing({ key: cellKey(result.id, 'prompt', languages[0]), caret: 'all' });
-      }
-    }
-  };
-
   const save = async (question: Snapshot<Question>, column: Column, language: string, text: string) => {
     reportFailure(await valt.saveCell(question.id, column, language, text));
   };
@@ -279,6 +138,16 @@ export const QuestionsTable = memo(() => {
         message: `Pasted into ${count} ${count === 1 ? 'question' : 'questions'}${added}.`
       });
     }
+  };
+
+  // A paste with tabs or line breaks spreads across cells instead of going into the one being edited.
+  const pasteIfBlock = (text: string, row: number, column: number) => {
+    if (!isBlock(text)) {
+      return false;
+    }
+
+    void pasteBlock(text, row, column);
+    return true;
   };
 
   const handleDelete = async (question: Snapshot<Question>) => {
@@ -368,9 +237,10 @@ export const QuestionsTable = memo(() => {
             caret={editing.caret}
             placeholder={placeholder}
             onDone={(value) => save(question, column, language, value)}
-            onClose={() => setEditing((current) => (current?.key === key ? null : current))}
+            multiline
+            onClose={() => close(key)}
             onMove={move}
-            onPasteBlock={(value) => pasteBlock(value, row, c)}
+            onPaste={(value) => pasteIfBlock(value, row, c)}
           />
         ) : (
           column !== 'number' && text

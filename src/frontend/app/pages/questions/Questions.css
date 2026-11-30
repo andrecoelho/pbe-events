@@ -62,13 +62,7 @@
   background: var(--color-base-100);
 }
 
-.QuestionsTableEditor {
-  outline: none;
-  min-height: 1.25rem;
-}
-
-.QuestionsTable td[data-placeholder]:empty::before,
-.QuestionsTableEditor[data-placeholder]:empty::before {
+.QuestionsTable td[data-placeholder]:empty::before {
   content: attr(data-placeholder);
   color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
 }
