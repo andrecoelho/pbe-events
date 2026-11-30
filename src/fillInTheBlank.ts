@@ -1,6 +1,6 @@
 // Fill in the blank (FB) questions (#14): a blank is 2 or more underscores in the prompt, and the answer has one
 // part per blank, separated by '|' (stored as 'Shadrach | Meshach | Abednego'). Every language has the same
-// number of blanks. Shared by the YAML import, the questions page and the team screen; the event home page's
+// number of blanks. Shared by the event file import, the questions page and the team screen; the event home page's
 // count (services/eventOverview.ts) does the same in SQL.
 
 // 2 or more underscores. Global: use it with match() or split(), not test().

@@ -1,6 +1,5 @@
 import { eventRole, json, questionsUnlocked, type EventRoleAdds } from '@/server/http/middleware';
 import { badRequest, middleware, notFound, route } from '@/server/http/route';
-import { toSafeFilename, validateQuestionsData, type QuestionsFileFormat } from '@/server/questionsFile';
 import { listLanguages } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
 import { questionsLocked } from '@/server/services/runs';
@@ -10,10 +9,8 @@ import {
   deleteQuestion,
   deleteTranslation,
   getQuestion,
-  getQuestionsForExport,
   getTranslationWithQuestion,
   listQuestionsForEditor,
-  replaceQuestions,
   updateQuestion,
   updateTranslation,
   type Question
@@ -25,21 +22,6 @@ const TYPES = ['P', 'TF', 'FB'] as const;
 const invalidType = 'Invalid type. Must be P, TF, or FB';
 const missingFields = 'Missing or invalid fields: type, maxPoints, and seconds are required';
 const positive = (message: string) => z.number({ error: message }).positive(message);
-
-// The import's `teamLanguages` field (#88): JSON of team id to file language code.
-const TeamLanguages = z.record(z.string(), z.string());
-
-function parseTeamLanguages(value: FormDataEntryValue | null) {
-  if (typeof value !== 'string' || value === '') {
-    return undefined;
-  }
-
-  try {
-    return TeamLanguages.parse(JSON.parse(value));
-  } catch {
-    throw badRequest('teamLanguages must be a JSON object of team id to language code.');
-  }
-}
 
 const NewQuestion = z.object({
   type: z.string({ error: missingFields }).pipe(z.enum(TYPES, { error: invalidType })),
@@ -128,72 +110,6 @@ export const questionsRoutes: Routes = {
     POST: route(managers(), questionsUnlocked(), json(NewQuestion), async ({ event, body }) => ({
       question: await createQuestion(event.id, body)
     }))
-  },
-
-  // Replaces the event's questions with a YAML file's (multipart form: `file`, and optionally
-  // `teamLanguage`, `teamLanguages` and `deleteAnswers` to resolve a 409; see docs/QUESTIONS_IMPORT_API.md).
-  '/api/events/:eventId/questions/import': {
-    POST: route(managers(), questionsUnlocked(), async ({ event, req }) => {
-      const form = await req.formData();
-      const file = form.get('file');
-      const teamLanguage = form.get('teamLanguage');
-      const teamLanguages = parseTeamLanguages(form.get('teamLanguages'));
-      const deleteAnswers = form.get('deleteAnswers');
-
-      if (!file || !(file instanceof File)) {
-        throw badRequest('Choose a questions file to import.');
-      }
-
-      if (!file.name.endsWith('.yaml') && !file.name.endsWith('.yml')) {
-        throw badRequest('Choose a questions file ending in .yaml or .yml.');
-      }
-
-      let data: unknown;
-
-      try {
-        data = Bun.YAML.parse(await file.text());
-      } catch (error) {
-        throw badRequest(
-          `The file isn’t valid YAML (${error instanceof Error ? error.message : 'unreadable'}). Check that line, or start from the exported or example file.`
-        );
-      }
-
-      const validation = validateQuestionsData(data);
-
-      if (!validation.valid) {
-        throw badRequest(validation.error || 'The questions file has a problem.');
-      }
-
-      await replaceQuestions(event.id, validation.languages!, validation.questions!, {
-        teamLanguage: typeof teamLanguage === 'string' && teamLanguage !== '' ? teamLanguage : undefined,
-        teamLanguages,
-        deleteAnswers: deleteAnswers === 'true'
-      });
-
-      return {
-        message: 'Questions and languages imported successfully',
-        languageCount: validation.languages!.length,
-        questionCount: validation.questions!.length,
-        warnings: validation.warnings ?? []
-      };
-    })
-  },
-
-  '/api/events/:eventId/questions/export': {
-    GET: route(managers(), async ({ event }) => {
-      const exportData: QuestionsFileFormat = await getQuestionsForExport(event.id);
-
-      if (exportData.languages.length === 0 || exportData.questions.length === 0) {
-        throw badRequest('There’s nothing to export yet: add languages and questions first.');
-      }
-
-      return new Response(Bun.YAML.stringify(exportData, null, 2), {
-        headers: {
-          'Content-Type': 'application/x-yaml',
-          'Content-Disposition': `attachment; filename="questions-${toSafeFilename(event.name)}.yaml"`
-        }
-      });
-    })
   },
 
   '/api/questions/:questionId': {

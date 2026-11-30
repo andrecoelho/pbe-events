@@ -68,3 +68,33 @@ export async function questionsLocked(eventId: string): Promise<boolean> {
   const rows: { status: RunStatus }[] = await sql`SELECT status FROM runs WHERE event_id = ${eventId}`;
   return rows[0] !== undefined && QUESTIONS_LOCKED_STATUSES.includes(rows[0].status);
 }
+
+// What blocks an event file import: a run in progress (or paused), or any recorded answers, which the import's
+// changes to questions, languages and teams could orphan or erase. Question edits stay open once a run is over, so
+// a corrected answer key can regrade (#64); only the import checks the answers.
+export async function importLock(eventId: string, tx: Bun.TransactionSQL | typeof sql = sql) {
+  const rows: { status: RunStatus | null; answer_count: number }[] = await tx`
+    SELECT (SELECT status FROM runs WHERE event_id = ${eventId}) AS status,
+      (SELECT COUNT(*)::int FROM answers a JOIN questions q ON q.id = a.question_id WHERE q.event_id = ${eventId})
+        AS answer_count
+  `;
+  const status = rows[0]?.status ?? null;
+
+  return {
+    runInProgress: status !== null && QUESTIONS_LOCKED_STATUSES.includes(status),
+    answerCount: rows[0]?.answer_count ?? 0
+  };
+}
+
+// Erases every answer (and grade) and unlocks every question, keeping the run's status. Callers make sure the run
+// isn't in progress. Returns how many answers it erased.
+export async function resetAnswers(eventId: string) {
+  return await sql.begin(async (tx) => {
+    const rows = await tx`
+      DELETE FROM answers WHERE question_id IN (SELECT id FROM questions WHERE event_id = ${eventId}) RETURNING id
+    `;
+    await tx`UPDATE questions SET locked = false, graded = false WHERE event_id = ${eventId}`;
+
+    return rows.length;
+  });
+}

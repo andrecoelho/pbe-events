@@ -2,14 +2,9 @@
 // key changes, and judges' points are never touched. Runs only when POSTGRES_URL is a local dev database
 // (`mise run db`); CI has none, so it skips there.
 import { saveAnswer } from '@/server/services/answers';
-import {
-  getQuestion,
-  getTranslation,
-  replaceQuestions,
-  updateQuestion,
-  updateTranslation
-} from '@/server/services/questions';
+import { getQuestion, getTranslation, updateQuestion, updateTranslation } from '@/server/services/questions';
 import { autoGrade } from '@/autoGrade';
+import { importEventFile } from '@/server/services/eventFile';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 
@@ -36,18 +31,30 @@ async function makeEvent() {
   const eventId = `test-autograde-${Bun.randomUUIDv7()}`;
   events.push(eventId);
   await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Auto grade test')`;
-  await replaceQuestions(
+  await importEventFile(
     eventId,
-    [{ code: 'en', name: 'English' }],
-    [
-      { type: 'TF', answer: true, maxPoints: 2, seconds: 20, translations: [{ lang: 'en', prompt: 'True?' }] },
-      {
-        type: 'FB',
-        maxPoints: 3,
-        seconds: 30,
-        translations: [{ lang: 'en', prompt: '__, __ and __', answer: 'Shadrach | Meshach | Abednego' }]
-      }
-    ]
+    '',
+    {
+      languages: [{ code: 'en', name: 'English' }],
+      questions: [
+        {
+          type: 'TF',
+          answer: true,
+          maxPoints: 2,
+          seconds: 20,
+          translations: [{ lang: 'en', prompt: 'True?' }],
+          row: 1
+        },
+        {
+          type: 'FB',
+          maxPoints: 3,
+          seconds: 30,
+          translations: [{ lang: 'en', prompt: '__, __ and __', answer: 'Shadrach | Meshach | Abednego' }],
+          row: 2
+        }
+      ]
+    },
+    { sections: ['languages', 'questions'], replace: true }
   );
 
   const [language]: { id: string }[] = await sql`SELECT id FROM languages WHERE event_id = ${eventId}`;

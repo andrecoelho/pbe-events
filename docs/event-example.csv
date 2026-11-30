@@ -1,0 +1,49 @@
+[PBE Event],1
+
+[Event]
+Field,Value
+Name,Example Event
+Title remarks,Pathfinder Bible Experience
+
+[Languages]
+Code,Name
+en,English
+es,Spanish
+
+[Teams]
+Name,Language
+Eagles,en
+Águilas,es
+
+[Slides]
+Number,Content
+1,"# Welcome
+
+Answer on your team device when the timer starts."
+
+[Questions]
+#,Type,Points,Seconds,True/False,Language,Prompt,Answer,Clarification
+1,Points,10,30,,en,What is the capital of France?,Paris,
+1,Points,10,30,,es,¿Cuál es la capital de Francia?,París,
+2,True/False,5,15,False,en,The Earth is flat.,,The Earth is round/spherical
+2,True/False,5,15,False,es,La Tierra es plana.,,La Tierra es redonda/esférica
+3,Points,20,60,,en,"Describe the water cycle in your own words.
+Include at least four stages in your answer.",evaporation condensation precipitation collection,
+3,Points,20,60,,es,"Describe el ciclo del agua con tus propias palabras.
+Incluye al menos cuatro etapas en tu respuesta.",evaporación condensación precipitación recolección,
+4,Fill in the blank,1,20,,en,The _____ is the largest planet in our solar system.,Jupiter,
+4,Fill in the blank,1,20,,es,El _____ es el planeta más grande de nuestro sistema solar.,Júpiter,
+5,Points,15,45,,en,"In what year did World War II end?
+
+Consider the year when Japan formally surrendered.",1945,
+5,Points,15,45,,es,"¿En qué año terminó la Segunda Guerra Mundial?
+
+Considera el año en que Japón se rindió formalmente.",1945,
+6,True/False,5,10,False,en,Python is a compiled programming language.,,Python is an interpreted language
+6,True/False,5,10,False,es,Python es un lenguaje de programación compilado.,,Python es un lenguaje interpretado
+7,Fill in the blank,2,25,,en,Plants turn _____ into energy through a process called _____.,sunlight | photosynthesis,
+7,Fill in the blank,2,25,,es,Las plantas convierten la _____ en energía mediante un proceso llamado _____.,luz solar | fotosíntesis,
+
+[Permissions]
+Email,Role
+judge@example.com,judge

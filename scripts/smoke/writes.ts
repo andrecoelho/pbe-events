@@ -2,11 +2,11 @@
 // users and auth), including the permission cases that used to leak across events. Creates its own events
 // and a second user, and removes them at the end. Prints a normalized transcript for diffing two versions
 // of the server; scripts/smoke/compare.sh does that.
-// Usage: bun scripts/smoke/writes.ts [base URL] [questions YAML file]
+// Usage: bun scripts/smoke/writes.ts [base URL] [event file]
 import { join } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:3456';
-const yamlPath = process.argv[3] ?? join(import.meta.dir, '../../docs/questions-example.yaml');
+const eventFilePath = process.argv[3] ?? join(import.meta.dir, '../../docs/event-example.csv');
 const out: string[] = [];
 
 function normalize(value: unknown): unknown {
@@ -166,7 +166,7 @@ await call(demo, 'PATCH', `/api/questions/${q1}`, { seconds: -1 });
 await call(demo, 'PATCH', `/api/questions/${q1}`, { type: 'ZZ' });
 await call(demo, 'PATCH', `/api/questions/nope`, { seconds: 5 });
 await call(demo, 'GET', `${ev}/questions`);
-await call(demo, 'GET', `${ev}/questions/export`);
+await call(demo, 'GET', `${ev}/export?sections=languages,questions`);
 await call(demo, 'DELETE', `/api/questions/translations/${tr1}`);
 await call(demo, 'DELETE', `/api/questions/${q2}`);
 // Fill in the blank is 1 point per blank (#63): the given maxPoints is ignored and can't be set later.
@@ -182,36 +182,42 @@ await call(demo, 'DELETE', `/api/questions/${q3}`);
 await call(demo, 'DELETE', `/api/questions/nope`);
 await call(demo, 'GET', `${ev}/questions`);
 
+// The event file (#91)
+const fileForm = (text: string, name: string, fields: Record<string, string> = {}) => {
+  const f = new FormData();
+  f.set('file', new File([text], name));
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const exampleFile = await Bun.file(eventFilePath).text();
+await call(demo, 'POST', `${ev}/import`, fileForm('[Questions]\n', 'e.csv'), 'import (not an event file)');
 await call(
   demo,
   'POST',
-  `${ev}/questions/import`,
-  (() => {
-    const f = new FormData();
-    f.set('file', new File(['languages: []'], 'q.yaml'));
-    return f;
-  })(),
-  'import into event with teams (invalid file)'
+  `${ev}/import`,
+  fileForm(exampleFile, 'e.csv', { dryRun: 'true' }),
+  'import dry run into event with teams'
 );
 const I = (await call(demo, 'POST', '/api/events', { name: 'Import Target' })).id;
 const iv = `/api/events/${I}`;
-const goodYaml = new FormData();
-goodYaml.set('file', new File([await Bun.file(yamlPath).text()], 'questions.yaml'));
-await call(demo, 'POST', `${iv}/questions/import`, goodYaml);
-const badName = new FormData();
-badName.set('file', new File(['x'], 'questions.txt'));
-await call(demo, 'POST', `${iv}/questions/import`, badName);
-const badYaml = new FormData();
-badYaml.set('file', new File(['languages: [\n'], 'q.yaml'));
-await call(demo, 'POST', `${iv}/questions/import`, badYaml);
-const invalid = new FormData();
-invalid.set('file', new File(['languages: []\nquestions: []\n'], 'q.yaml'));
-await call(demo, 'POST', `${iv}/questions/import`, invalid);
-await call(demo, 'POST', `${iv}/questions/import`, new FormData());
+await call(demo, 'POST', `${iv}/import`, fileForm(exampleFile, 'event.csv'));
+await call(
+  demo,
+  'POST',
+  `${iv}/import`,
+  fileForm(exampleFile, 'event.csv', { sections: 'teams,slides' }),
+  'import again (adds)'
+);
+await call(demo, 'POST', `${iv}/import`, fileForm('x', 'questions.yaml'));
+await call(demo, 'POST', `${iv}/import`, fileForm('[PBE Event],1\n[Languages]\nCode\nen\n', 'e.csv'));
+await call(demo, 'POST', `${iv}/import`, fileForm(exampleFile, 'e.csv', { sections: 'nope' }));
+await call(demo, 'POST', `${iv}/import`, new FormData());
 await call(demo, 'GET', `${iv}/questions`);
-await call(demo, 'GET', `${iv}/questions/export`);
+await call(demo, 'GET', `${iv}/export`);
+await call(demo, 'GET', `${iv}/export?sections=languages,questions&format=tsv`);
+await call(demo, 'POST', `${iv}/answers/reset`);
 const emptyEvent = (await call(demo, 'POST', '/api/events', { name: 'Empty' })).id;
-await call(demo, 'GET', `/api/events/${emptyEvent}/questions/export`);
+await call(demo, 'GET', `/api/events/${emptyEvent}/export?sections=languages,questions`);
 await call(demo, 'DELETE', `/api/events/${emptyEvent}`);
 
 // Auth and users

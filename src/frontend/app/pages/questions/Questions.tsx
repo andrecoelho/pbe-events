@@ -1,17 +1,16 @@
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { reportFailure } from '@/frontend/utils/api';
 import { alertModal } from '@/frontend/components/AlertModal';
-import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { eventImportModal } from '@/frontend/components/EventImportModal';
 import { Icon } from '@/frontend/components/Icon';
 import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
 import { toast } from '@/frontend/components/Toast';
 import { memo, useMemo, useRef } from 'react';
 import { useSnapshot } from 'valtio';
-import { importConflictModal } from './ImportConflictModal';
 import './Questions.css';
 import { QuestionsTable } from './QuestionsTable';
 import { copyAllRows, encodeTsv } from './questionsGrid';
-import { QuestionsValt, QuestionsValtContext, type ImportOptions } from './questionsValt';
+import { QuestionsValt, QuestionsValtContext } from './questionsValt';
 
 const init = () => {
   const valt = new QuestionsValt();
@@ -60,35 +59,24 @@ export const Questions = memo(() => {
       return;
     }
 
-    const confirmed =
-      Object.entries(valt.store.questions).length === 0
-        ? true
-        : await confirmModal.open(
-            'Importing questions will replace all existing questions in this event. Are you sure you want to continue?'
-          );
+    const result = await eventImportModal.open({
+      eventId: valt.store.eventId,
+      file,
+      sections: ['languages', 'questions']
+    });
 
-    if (confirmed) {
-      let options: ImportOptions = {};
-      let result = await valt.importQuestions(file);
+    if (result) {
+      await valt.init(valt.store.eventId);
 
-      // The server says what the import would break; ask and retry until it goes through or is cancelled.
-      while (!result.ok && result.conflict) {
-        const chosen = await importConflictModal.open(result.conflict, options);
+      const added = result.summary.questions?.added ?? 0;
+      const languages = result.summary.languages?.added.length ?? 0;
+      toast.show({
+        type: 'success',
+        message: `Imported ${added} ${added === 1 ? 'question' : 'questions'}${languages ? ` and ${languages} ${languages === 1 ? 'language' : 'languages'}` : ''}.`
+      });
 
-        if (!chosen) {
-          break;
-        }
-
-        options = chosen;
-        result = await valt.importQuestions(file, options);
-      }
-
-      if (!result.ok && result.error) {
-        alertModal.open(`Error importing questions: ${result.error}`);
-      }
-
-      if (result.ok && result.warnings.length > 0) {
-        alertModal.open(`Questions imported, with these changes:\n\n${result.warnings.join('\n')}`);
+      if (result.warnings.length > 0) {
+        alertModal.open(`Imported, with these changes:\n\n${result.warnings.join('\n')}`);
       }
     }
 
@@ -147,7 +135,13 @@ export const Questions = memo(() => {
         </div>
 
         <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end gap-4 shadow-md-top'>
-          <input ref={fileInputRef} type='file' accept='.yaml,.yml' onChange={handleFileChange} className='hidden' />
+          <input
+            ref={fileInputRef}
+            type='file'
+            accept='.csv,.tsv,.txt,text/csv,text/tab-separated-values'
+            onChange={handleFileChange}
+            className='hidden'
+          />
           <button className='btn btn-secondary' disabled={!snap.initialized || snap.locked} onClick={handleImportClick}>
             <Icon name='arrow-down-tray' className='size-4' />
             Import

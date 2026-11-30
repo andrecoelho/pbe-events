@@ -1,496 +1,163 @@
-# Questions Import/Export API
+# The event file: import and export
 
-## Endpoints
+One CSV or TSV file can hold a whole event: its name, languages, teams, intro slides, questions and permissions. It is the same layout the questions table copies and pastes, so it opens in any spreadsheet, and an AI assistant can write one. [`event-example.csv`](event-example.csv) is a complete example.
 
-### Import Questions
+Join codes, device tokens, answers, runs and results are never in the file, so sharing it never lets anyone join as a team. The Permissions section does hold people's email addresses.
 
-**POST** `/api/events/:eventId/questions/import`
+## Format
 
-Imports questions from a YAML file for a specific event. This endpoint replaces all existing questions for the event and brings the event's languages in line with the file (see [Languages Section](#languages-section)). It is all or nothing: if anything fails, the event is left as it was.
+- **Row 1** is `[PBE Event]` and the format version, `1`.
+- Then come **sections**, in any order and each at most once. A section is a marker row (`[Questions]`), a header row naming its columns, and data rows.
+- **CSV or TSV**: a tab in the first row means TSV; otherwise it's CSV (comma, or semicolon as some spreadsheets save it). Prefer CSV when an AI writes the file: models often turn tabs into spaces.
+- Cells holding the delimiter, a line break or a quote are **quoted**, with quotes doubled (`"He said ""yes"""`). Quoted cells can span lines.
+- Blank rows are ignored, as are the empty cells spreadsheets pad rows with. Header names are matched without case. A column a section doesn't know is ignored, with a warning.
 
-### Export Questions
+```csv
+[PBE Event],1
 
-**GET** `/api/events/:eventId/questions/export`
+[Event]
+Field,Value
+Name,Regional 2027
+Title remarks,Daniel 1–6
 
-Exports all questions for a specific event as a YAML file. The exported file can be used for backup or to import into another event.
+[Languages]
+Code,Name
+en,English
+es,Español
 
-## Requirements
+[Teams]
+Name,Language
+Eagles,en
+Águilas,es
 
-- User must be authenticated (have a valid session)
-- User must have `owner` or `admin` role for the event
-- File must be a valid YAML file (.yaml or .yml extension)
-- File must include a `languages` section defining all languages used in questions
+[Slides]
+Number,Content
+1,"# Welcome
 
-## Request Format
+Answer when the timer starts."
 
-**Content-Type:** `multipart/form-data`
+[Questions]
+#,Type,Points,Seconds,True/False,Language,Prompt,Answer,Clarification
+1,Points,2,30,,en,Who interpreted the king's dream?,Daniel,Accept Belteshazzar
+1,Points,2,30,,es,¿Quién interpretó el sueño del rey?,Daniel,Acepte Beltsasar
+2,True/False,1,10,True,en,Daniel was taken to Babylon.,,
+2,True/False,1,10,True,es,Daniel fue llevado a Babilonia.,,
+3,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,defile | meat,
+3,Fill in the blank,2,30,,es,Daniel propuso no ___ con la ___ del rey.,contaminarse | comida,
 
-**Form Data:**
-
-- `file` (File): YAML file containing languages and questions
-- `teamLanguage` (optional): code of a language in the file. Teams whose language the file leaves out move to it. Send it after a `409` that lists `missingLanguages`.
-- `teamLanguages` (optional): JSON object of team id to a language code in the file, e.g. `{"0195…":"en","0196…":"es"}`, to move each stranded team to its own language. It wins over `teamLanguage`, which still covers any team it leaves out.
-- `deleteAnswers` (optional): `true` to allow erasing the answers (and grades) already recorded for the event. Send it after a `409` with an `answerCount`.
-
-## YAML File Format
-
-The file must contain an object with two main sections: `languages` and `questions`. See `questions-example.yaml` for a complete example.
-
-### Root Structure
-
-```yaml
-languages:
-  - code: en
-    name: English
-  - code: es
-    name: Spanish
-
-questions:
-  - type: P
-    maxPoints: 10
-    # ... question details
+[Permissions]
+Email,Role
+judge@example.com,judge
 ```
 
-### Languages Section
+### Sections
 
-The `languages` array defines all languages that will be available for the event. Languages are matched to the event's existing ones by `code`:
+| Section         | Columns                                                                                         | Notes                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `[Event]`       | `Field`, `Value`                                                                                | Rows `Name` and `Title remarks`. The header row is optional.                  |
+| `[Languages]`   | `Code`, `Name`                                                                                  | Codes are matched without case.                                               |
+| `[Teams]`       | `Name`, `Language`                                                                              | Language is a language code. It may be empty when the event has one language. |
+| `[Slides]`      | `Number`, `Content`                                                                             | Content is Markdown. Slides are added in `Number` order.                      |
+| `[Questions]`   | `#`, `Type`, `Points`, `Seconds`, `True/False`, `Language`, `Prompt`, `Answer`, `Clarification` | One row per question per language. See below.                                 |
+| `[Permissions]` | `Email`, `Role`                                                                                 | Role is `owner`, `admin` or `judge`.                                          |
 
-- A code the event already has keeps that language, so teams using it stay on it. Its name becomes the file's.
-- A code the event doesn't have is added.
-- An existing language the file leaves out is deleted. If teams still use it, the import is refused with a `409` unless `teamLanguage` says where to move them.
+### Questions
 
-```yaml
-languages:
-  - code: en # Required: Language code (e.g., en, es, fr)
-    name: English # Required: Language display name
-  - code: es
-    name: Spanish
-```
+- **One row per question per language.** Rows with the same `#` are one question. A row with an empty `#` belongs to the question above, unless that question already has its language.
+- The question's own columns (`Type`, `Points`, `Seconds`, `True/False`) are the same on each of its rows; an empty cell takes the other rows' value.
+- Questions are added in the order they appear and numbered after the event's existing ones; the file's `#` only groups rows.
+- **Every question needs a row for every language**: the file's `[Languages]` when they're imported, otherwise the event's.
+- `Type` is `Points` (`P`; the old `PG` and `PS` read as Points), `True/False` (`TF`) or `Fill in the blank` (`FB`).
+- `Points` and `Seconds` are positive numbers.
 
-**Language Object:**
+| Type              | Answer                                                         | True/False                                    | Points                                                          |
+| ----------------- | -------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| Points            | Each language's answer, required. Judges grade it.             | Empty                                         | Required                                                        |
+| True/False        | Empty                                                          | `True` or `False`, the same in every language | Required                                                        |
+| Fill in the blank | One part per blank, separated by `\|` (`beginning \| heavens`) | Empty                                         | Ignored: 1 point per blank (a different number gives a warning) |
 
-- `code`: String - Unique language code (e.g., "en", "es", "fr")
-- `name`: String - Display name for the language (e.g., "English", "Spanish")
+- A **blank** is 2 or more underscores in the prompt. Every language has the same number of blanks.
+- `Clarification` is optional for every type: grading notes for judges.
+- For a True/False question, an `Answer` cell is read as the clarification (the questions table's "Copy all" puts it there), or as the answer when it says True or False and `True/False` is empty.
 
-### Questions Section
+## Importing
 
-An array of question objects.
+Importing **adds** to the event by default:
 
-### Question Object Structure
+- **Languages** match by code. Existing ones are kept as they are; new ones are created.
+- **Teams** match by name, without case. Existing names are skipped. New teams get new join codes.
+- **Questions** and **slides** are added after the existing ones.
+- **Permissions** match existing accounts by email. Emails without an account are skipped and listed. Each change follows the permissions page's rules: nobody becomes owner, and the owner's role doesn't change. The importer's own role never changes.
+- **Event** sets the event's name and title remarks.
 
-```yaml
-- type: P # Required: Question type (P, TF, or FB)
-  maxPoints: 10 # Required for P and TF: Maximum points (positive number). FB is 1 point per blank
-  seconds: 30 # Required: Time limit in seconds (positive number)
-  translations: # Required: Array of question translations (at least one)
-    - lang: en # Required: Language code (must be defined in languages section)
-      prompt: Question? # Required: Question text (non-empty string, supports multi-line)
-      answer: Answer # Required for P and FB: Answer text (non-empty string)
-```
+**Replace all** replaces what the checked sections hold instead: the event's teams, slides, questions or permissions are deleted first (the owner and the importer keep theirs). Replacing languages keeps the ones whose codes are in the file (taking the file's names), adds new ones and deletes the rest, with their translations. Teams on a deleted language need a new one (`teamLanguages`), unless the teams are replaced too. Replacing teams deletes their join codes and signs their devices out.
 
-A True/False question has one answer for every language, so it goes on the question rather than on each translation:
+Teams and Questions need their languages: with Languages not imported, every language code they use must already be in the event.
 
-```yaml
-- type: TF
-  answer: false # Required for TF: true or false (not quoted)
-  maxPoints: 1
-  seconds: 20
-  translations:
-    - lang: en
-      prompt: The Earth is flat.
-      clarification: The Earth is round # Optional: shown with the answer
-    - lang: es
-      prompt: La Tierra es plana.
-      clarification: La Tierra es redonda
-```
+The import is all or nothing. It is **locked** while the event's run is in progress or paused, and while the event has any recorded answers; erase them with `POST /api/events/:eventId/answers/reset` (the import dialog's "Reset answers").
 
-Older files that put `answer: true`/`answer: false` on every translation of a TF question still import, as long as every language has the same answer.
+## API
 
-**Note:** Question prompts support multi-line text using YAML's `|` syntax:
+Both endpoints need a signed-in `owner` or `admin` of the event.
 
-```yaml
-- type: P
-  maxPoints: 10
-  seconds: 30
-  translations:
-    - lang: en
-      prompt: |
-        This is a multi-line question.
+### `POST /api/events/:eventId/import`
 
-        You can include multiple paragraphs or instructions.
-      answer: Your answer here
-```
+`multipart/form-data`:
 
-### Question Types
+- `file`: the event file (`.csv`, `.tsv` or `.txt`, up to 5 MB).
+- `sections` (optional): the sections to import, comma-separated (`languages,questions`). Every section by default; sections the file doesn't have are ignored.
+- `replace` (optional): `true` to replace the checked sections instead of adding.
+- `teamLanguages` (optional): JSON object of team id to language code, for teams whose language a replace deletes (#88).
+- `dryRun` (optional): `true` to get the summary without saving anything.
 
-- **P** (Points): Judges award up to `maxPoints` for a free-text answer. Put guidance on how specific the answer must be in `clarification`. Files using the older `PG` (Points General) and `PS` (Points Specific) still import, as `P`.
-- **TF** (True/False): One `answer` on the question, `true` or `false`, the same for every language
-- **FB** (Fill in the Blank): Mark each blank in the prompt with 2 or more underscores (`____`). The answer has one part per blank, in order, separated by `|` (`answer: Shadrach | Meshach | Abednego`); commas inside a part are fine. Every language must have the same number of blanks. It's worth 1 point per blank, so `maxPoints` can be left out; a different value is replaced by the blank count, and the response's `warnings` say so.
-
-### Multi-language Support
-
-Each question **must** have a translation for **every** language defined in the `languages` section. This ensures consistency across all questions in the event.
-
-**Example with complete translations:**
-
-```yaml
-languages:
-  - code: en
-    name: English
-  - code: es
-    name: Spanish
-  - code: fr
-    name: French
-
-questions:
-  - type: P
-    maxPoints: 10
-    seconds: 30
-    translations:
-      # All three languages are required for every question
-      - lang: en
-        prompt: What is the capital of France?
-        answer: Paris
-      - lang: es
-        prompt: ¿Cuál es la capital de Francia?
-        answer: París
-      - lang: fr
-        prompt: Quelle est la capitale de la France?
-        answer: Paris
-```
-
-**Important:**
-
-- Each question must include a translation for all languages
-- Duplicate translations for the same language in a question are not allowed
-- The validation will fail if any question is missing a translation for any defined language
-
-## Response Format
-
-### Success Response
-
-**Status:** 200 OK
+A `200` answers:
 
 ```json
 {
-  "ok": true,
-  "message": "Questions and languages imported successfully",
-  "languageCount": 2,
-  "questionCount": 7,
-  "warnings": [
-    "Question 4 (\"The _____ is the largest planet...\"): 1 point, not 8, since fill in the blank is 1 point per blank."
-  ]
-}
-```
-
-`warnings` lists what the import changed rather than refused (empty when nothing).
-
-### Error Responses
-
-**Status:** 400 Bad Request
-
-```json
-{
-  "error": "No file provided"
-}
-```
-
-```json
-{
-  "error": "File must be a YAML file (.yaml or .yml)"
-}
-```
-
-```json
-{
-  "error": "Invalid YAML format: unexpected token"
-}
-```
-
-```json
-{
-  "error": "YAML file must contain an object with languages and questions"
-}
-```
-
-```json
-{
-  "error": "At least one language must be defined"
-}
-```
-
-```json
-{
-  "error": "Language 2: Duplicate language code \"en\""
-}
-```
-
-```json
-{
-  "error": "Question 3: Invalid type \"XX\". Must be P, TF, or FB (PG and PS are read as P)"
-}
-```
-
-```json
-{
-  "error": "Question 2, Translation 1: Invalid or unknown language code \"de\""
-}
-```
-
-```json
-{
-  "error": "Question 3: Missing translations for language(s): es, fr"
-}
-```
-
-```json
-{
-  "error": "Question 2: Duplicate translation for language \"en\""
-}
-```
-
-```json
-{
-  "error": "Language \"de\" is not in the file"
-}
-```
-
-**Status:** 409 Conflict
-
-The import would strand teams on a deleted language and/or erase recorded answers, so nothing was changed. The response lists everything that needs a decision; send the same file again with `teamLanguages` (or `teamLanguage`) and/or `deleteAnswers=true` to go ahead. The questions page does this through a dialog.
-
-```json
-{
-  "error": "Can't import yet: teams use Español (es), which the file leaves out; importing would erase 12 recorded answers.",
-  "missingLanguages": [
-    {
-      "code": "es",
-      "name": "Español",
-      "teamCount": 2,
-      "teams": [
-        { "id": "0195…", "number": 2, "name": "Eagles" },
-        { "id": "0196…", "number": 5, "name": "Hawks" }
-      ]
-    }
+  "found": [
+    { "name": "languages", "count": 2 },
+    { "name": "questions", "count": 3 }
   ],
-  "answerCount": 12,
-  "fileLanguages": [{ "code": "en", "name": "English" }]
+  "warnings": ["Questions, row 12 (“…”): 2 points, not 3, since fill in the blank is 1 point per blank."],
+  "summary": {
+    "saved": true,
+    "sections": ["languages", "questions"],
+    "replace": false,
+    "languages": {
+      "added": [{ "code": "es", "name": "Español" }],
+      "kept": [{ "code": "en", "name": "English" }],
+      "removed": []
+    },
+    "questions": { "added": 3, "removed": 0, "firstNumber": 8 },
+    "missingLanguages": [],
+    "languageChoices": [
+      { "code": "en", "name": "English" },
+      { "code": "es", "name": "Español" }
+    ],
+    "lock": { "runInProgress": false, "answerCount": 0 }
+  }
 }
 ```
 
-- `missingLanguages`: languages the file leaves out that teams still use, each with the `teams` that still need a language, by number (empty when resolved or not an issue)
-- `answerCount`: answers that importing would erase (0 when resolved or there are none)
-- `fileLanguages`: the file's languages, to choose `teamLanguages` / `teamLanguage` from
+`summary` also has `event` (`changes`), `teams` (`added`, `skipped` names, `removed` count), `slides` (`added`, `removed`) and `permissions` (`added`, `changed`, `unchanged`, `skipped` with a `reason`, `removed`) for the sections imported. A dry run answers the same with `saved: false`, and reports a lock or teams needing a language instead of refusing.
 
-**Status:** 401 Unauthorized
+Errors are `{ "error": message }`:
 
-```json
-{
-  "error": "Unauthorized"
-}
-```
-
-**Status:** 403 Forbidden
-
-```json
-{
-  "error": "Forbidden"
-}
-```
-
-**Status:** 500 Internal Server Error
-
-```json
-{
-  "error": "Something went wrong on our side. Please try again.",
-  "requestId": "..."
-}
-```
-
-## Validation Rules
-
-1. **File Type:** Must be .yaml or .yml
-2. **YAML Structure:** Must be a valid YAML object with `languages` and `questions` properties
-3. **Languages Section:** Must be a non-empty array
-4. **Language Code:** Must be a non-empty string and unique within the file
-5. **Language Name:** Must be a non-empty string
-6. **Questions Section:** Must be an array
-7. **Question Type:** Must be one of: P, TF, FB (the old PG and PS are read as P)
-8. **Max Points:** Must be a positive number (optional for FB, which is worth 1 point per blank)
-9. **Seconds:** Must be a positive number
-10. **Translations Array:** Must have at least one entry
-11. **Complete Translations:** Each question must have a translation for **every** language defined in the languages section
-12. **No Duplicate Translations:** Each question cannot have multiple translations for the same language
-13. **Language Code in Question:** Must match a language code defined in the languages section
-14. **Question Prompt:** Must be a non-empty string
-15. **Answer:** For P and FB, each translation's answer must be a non-empty string
-16. **Fill in the Blank:** Each prompt has at least one blank (2+ underscores), each answer has one `|`-separated part per blank, and every language has the same number of blanks
-17. **True/False Answers:** For TF, the question's `answer` must be `true` or `false` (a boolean, not a string). Answers left on the translations by older files must all match it.
-
-## Example Usage
-
-### Using cURL
+- `400`: the file has a problem, with its section and row (`Questions, row 14 (“…”): the Answer is empty.`), or doesn't fit the event (a language code it doesn't have).
+- `409`: a replace deletes a language teams still use; `missingLanguages` lists them (`code`, `name`, `teamCount`, `teams`) and `languageChoices` the languages they can move to. Send `teamLanguages`.
+- `423`: locked; `lock` says whether the run is in progress or how many answers to reset.
 
 ```bash
-curl -X POST \
-  -H "Cookie: sessionId=your-session-id" \
-  -F "file=@questions.yaml" \
-  http://localhost:3000/api/events/123e4567-e89b-12d3-a456-426614174000/questions/import
+curl -b cookies.txt -F file=@event.csv -F sections=languages,questions -F dryRun=true \
+  http://localhost:3000/api/events/EVENT_ID/import
 ```
 
-### Using JavaScript Fetch API
+### `GET /api/events/:eventId/export`
 
-```javascript
-const fileInput = document.querySelector('input[type="file"]');
-const file = fileInput.files[0];
-
-const formData = new FormData();
-formData.append('file', file);
-
-const response = await fetch(`/api/events/${eventId}/questions/import`, {
-  method: 'POST',
-  body: formData
-});
-
-const result = await response.json();
-
-if (result.ok) {
-  console.log(`Imported ${result.languageCount} languages and ${result.questionCount} questions`);
-} else {
-  console.error(`Error: ${result.error}`);
-}
-```
-
-## Export Endpoint Details
-
-### Requirements (Export)
-
-- User must be authenticated (have a valid session)
-- User must have `owner` or `admin` role for the event
-- Event must have at least one question
-
-### Response Format (Export)
-
-**Success Response**
-
-**Status:** 200 OK
-
-**Content-Type:** `application/x-yaml`
-
-**Content-Disposition:** `attachment; filename="questions-{event-name}.yaml"`
-
-Returns a YAML file in the same format used for import. The file will be automatically downloaded by the browser. The filename is based on the event name, converted to a safe filename format (lowercase, alphanumeric with hyphens, max 50 characters).
-
-**Error Responses**
-
-**Status:** 400 Bad Request
-
-```json
-{
-  "error": "Nothing to export - event has no languages or questions configured"
-}
-```
-
-```json
-{
-  "error": "Language \"de\" is not in the file"
-}
-```
-
-**Status:** 409 Conflict
-
-The import would strand teams on a deleted language and/or erase recorded answers, so nothing was changed. The response lists everything that needs a decision; send the same file again with `teamLanguages` (or `teamLanguage`) and/or `deleteAnswers=true` to go ahead. The questions page does this through a dialog.
-
-```json
-{
-  "error": "Can't import yet: teams use Español (es), which the file leaves out; importing would erase 12 recorded answers.",
-  "missingLanguages": [
-    {
-      "code": "es",
-      "name": "Español",
-      "teamCount": 2,
-      "teams": [
-        { "id": "0195…", "number": 2, "name": "Eagles" },
-        { "id": "0196…", "number": 5, "name": "Hawks" }
-      ]
-    }
-  ],
-  "answerCount": 12,
-  "fileLanguages": [{ "code": "en", "name": "English" }]
-}
-```
-
-- `missingLanguages`: languages the file leaves out that teams still use, each with the `teams` that still need a language, by number (empty when resolved or not an issue)
-- `answerCount`: answers that importing would erase (0 when resolved or there are none)
-- `fileLanguages`: the file's languages, to choose `teamLanguages` / `teamLanguage` from
-
-**Status:** 401 Unauthorized
-
-```json
-{
-  "error": "Unauthorized"
-}
-```
-
-**Status:** 403 Forbidden
-
-```json
-{
-  "error": "Forbidden"
-}
-```
-
-**Status:** 500 Internal Server Error
-
-```json
-{
-  "error": "Failed to generate YAML file"
-}
-```
-
-### Example Usage (Export)
-
-#### Using cURL
+Downloads the event file. `?sections=languages,questions` picks the sections (every section by default) and `?format=tsv` writes TSV instead of CSV. Languages are in code order, as are each question's language rows, so the same event always exports the same file.
 
 ```bash
-curl -X GET \
-  -H "Cookie: sessionId=your-session-id" \
-  -o questions.yaml \
-  http://localhost:3000/api/events/123e4567-e89b-12d3-a456-426614174000/questions/export
+curl -b cookies.txt -OJ "http://localhost:3000/api/events/EVENT_ID/export?sections=languages,questions"
 ```
 
-#### Using JavaScript Fetch API
-
-```javascript
-const response = await fetch(`/api/events/${eventId}/questions/export`);
-
-if (response.ok) {
-  // Create a blob from the response
-  const blob = await response.blob();
-
-  // Create download link
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  // Filename is automatically set from Content-Disposition header
-  a.download = ''; // Browser will use the filename from the header
-  document.body.appendChild(a);
-  a.click();
-  window.URL.revokeObjectURL(url);
-  document.body.removeChild(a);
-} else {
-  const error = await response.json();
-  console.error(`Error: ${error.error}`);
-}
-```
-
-## Important Notes
-
-- **Destructive Operation (Import):** The import endpoint deletes all existing questions AND languages for the event before importing new ones
-- **Language Override (Import):** The languages section in the YAML file completely replaces all event languages
-- **Transaction Safety (Import):** The import operation is wrapped in a database transaction, so either everything is imported or nothing is (atomic operation)
-- **Cascade Deletion:** Deleting languages will cascade delete related questions and question translations due to foreign key constraints
-- **No Language Prerequisite:** You don't need to set up languages beforehand - they are defined in the import file
-- **File Size (Import):** Bun handles multipart form data efficiently, but consider reasonable file sizes for browser uploads
-- **Export Format:** The export endpoint generates YAML in the exact same format as the import endpoint expects, including languages
-- **Backup Use Case:** Export can be used to create complete backups of questions and languages before making changes
+The questions page exports and imports only Languages and Questions.

@@ -92,6 +92,6 @@ bun start
 ## Documentation
 
 - [PBE 2027 plan](docs/PBE_2027_PLAN.md): the modernization plan, tracked on the "PBE 2027" GitHub project
-- [Questions Import/Export API](docs/QUESTIONS_IMPORT_API.md) and [example YAML](docs/questions-example.yaml)
+- [The event file: import and export](docs/QUESTIONS_IMPORT_API.md) and [an example](docs/event-example.csv)
 - [WebSocket architecture](docs/WEBSOCKET_ARCHITECTURE.md): how a live event runs
 - [CLAUDE.md](CLAUDE.md): conventions for AI coding agents (Claude Code), with the [daisyUI reference](docs/daisyui.md) it uses for UI work

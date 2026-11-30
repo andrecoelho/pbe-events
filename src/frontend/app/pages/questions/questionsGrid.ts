@@ -2,7 +2,10 @@
 // spanning its language rows. Copying turns a selection into tab-separated rows a spreadsheet understands, and
 // pasting turns such rows back into changes. Pure functions, so the table component only renders and saves.
 
+import { parseTsv } from '@/delimited';
 import type { QuestionType } from '@/types';
+
+export { encodeTsv, parseTsv } from '@/delimited';
 
 export const COLUMNS = ['number', 'type', 'maxPoints', 'seconds', 'trueFalse', 'language', 'prompt', 'answer'] as const;
 export type Column = (typeof COLUMNS)[number];
@@ -103,61 +106,6 @@ export function parsePositive(value: string): number | null {
   const number = Number(value.trim());
 
   return value.trim() !== '' && Number.isFinite(number) && number > 0 ? number : null;
-}
-
-// Tab-separated values as spreadsheets write them: a field holding a tab, a line break or a quote is quoted,
-// with its quotes doubled.
-export function encodeTsv(rows: string[][]) {
-  const field = (value: string) => (/[\t\n\r"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
-
-  return rows.map((row) => row.map(field).join('\t')).join('\n');
-}
-
-export function parseTsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let quoted = false;
-  let i = 0;
-
-  const source = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
-
-  while (i < source.length) {
-    const char = source[i];
-
-    if (quoted) {
-      if (char === '"' && source[i + 1] === '"') {
-        field += '"';
-        i += 2;
-        continue;
-      }
-
-      if (char === '"') {
-        quoted = false;
-      } else {
-        field += char;
-      }
-    } else if (char === '"' && field === '') {
-      quoted = true;
-    } else if (char === '\t') {
-      row.push(field);
-      field = '';
-    } else if (char === '\n') {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = '';
-    } else {
-      field += char;
-    }
-
-    i++;
-  }
-
-  row.push(field);
-  rows.push(row);
-
-  return rows;
 }
 
 // A pasted block is spread out when it has more than one cell; one value is an ordinary paste into the cell.

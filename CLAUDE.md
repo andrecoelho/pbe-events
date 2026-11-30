@@ -32,7 +32,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests. Ru
 - `src/server/routes/*.ts`: API routes, `export const fooRoutes: Routes = { '/api/foo/:id': { GET, POST, ... } }`. Type params with `BunRequest<'/api/foo/:id'>`.
 - `src/server/webSocket.ts`: running an event live (host, presenter, team and judge connections). See `docs/WEBSOCKET_ARCHITECTURE.md`.
 - `src/server/http/`: `route()` and its middlewares (`auth()`, `superAdmin()`, `eventRole(...)`, `json(schema)`, `rateLimit()`). Every API route uses it.
-- `src/server/questionsFile.ts`: the YAML questions file format and its validation.
+- `src/server/eventFile.ts`: the event file (CSV/TSV in sections) format, parser, validation and exporter; `services/eventFile.ts` imports (adding by default) and exports it.
 - `src/server/utils/responses.ts`: `apiData(obj, headers?)` returns JSON with keys converted to camelCase (route() uses it for returned objects). API errors are thrown as HttpErrors (`badRequest`, `unauthorized`, `forbidden`, `notFound` from `src/server/http/route.ts`) and sent as `{ error: message }`.
 - `src/server/services/*.ts`: the SQL, as functions shared by REST routes, the WebSocket and (later) the admin page. `services/permissions.ts` holds every permission check (`getEventRole`, `getEventForRoles(eventId, userId, MANAGER_ROLES)`). Services don't check permissions themselves; callers do.
 - `src/frontend/{app,login,team,presenter}/`: one HTML entry point each. The organizer app routes with `useRouter` (a `Map` of path regex to page) in `src/frontend/app/App.tsx`; pages live in `src/frontend/app/pages/<feature>/`.
@@ -48,7 +48,7 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests. Ru
 - IDs are `Bun.randomUUIDv7()` strings. Passwords use `Bun.password.hash` / `Bun.password.verify`.
 - Frontend state: each feature has a Valt class holding a Valtio `proxy` store, created with `useMemo(init, [])`, provided through a React context (`useFooValt()`), and read with `useSnapshot(valt.store)`. Methods mutate the store directly.
 - UI is daisyUI 5 components on Tailwind 4. Before writing or changing UI, read `docs/daisyui.md` (the daisyUI reference for agents).
-- Question types: `P` points (judge-graded; YAML import still reads the old `PG`/`PS` as `P`), `TF` true/false (one answer for every language, in `questions.true_false_answer`; its translations carry none), `FB` fill in the blank (1 point per blank, set by the server; blanks are 2+ underscores in the prompt; one answer part per blank, joined with `' | '`, and every language has the same number of blanks: `src/fillInTheBlank.ts`).
+- Question types: `P` points (judge-graded; the event file still reads the old `PG`/`PS` as `P`), `TF` true/false (one answer for every language, in `questions.true_false_answer`; its translations carry none), `FB` fill in the blank (1 point per blank, set by the server; blanks are 2+ underscores in the prompt; one answer part per blank, joined with `' | '`, and every language has the same number of blanks: `src/fillInTheBlank.ts`).
 - Grading: `src/autoGrade.ts` grades TF and FB answers as they're saved (`answers.auto_points_awarded`; case, accents, punctuation and spaces ignored) and regrades when the key changes. A judge's `points_awarded` always wins; results use `COALESCE(points_awarded, auto_points_awarded, 0)`.
 
 ## Database
@@ -67,5 +67,5 @@ CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests. Ru
 ## Docs
 
 - `docs/PBE_2027_PLAN.md`: the modernization plan; each item is a GitHub issue on the "PBE 2027" project.
-- `docs/QUESTIONS_IMPORT_API.md` and `docs/questions-example.yaml`: question import/export format.
+- `docs/QUESTIONS_IMPORT_API.md` and `docs/event-example.csv`: the event file format and its import/export API.
 - `docs/WEBSOCKET_ARCHITECTURE.md`: the live event protocol.

@@ -39,25 +39,6 @@ export interface QuestionsStore {
   saveState: 'idle' | 'saving' | 'saved' | 'failed';
 }
 
-export interface ImportOptions {
-  teamLanguage?: string;
-  // Team id to file language code, for teams whose language the file leaves out (#88).
-  teamLanguages?: Record<string, string>;
-  deleteAnswers?: boolean;
-}
-
-export interface ImportConflict {
-  error: string;
-  missingLanguages: {
-    code: string;
-    name: string;
-    teamCount: number;
-    teams: { id: string; number: number; name: string }[];
-  }[];
-  answerCount: number;
-  fileLanguages: { code: string; name: string }[];
-}
-
 // For a Fill in the blank question (#14): what's wrong with each written translation, by language code, and
 // a note when the languages have different numbers of blanks. Translations with no prompt yet are skipped.
 export function fillInTheBlankIssues(question: Snapshot<Question>) {
@@ -82,8 +63,6 @@ export function fillInTheBlankIssues(question: Snapshot<Question>) {
 
   return { problems, mismatch, any: mismatch !== null || Object.keys(problems).length > 0 };
 }
-
-export type ImportResult = { ok: true; warnings: string[] } | { ok: false; error?: string; conflict?: ImportConflict };
 
 export class QuestionsValt {
   store: QuestionsStore;
@@ -594,54 +573,13 @@ export class QuestionsValt {
       : { ok: false, error: `${errors.length} of the pasted changes weren’t saved. ${errors[0]}` };
   }
 
-  /**
-   * Import questions from a YAML file. A 409 comes back as `conflict`: the import needs the
-   * user to choose a language for some teams and/or agree to erase recorded answers, then retry
-   * with those options.
-   */
-  async importQuestions(file: File, options: ImportOptions = {}): Promise<ImportResult> {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    if (options.teamLanguage) {
-      formData.append('teamLanguage', options.teamLanguage);
-    }
-
-    if (options.teamLanguages) {
-      formData.append('teamLanguages', JSON.stringify(options.teamLanguages));
-    }
-
-    if (options.deleteAnswers) {
-      formData.append('deleteAnswers', 'true');
-    }
-
-    const result = await this.api(`/api/events/${this.store.eventId}/questions/import`, {
-      method: 'POST',
-      body: formData
-    });
-
-    if (result.ok) {
-      // Reload questions after successful import
-      await this.init(this.store.eventId);
-      return { ok: true, warnings: (result.data as { warnings?: string[] }).warnings ?? [] };
-    }
-
-    if (result.status === 409) {
-      return { ok: false, conflict: result.body as ImportConflict };
-    }
-
-    return { ok: false, error: result.error };
-  }
-
-  /**
-   * Export questions to a YAML file
-   */
+  // Downloads the event file with the event's languages and questions.
   async exportQuestions(): Promise<Outcome> {
     // A file download, so this reads the response itself rather than through api().
     let response: Response;
 
     try {
-      response = await fetch(`/api/events/${this.store.eventId}/questions/export`);
+      response = await fetch(`/api/events/${this.store.eventId}/export?sections=languages,questions`);
     } catch {
       return { ok: false, error: NO_CONNECTION };
     }
@@ -660,7 +598,7 @@ export class QuestionsValt {
     // Get filename from Content-Disposition header or use default
     const filenameMatch = response.headers.get('Content-Disposition')?.match(/filename="(.+)"/);
 
-    a.download = filenameMatch?.[1] ?? 'questions-export.yaml';
+    a.download = filenameMatch?.[1] ?? 'event.csv';
     document.body.appendChild(a);
     a.click();
     window.URL.revokeObjectURL(url);
