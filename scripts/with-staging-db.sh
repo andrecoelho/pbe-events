@@ -26,4 +26,11 @@ fi
 url=$(railway variables --environment staging --service postgres --json \
   | bun -e "const v = await Bun.stdin.json(); console.log('postgres://' + encodeURIComponent(v.PGUSER) + ':' + encodeURIComponent(v.PGPASSWORD) + '@localhost:$port/' + v.PGDATABASE)")
 
+# Run with the real tool binaries first on PATH. Run from a plain shell, `bun` is mise's shim, which reloads
+# .env (mise.toml's [env]) and puts the local POSTGRES_URL back in place of this one. `mise run` tasks
+# already have the real binaries first.
+if command -v mise >/dev/null 2>&1; then
+  PATH="$(dirname "$(mise which bun)"):$PATH"
+fi
+
 POSTGRES_URL="$url" "$@"
