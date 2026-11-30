@@ -1131,7 +1131,7 @@ export class WebSocketServer {
   }
 
   // Frees the team for another device: its device's token stops working and its socket, if any, closes (#44).
-  // Also used by the admin page (#57), so the event needn't be open. False when the event has no such team.
+  // Also used by the admin and teams pages (#57), so the event needn't be open. False when the event has no such team.
   async releaseDevice(eventId: string, teamId: string): Promise<boolean> {
     if (!(await releaseTeamDevice(eventId, teamId))) {
       return false;
@@ -1195,16 +1195,21 @@ export class WebSocketServer {
 
   // A new join code for the team (#44): the old code and link stop working; its device stays connected.
   private async handleRENEW_JOIN_CODE(connection: EventConnection, teamId: string): Promise<MessageResult | void> {
-    const joinCode = await renewJoinCode(connection.eventId, teamId);
-
-    if (!joinCode) {
+    if (!(await this.renewTeamJoinCode(connection.eventId, teamId))) {
       return refused('That team isn’t in this event.');
     }
+  }
 
-    this.server?.publish(
-      `${connection.eventId}:hosts`,
-      encode({ type: 'TEAM_STATUS', teams: [{ id: teamId, joinCode }] })
-    );
+  // Also used by the teams page, so the event needn't be open; an open Run screen gets the new code. Returns the
+  // new code, or null when the event has no such team.
+  async renewTeamJoinCode(eventId: string, teamId: string): Promise<string | null> {
+    const joinCode = await renewJoinCode(eventId, teamId);
+
+    if (joinCode) {
+      this.server?.publish(`${eventId}:hosts`, encode({ type: 'TEAM_STATUS', teams: [{ id: teamId, joinCode }] }));
+    }
+
+    return joinCode;
   }
 
   private async handleUPDATE_RUN_STATUS(connection: EventConnection, status: RunStatus): Promise<void> {

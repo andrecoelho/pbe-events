@@ -155,6 +155,40 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
     }
   };
 
+  const handleNewCode = async (team: Snapshot<Team>) => {
+    const confirmed = await confirmModal.open(
+      `Make a new code for team ${team.number}, “${team.name}”? The old code and link will stop working. ` +
+        'A device that already joined stays connected.'
+    );
+
+    if (confirmed) {
+      const result = await valt.renewJoinCode(team.id);
+
+      reportFailure(result);
+
+      if (result.ok) {
+        toast.show({ type: 'success', message: `Team ${team.number} has a new code.` });
+      }
+    }
+  };
+
+  const handleRelease = async (team: Snapshot<Team>) => {
+    const confirmed = await confirmModal.open(
+      `Release team ${team.number}, “${team.name}”, from its device? It will be disconnected, and the team can ` +
+        'join again on any device with its code.'
+    );
+
+    if (confirmed) {
+      const result = await valt.releaseDevice(team.id);
+
+      reportFailure(result);
+
+      if (result.ok) {
+        toast.show({ type: 'success', message: `Team ${team.number} released.` });
+      }
+    }
+  };
+
   const handleCopyLink = async (team: Snapshot<Team>) => {
     const result = await valt.copyTeamLink(team.id);
 
@@ -235,7 +269,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
           <col />
           <col className='w-40' />
           <col className='w-36' />
-          <col className='w-12' />
+          <col className='w-20' />
         </colgroup>
         <thead>
           <tr>
@@ -244,7 +278,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
             <th>Language</th>
             <th>Join code</th>
             <th>
-              <span className='sr-only'>Delete</span>
+              <span className='sr-only'>Actions</span>
             </th>
           </tr>
         </thead>
@@ -253,15 +287,36 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
             <tr key={team.id}>
               {COLUMNS.map((column) => renderCell(team, row, column))}
               <td className='col-delete'>
-                <button
-                  type='button'
-                  className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-left tooltip-neutral'
-                  data-tip='Delete team'
-                  aria-label={`Delete team ${team.name}`}
-                  onClick={() => handleDelete(team)}
-                >
-                  <Icon name='trash' className='size-3.5' />
-                </button>
+                <div className='flex justify-center'>
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-xs btn-square w-5 text-accent tooltip tooltip-left tooltip-neutral'
+                    data-tip='New code'
+                    aria-label={`New code for team ${team.name}`}
+                    onClick={() => handleNewCode(team)}
+                  >
+                    <Icon name='key' className='size-3.5' />
+                  </button>
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-xs btn-square w-5 text-warning tooltip tooltip-left tooltip-neutral'
+                    data-tip={team.hasDevice ? 'Release device' : 'No device has joined'}
+                    aria-label={`Release device for team ${team.name}`}
+                    aria-disabled={!team.hasDevice}
+                    onClick={() => team.hasDevice && handleRelease(team)}
+                  >
+                    <Icon name='signal-slash' className={`size-3.5 ${team.hasDevice ? '' : 'opacity-30'}`} />
+                  </button>
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-xs btn-square w-5 text-error tooltip tooltip-left tooltip-neutral'
+                    data-tip='Delete team'
+                    aria-label={`Delete team ${team.name}`}
+                    onClick={() => handleDelete(team)}
+                  >
+                    <Icon name='trash' className='size-3.5' />
+                  </button>
+                </div>
               </td>
             </tr>
           ))}

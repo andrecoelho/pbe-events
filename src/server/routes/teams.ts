@@ -1,9 +1,10 @@
 import { eventRole, json } from '@/server/http/middleware';
-import { badRequest, route } from '@/server/http/route';
+import { badRequest, notFound, route } from '@/server/http/route';
 import { getLanguage, listLanguages } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
 import { addTeam, deleteTeam, findTeamByName, listTeams, saveTeams, updateTeam } from '@/server/services/teams';
 import type { Routes } from '@/server/types';
+import type { WebSocketServer } from '@/server/webSocket';
 import { z } from 'zod';
 
 const NewTeam = z.object({
@@ -51,7 +52,8 @@ async function checkTeam(eventId: string, team: { name: string; languageId: stri
   return language;
 }
 
-export const teamsRoutes: Routes = {
+// wsServer: a new code or a released device reaches an open Run screen and the team's device.
+export const createTeamsRoutes = (wsServer: WebSocketServer): Routes => ({
   '/api/events/:id/teams': {
     GET: route(managers(), async ({ event }) => {
       const [teams, languages] = await Promise.all([listTeams(event.id), listLanguages(event.id)]);
@@ -125,5 +127,29 @@ export const teamsRoutes: Routes = {
 
       return { teams: await listTeams(event.id) };
     })
+  },
+
+  // A new join code, as the Run screen's New code does (#44): the old code and link stop working.
+  '/api/events/:id/teams/:teamId/join-code': {
+    POST: route(managers(), async ({ event, params: { teamId = '' } }) => {
+      const joinCode = await wsServer.renewTeamJoinCode(event.id, teamId);
+
+      if (!joinCode) {
+        throw notFound('Team not found');
+      }
+
+      return { joinCode };
+    })
+  },
+
+  // Frees the team for another device, as the Run screen's Release device does (#44).
+  '/api/events/:id/teams/:teamId/release': {
+    POST: route(managers(), async ({ event, params: { teamId = '' } }) => {
+      if (!(await wsServer.releaseDevice(event.id, teamId))) {
+        throw notFound('Team not found');
+      }
+
+      return {};
+    })
   }
-};
+});

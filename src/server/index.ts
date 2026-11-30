@@ -20,7 +20,7 @@ import { resultsRoutes } from '@/server/routes/results';
 import { createRunsRoutes } from '@/server/routes/runs';
 import { sessionRoutes } from '@/server/routes/session';
 import { slidesRoutes } from '@/server/routes/slides';
-import { teamsRoutes } from '@/server/routes/teams';
+import { createTeamsRoutes } from '@/server/routes/teams';
 import { userRoutes } from '@/server/routes/users';
 import { recordConsoleProblems } from '@/server/recentErrors';
 import { getSession } from '@/server/session';
@@ -60,7 +60,7 @@ const server = Bun.serve({
     ...eventsRoutes,
     ...createEventOverviewRoutes(wsServer),
     ...permissionRoutes,
-    ...teamsRoutes,
+    ...createTeamsRoutes(wsServer),
     ...joinRoutes,
     ...languagesRoutes,
     ...userRoutes,
