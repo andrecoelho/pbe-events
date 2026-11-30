@@ -8,6 +8,13 @@ import { LanguageRow } from './LanguageRow';
 import './Languages.css';
 import { LanguagesValt } from './languagesValt';
 
+// The North American Division languages, offered as one-click additions (#68).
+const SUGGESTED_LANGUAGES = [
+  { code: 'en', name: 'English' },
+  { code: 'es', name: 'Español' },
+  { code: 'fr', name: 'Français' }
+];
+
 const init = () => {
   const valt = new LanguagesValt();
   const url = new URL(window.location.href);
@@ -28,6 +35,19 @@ export function Languages() {
   const { valt } = useMemo(init, []);
   const snap = useSnapshot(valt.store);
   const [isAdding, setIsAdding] = useState(false);
+  const [addingCode, setAddingCode] = useState<string | null>(null);
+  const codes = new Set(snap.languages.map((language) => language.code.toLowerCase()));
+  const suggestions = SUGGESTED_LANGUAGES.filter((language) => !codes.has(language.code));
+
+  const addSuggested = async (code: string, name: string) => {
+    setAddingCode(code);
+    const result = await valt.addLanguage(code, name);
+    setAddingCode(null);
+
+    if (!result.ok) {
+      toast.show({ message: `Couldn’t add ${name}. ${result.error}`, type: 'error' });
+    }
+  };
 
   return (
     <div className='Languages bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
@@ -52,7 +72,28 @@ export function Languages() {
           {isAdding && <LanguageRow valt={valt} isAddMode={true} onCancelAdd={() => setIsAdding(false)} />}
         </div>
       </div>
-      <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end shadow-md-top'>
+      <footer className='bg-base-200 text-base-content p-4 flex flex-none items-center gap-2 shadow-md-top'>
+        {snap.initialized && suggestions.length > 0 && (
+          <>
+            <span className='text-sm text-base-content/60'>Quick add:</span>
+            {suggestions.map((language) => (
+              <button
+                key={language.code}
+                className='btn btn-soft btn-sm'
+                disabled={snap.locked || addingCode !== null}
+                onClick={() => addSuggested(language.code, language.name)}
+              >
+                {addingCode === language.code ? (
+                  <span className='loading loading-spinner loading-xs' />
+                ) : (
+                  <Icon name='plus' className='size-3' />
+                )}
+                {language.name}
+              </button>
+            ))}
+          </>
+        )}
+        <div className='flex-1' />
         <button
           className='btn btn-primary'
           disabled={!snap.initialized || snap.locked || isAdding}
