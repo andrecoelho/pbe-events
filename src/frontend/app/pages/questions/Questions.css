@@ -11,6 +11,15 @@
 }
 
 /* The questions table (#66) */
+.QuestionsTable :is(th, td).col-number {
+  padding-inline: 0.25rem;
+  text-align: center;
+}
+
+.QuestionsTable :is(th, td):is(.col-maxPoints, .col-seconds, .col-trueFalse, .col-language) {
+  text-align: center;
+}
+
 .QuestionsTable td {
   vertical-align: top;
   white-space: pre-wrap;

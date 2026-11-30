@@ -327,6 +327,7 @@ export const QuestionsTable = memo(() => {
 
     const classes = [
       merged ? 'merged' : '',
+      `col-${column}`,
       column === 'language' ? 'language' : '',
       editable ? 'editable' : '',
       selected ? 'selected' : '',
@@ -347,7 +348,7 @@ export const QuestionsTable = memo(() => {
         title={title}
       >
         {column === 'number' && (
-          <div className='flex items-start justify-between gap-1'>
+          <div className='flex flex-col items-center gap-1'>
             {editing?.key === key ? null : <span className='number'>{text}</span>}
             {!snap.locked && editing?.key !== key && (
               <button
@@ -386,23 +387,37 @@ export const QuestionsTable = memo(() => {
         onMouseUp={handleMouseUp}
       >
         <colgroup>
-          <col className='w-20' />
-          <col className='w-36' />
-          <col className='w-18' />
-          <col className='w-20' />
-          <col className='w-22' />
+          <col className='w-10' />
+          <col className='w-24' />
+          <col className='w-14' />
+          <col className='w-14' />
           <col className='w-16' />
+          <col className='w-14' />
           <col />
-          <col className='w-64' />
+          <col className='w-1/4' />
         </colgroup>
         <thead>
           <tr>
-            <th>#</th>
+            <th className='col-number'>
+              <ShortHeader label='Question number'>#</ShortHeader>
+            </th>
             <th>Type</th>
-            <th>Points</th>
-            <th>Seconds</th>
-            <th>True/False</th>
-            <th>Language</th>
+            <th className='col-maxPoints'>
+              <ShortHeader label='Points'>Pts</ShortHeader>
+            </th>
+            <th className='col-seconds'>
+              <ShortHeader label='Seconds'>
+                <Icon name='clock' className='size-4' />
+              </ShortHeader>
+            </th>
+            <th className='col-trueFalse'>
+              <ShortHeader label='True/False'>T/F</ShortHeader>
+            </th>
+            <th className='col-language'>
+              <ShortHeader label='Language'>
+                <Icon name='language' className='size-4' />
+              </ShortHeader>
+            </th>
             <th>Prompt</th>
             <th>Answer / Clarification</th>
           </tr>
@@ -429,3 +444,14 @@ export const QuestionsTable = memo(() => {
 });
 
 QuestionsTable.displayName = 'QuestionsTable';
+
+// A narrow column's abbreviated or icon header, with its full name as a tooltip.
+const ShortHeader = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <span
+    className='tooltip tooltip-bottom tooltip-neutral inline-flex h-[1lh] items-center align-top'
+    data-tip={label}
+    aria-label={label}
+  >
+    {children}
+  </span>
+);
