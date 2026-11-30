@@ -1,4 +1,5 @@
 import { useAppValt, type CurrentEvent } from '@/frontend/app/appValt';
+import { exportEventFile, importEventFile } from '@/frontend/app/eventFileActions';
 import { EventLayout, MANAGERS, openPresenter } from '@/frontend/app/pages/event/EventLayout';
 import { EventHomeValt, REFRESH_MS } from '@/frontend/app/pages/event/eventHomeValt';
 import { alertModal } from '@/frontend/components/AlertModal';
@@ -175,6 +176,14 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
         <button className='btn' onClick={handleCopyJoinCodes} disabled={counts.teams === 0}>
           <Icon name='document-duplicate' className='size-5' />
           Copy join codes
+        </button>
+        <button className='btn' onClick={() => importEventFile(() => valt.load(event.id), event)}>
+          <Icon name='arrow-down-tray' className='size-5' />
+          Import
+        </button>
+        <button className='btn' onClick={() => exportEventFile(event.id)}>
+          <Icon name='arrow-up-tray' className='size-5' />
+          Export
         </button>
       </div>
 

@@ -2,13 +2,13 @@ import { alertModal } from '@/frontend/components/AlertModal';
 import { chooseEventFile, eventImportModal } from '@/frontend/components/EventImportModal';
 import { toast } from '@/frontend/components/Toast';
 import { SECTIONS } from '@/server/eventFile';
-import type { EventsValt } from './eventValt';
+import { download, reportFailure, type Outcome } from '@/frontend/utils/api';
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 // Picks an event file and imports every section of it (#92): into the event when one is given (owners and admins),
-// otherwise as a new event owned by the user. Reloads the list once saved.
-export async function importEventFile(valt: EventsValt, event?: { id: string; name: string }) {
+// otherwise as a new event owned by the user. Calls `reload` once saved, so the page shows what was added.
+export async function importEventFile(reload: () => Promise<Outcome | void>, event?: { id: string; name: string }) {
   const file = await chooseEventFile();
 
   if (!file) {
@@ -39,9 +39,14 @@ export async function importEventFile(valt: EventsValt, event?: { id: string; na
     alertModal.open(`Imported, with these changes:\n\n${result.warnings.join('\n')}`);
   }
 
-  const reload = await valt.init();
+  const reloaded = await reload();
 
-  if (!reload.ok) {
-    toast.show({ message: reload.error, type: 'error', persist: true });
+  if (reloaded && !reloaded.ok) {
+    toast.show({ message: reloaded.error, type: 'error', persist: true });
   }
+}
+
+// Downloads the whole event as an event file (every section, as CSV).
+export async function exportEventFile(eventId: string) {
+  reportFailure(await download(`/api/events/${eventId}/export`, 'Couldn’t export the event.', 'event.csv'));
 }

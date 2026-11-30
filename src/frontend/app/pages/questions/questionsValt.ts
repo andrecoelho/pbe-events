@@ -1,5 +1,5 @@
 import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
-import { api, NO_CONNECTION, type ApiResult, type Outcome } from '@/frontend/utils/api';
+import { api, download, type ApiResult, type Outcome } from '@/frontend/utils/api';
 import { HEADERS, parsePositive, parseTrueFalse, parseType, type Column, type PastePlan } from './questionsGrid';
 import { createContext, useContext } from 'react';
 import { proxy, type Snapshot } from 'valtio';
@@ -574,37 +574,12 @@ export class QuestionsValt {
   }
 
   // Downloads the event file with the event's languages and questions.
-  async exportQuestions(): Promise<Outcome> {
-    // A file download, so this reads the response itself rather than through api().
-    let response: Response;
-
-    try {
-      response = await fetch(`/api/events/${this.store.eventId}/export?sections=languages,questions`);
-    } catch {
-      return { ok: false, error: NO_CONNECTION };
-    }
-
-    if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as { error?: string } | null;
-
-      return { ok: false, error: `Couldn’t export the questions. ${body?.error ?? `Error ${response.status}.`}` };
-    }
-
-    const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-
-    // Get filename from Content-Disposition header or use default
-    const filenameMatch = response.headers.get('Content-Disposition')?.match(/filename="(.+)"/);
-
-    a.download = filenameMatch?.[1] ?? 'event.csv';
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url);
-    document.body.removeChild(a);
-
-    return { ok: true };
+  exportQuestions(): Promise<Outcome> {
+    return download(
+      `/api/events/${this.store.eventId}/export?sections=languages,questions`,
+      'Couldn’t export the questions.',
+      'event.csv'
+    );
   }
 }
 

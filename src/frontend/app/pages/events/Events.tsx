@@ -7,7 +7,7 @@ import { allTags } from '@/eventTags';
 import { EventRow } from './EventRow';
 import { visibleEvents, type EventSort } from './eventListView';
 import { eventNameModal } from './EventNameModal';
-import { importEventFile } from './importEventFile';
+import { importEventFile } from '@/frontend/app/eventFileActions';
 import { EventsValt, EventsValtContext } from './eventValt';
 
 const init = () => {
@@ -61,7 +61,7 @@ export const Events = memo(() => {
                 />
               </label>
             )}
-            <button className='btn btn-accent' onClick={() => importEventFile(valt)}>
+            <button className='btn btn-accent' onClick={() => importEventFile(() => valt.init())}>
               <Icon name='arrow-down-tray' className='size-4' />
               Import
             </button>
@@ -79,7 +79,7 @@ export const Events = memo(() => {
                 Add your first event
               </button>
               <p className='mt-4'>
-                <button className='btn btn-ghost' onClick={() => importEventFile(valt)}>
+                <button className='btn btn-ghost' onClick={() => importEventFile(() => valt.init())}>
                   <Icon name='arrow-down-tray' className='size-4' />
                   Or import an event file
                 </button>

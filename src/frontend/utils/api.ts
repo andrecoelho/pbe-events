@@ -70,3 +70,34 @@ function unexpected(status: number) {
 
   return `Something went wrong (error ${status}). Try again, and if it keeps happening, reload the page.`;
 }
+
+// Downloads a file the API sends (e.g. an event file export), named by its Content-Disposition header.
+// `failure` starts the error sentence ("Couldn’t export the questions.").
+export async function download(path: string, failure: string, fallbackName: string): Promise<Outcome> {
+  // A file download, so this reads the response itself rather than through api().
+  let response: Response;
+
+  try {
+    response = await fetch(path);
+  } catch {
+    return { ok: false, error: NO_CONNECTION };
+  }
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+
+    return { ok: false, error: `${failure} ${body?.error ?? `Error ${response.status}.`}` };
+  }
+
+  const url = window.URL.createObjectURL(await response.blob());
+  const a = document.createElement('a');
+
+  a.href = url;
+  a.download = response.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] ?? fallbackName;
+  document.body.appendChild(a);
+  a.click();
+  window.URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+
+  return { ok: true };
+}

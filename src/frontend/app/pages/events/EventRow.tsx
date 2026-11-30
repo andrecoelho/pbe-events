@@ -1,6 +1,7 @@
 import { plural, RUN_STATUS_LABEL, setupProblems } from '@/eventReadiness';
 import { allTags } from '@/eventTags';
 import { eventUrl } from '@/eventUrls';
+import { exportEventFile, importEventFile } from '@/frontend/app/eventFileActions';
 import { openPresenter } from '@/frontend/app/pages/event/EventLayout';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
@@ -9,7 +10,6 @@ import { roleBadgeColors, roleGradients } from '@/frontend/utils/roleColors';
 import { memo, useRef, type CSSProperties } from 'react';
 import { eventNameModal } from './EventNameModal';
 import { eventTagsModal } from './EventTagsModal';
-import { importEventFile } from './importEventFile';
 import type { Snapshot } from 'valtio';
 import { useEventsValt, type PBEEvent } from './eventValt';
 
@@ -133,7 +133,13 @@ function Actions({ event }: { event: Snapshot<PBEEvent> }) {
       label: 'Import event file',
       icon: 'arrow-down-tray',
       color: 'text-teal-600',
-      onClick: () => void importEventFile(valt, { id: event.id, name: event.name })
+      onClick: () => void importEventFile(() => valt.init(), { id: event.id, name: event.name })
+    },
+    {
+      label: 'Export event file',
+      icon: 'arrow-up-tray',
+      color: 'text-emerald-600',
+      onClick: () => void exportEventFile(event.id)
     }
   ];
 
