@@ -26,6 +26,21 @@ const invalidType = 'Invalid type. Must be P, TF, or FB';
 const missingFields = 'Missing or invalid fields: type, maxPoints, and seconds are required';
 const positive = (message: string) => z.number({ error: message }).positive(message);
 
+// The import's `teamLanguages` field (#88): JSON of team id to file language code.
+const TeamLanguages = z.record(z.string(), z.string());
+
+function parseTeamLanguages(value: FormDataEntryValue | null) {
+  if (typeof value !== 'string' || value === '') {
+    return undefined;
+  }
+
+  try {
+    return TeamLanguages.parse(JSON.parse(value));
+  } catch {
+    throw badRequest('teamLanguages must be a JSON object of team id to language code.');
+  }
+}
+
 const NewQuestion = z.object({
   type: z.string({ error: missingFields }).pipe(z.enum(TYPES, { error: invalidType })),
   maxPoints: z.number({ error: missingFields }).positive('maxPoints and seconds must be positive numbers'),
@@ -116,12 +131,13 @@ export const questionsRoutes: Routes = {
   },
 
   // Replaces the event's questions with a YAML file's (multipart form: `file`, and optionally
-  // `teamLanguage` and `deleteAnswers` to resolve a 409; see docs/QUESTIONS_IMPORT_API.md).
+  // `teamLanguage`, `teamLanguages` and `deleteAnswers` to resolve a 409; see docs/QUESTIONS_IMPORT_API.md).
   '/api/events/:eventId/questions/import': {
     POST: route(managers(), questionsUnlocked(), async ({ event, req }) => {
       const form = await req.formData();
       const file = form.get('file');
       const teamLanguage = form.get('teamLanguage');
+      const teamLanguages = parseTeamLanguages(form.get('teamLanguages'));
       const deleteAnswers = form.get('deleteAnswers');
 
       if (!file || !(file instanceof File)) {
@@ -150,6 +166,7 @@ export const questionsRoutes: Routes = {
 
       await replaceQuestions(event.id, validation.languages!, validation.questions!, {
         teamLanguage: typeof teamLanguage === 'string' && teamLanguage !== '' ? teamLanguage : undefined,
+        teamLanguages,
         deleteAnswers: deleteAnswers === 'true'
       });
 

@@ -29,6 +29,7 @@ Exports all questions for a specific event as a YAML file. The exported file can
 
 - `file` (File): YAML file containing languages and questions
 - `teamLanguage` (optional): code of a language in the file. Teams whose language the file leaves out move to it. Send it after a `409` that lists `missingLanguages`.
+- `teamLanguages` (optional): JSON object of team id to a language code in the file, e.g. `{"0195…":"en","0196…":"es"}`, to move each stranded team to its own language. It wins over `teamLanguage`, which still covers any team it leaves out.
 - `deleteAnswers` (optional): `true` to allow erasing the answers (and grades) already recorded for the event. Send it after a `409` with an `answerCount`.
 
 ## YAML File Format
@@ -256,20 +257,30 @@ questions:
 
 **Status:** 409 Conflict
 
-The import would strand teams on a deleted language and/or erase recorded answers, so nothing was changed. The response lists everything that needs a decision; send the same file again with `teamLanguage` and/or `deleteAnswers=true` to go ahead. The questions page does this through a dialog.
+The import would strand teams on a deleted language and/or erase recorded answers, so nothing was changed. The response lists everything that needs a decision; send the same file again with `teamLanguages` (or `teamLanguage`) and/or `deleteAnswers=true` to go ahead. The questions page does this through a dialog.
 
 ```json
 {
   "error": "Can't import yet: teams use Español (es), which the file leaves out; importing would erase 12 recorded answers.",
-  "missingLanguages": [{ "code": "es", "name": "Español", "teamCount": 3 }],
+  "missingLanguages": [
+    {
+      "code": "es",
+      "name": "Español",
+      "teamCount": 2,
+      "teams": [
+        { "id": "0195…", "number": 2, "name": "Eagles" },
+        { "id": "0196…", "number": 5, "name": "Hawks" }
+      ]
+    }
+  ],
   "answerCount": 12,
   "fileLanguages": [{ "code": "en", "name": "English" }]
 }
 ```
 
-- `missingLanguages`: languages the file leaves out that teams still use (empty when resolved or not an issue)
+- `missingLanguages`: languages the file leaves out that teams still use, each with the `teams` that still need a language, by number (empty when resolved or not an issue)
 - `answerCount`: answers that importing would erase (0 when resolved or there are none)
-- `fileLanguages`: the file's languages, to choose `teamLanguage` from
+- `fileLanguages`: the file's languages, to choose `teamLanguages` / `teamLanguage` from
 
 **Status:** 401 Unauthorized
 
@@ -388,20 +399,30 @@ Returns a YAML file in the same format used for import. The file will be automat
 
 **Status:** 409 Conflict
 
-The import would strand teams on a deleted language and/or erase recorded answers, so nothing was changed. The response lists everything that needs a decision; send the same file again with `teamLanguage` and/or `deleteAnswers=true` to go ahead. The questions page does this through a dialog.
+The import would strand teams on a deleted language and/or erase recorded answers, so nothing was changed. The response lists everything that needs a decision; send the same file again with `teamLanguages` (or `teamLanguage`) and/or `deleteAnswers=true` to go ahead. The questions page does this through a dialog.
 
 ```json
 {
   "error": "Can't import yet: teams use Español (es), which the file leaves out; importing would erase 12 recorded answers.",
-  "missingLanguages": [{ "code": "es", "name": "Español", "teamCount": 3 }],
+  "missingLanguages": [
+    {
+      "code": "es",
+      "name": "Español",
+      "teamCount": 2,
+      "teams": [
+        { "id": "0195…", "number": 2, "name": "Eagles" },
+        { "id": "0196…", "number": 5, "name": "Hawks" }
+      ]
+    }
+  ],
   "answerCount": 12,
   "fileLanguages": [{ "code": "en", "name": "English" }]
 }
 ```
 
-- `missingLanguages`: languages the file leaves out that teams still use (empty when resolved or not an issue)
+- `missingLanguages`: languages the file leaves out that teams still use, each with the `teams` that still need a language, by number (empty when resolved or not an issue)
 - `answerCount`: answers that importing would erase (0 when resolved or there are none)
-- `fileLanguages`: the file's languages, to choose `teamLanguage` from
+- `fileLanguages`: the file's languages, to choose `teamLanguages` / `teamLanguage` from
 
 **Status:** 401 Unauthorized
 

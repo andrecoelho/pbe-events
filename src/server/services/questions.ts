@@ -255,6 +255,9 @@ export async function deleteQuestion(question: Question) {
 export interface ReplaceQuestionsOptions {
   // Code of a file language to move teams to when their language isn't in the file.
   teamLanguage?: string;
+  // Per team (by id), the file language to move it to when its language isn't in the file (#88).
+  // Wins over teamLanguage; teams not listed fall back to it.
+  teamLanguages?: Record<string, string>;
   // Allow erasing the answers (and grades) already recorded for the event's questions.
   deleteAnswers?: boolean;
 }
@@ -264,6 +267,8 @@ export interface MissingLanguage {
   code: string;
   name: string;
   teamCount: number;
+  // The teams still waiting for a language, by number.
+  teams: { id: string; number: number; name: string }[];
 }
 
 // Replaces the event's questions with the file's, all or nothing. Languages are matched by code:
@@ -278,9 +283,14 @@ export async function replaceQuestions(
 ) {
   const fileCodes = new Set(languages.map((language) => language.code));
 
-  if (options.teamLanguage !== undefined && !fileCodes.has(options.teamLanguage)) {
-    throw badRequest(`Language "${options.teamLanguage}" is not in the file`);
+  for (const code of [options.teamLanguage, ...Object.values(options.teamLanguages ?? {})]) {
+    if (code !== undefined && !fileCodes.has(code)) {
+      throw badRequest(`Language "${code}" is not in the file`);
+    }
   }
+
+  // Where a team on a dropped language goes, if the options say.
+  const targetFor = (teamId: string) => options.teamLanguages?.[teamId] ?? options.teamLanguage;
 
   await sql.begin(async (tx) => {
     // Lock the event's languages so teams can't be moved onto one mid-import.
@@ -288,19 +298,31 @@ export async function replaceQuestions(
       SELECT id, code, name FROM languages WHERE event_id = ${eventId} ORDER BY code FOR UPDATE
     `;
     const dropped = existing.filter((language) => !fileCodes.has(language.code));
-    const teamCounts: { language_id: string; count: number }[] = await tx`
-      SELECT language_id, COUNT(*)::int AS count FROM teams WHERE event_id = ${eventId} GROUP BY language_id
-    `;
-    const teamsByLanguage = new Map(teamCounts.map((row) => [row.language_id, row.count]));
+    const droppedIds = dropped.map((language) => language.id);
+    const strandedTeams: { id: string; number: number; name: string; language_id: string }[] =
+      droppedIds.length === 0
+        ? []
+        : await tx`
+            SELECT id, number, name, language_id FROM teams
+            WHERE event_id = ${eventId} AND language_id IN ${sql(droppedIds)}
+            ORDER BY number
+          `;
+    const unresolvedTeams = strandedTeams.filter((team) => targetFor(team.id) === undefined);
     const missingLanguages: MissingLanguage[] = dropped
-      .filter((language) => teamsByLanguage.has(language.id))
-      .map((language) => ({ code: language.code, name: language.name, teamCount: teamsByLanguage.get(language.id)! }));
+      .map((language) => {
+        const teams = unresolvedTeams
+          .filter((team) => team.language_id === language.id)
+          .map((team) => ({ id: team.id, number: team.number, name: team.name }));
+
+        return { code: language.code, name: language.name, teamCount: teams.length, teams };
+      })
+      .filter((language) => language.teamCount > 0);
     const answerRows: { count: number }[] = await tx`
       SELECT COUNT(*)::int AS count FROM answers a JOIN questions q ON q.id = a.question_id WHERE q.event_id = ${eventId}
     `;
     const answerCount = answerRows[0]?.count ?? 0;
 
-    const languagesUnresolved = missingLanguages.length > 0 && options.teamLanguage === undefined;
+    const languagesUnresolved = missingLanguages.length > 0;
     const answersUnresolved = answerCount > 0 && !options.deleteAnswers;
 
     if (languagesUnresolved || answersUnresolved) {
@@ -337,12 +359,12 @@ export async function replaceQuestions(
     }
 
     if (dropped.length > 0) {
-      const droppedIds = dropped.map((language) => language.id);
+      const teamsByTarget = Map.groupBy(strandedTeams, (team) => targetFor(team.id)!);
 
-      if (options.teamLanguage !== undefined) {
+      for (const [code, teams] of teamsByTarget) {
         await tx`
-          UPDATE teams SET language_id = ${languageIds.get(options.teamLanguage)!}
-          WHERE event_id = ${eventId} AND language_id IN ${sql(droppedIds)}
+          UPDATE teams SET language_id = ${languageIds.get(code)!}
+          WHERE id IN ${sql(teams.map((team) => team.id))}
         `;
       }
 

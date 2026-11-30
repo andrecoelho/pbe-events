@@ -41,12 +41,19 @@ export interface QuestionsStore {
 
 export interface ImportOptions {
   teamLanguage?: string;
+  // Team id to file language code, for teams whose language the file leaves out (#88).
+  teamLanguages?: Record<string, string>;
   deleteAnswers?: boolean;
 }
 
 export interface ImportConflict {
   error: string;
-  missingLanguages: { code: string; name: string; teamCount: number }[];
+  missingLanguages: {
+    code: string;
+    name: string;
+    teamCount: number;
+    teams: { id: string; number: number; name: string }[];
+  }[];
   answerCount: number;
   fileLanguages: { code: string; name: string }[];
 }
@@ -598,6 +605,10 @@ export class QuestionsValt {
 
     if (options.teamLanguage) {
       formData.append('teamLanguage', options.teamLanguage);
+    }
+
+    if (options.teamLanguages) {
+      formData.append('teamLanguages', JSON.stringify(options.teamLanguages));
     }
 
     if (options.deleteAnswers) {

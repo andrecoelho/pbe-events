@@ -133,7 +133,9 @@ describe.skipIf(!isLocalDatabase())('replaceQuestions with teams', () => {
 
     expect(error.status).toBe(409);
     expect(error.details).toMatchObject({
-      missingLanguages: [{ code: 'es', name: 'Spanish', teamCount: 1 }],
+      missingLanguages: [
+        { code: 'es', name: 'Spanish', teamCount: 1, teams: [{ id: `${eventId}-t2`, number: 2, name: 'Team Es' }] }
+      ],
       answerCount: 0,
       fileLanguages: [english]
     });
@@ -157,6 +159,62 @@ describe.skipIf(!isLocalDatabase())('replaceQuestions with teams', () => {
     expect(codes.map((row) => row.code)).toEqual(['en']);
   });
 
+  test('moves each team to its own language from teamLanguages', async () => {
+    const { eventId, enId, esId } = await makeEvent();
+    const french = { code: 'fr', name: 'French' };
+    await replaceQuestions(eventId, [english, spanish, french], questionsIn([english, spanish, french]));
+    const [fr]: { id: string }[] = await sql`SELECT id FROM languages WHERE event_id = ${eventId} AND code = 'fr'`;
+    await sql`
+      INSERT INTO teams (id, number, name, event_id, language_id) VALUES
+        (${`${eventId}-t3`}, 3, 'Team Fr 1', ${eventId}, ${fr!.id}),
+        (${`${eventId}-t4`}, 4, 'Team Fr 2', ${eventId}, ${fr!.id})
+    `;
+
+    await replaceQuestions(eventId, [english, spanish], questionsIn([english, spanish]), {
+      teamLanguages: { [`${eventId}-t3`]: 'en', [`${eventId}-t4`]: 'es' }
+    });
+
+    expect((await teamLanguages(eventId)).map((team) => [team.name, team.language_id])).toEqual([
+      ['Team En', enId],
+      ['Team Es', esId],
+      ['Team Fr 1', enId],
+      ['Team Fr 2', esId]
+    ]);
+  });
+
+  test('lists only the teams teamLanguages leaves out, and changes nothing', async () => {
+    const { eventId } = await makeEvent();
+    await sql`
+      INSERT INTO teams (id, number, name, event_id, language_id)
+      SELECT ${`${eventId}-t3`}, 3, 'Team Es 2', ${eventId}, language_id FROM teams WHERE id = ${`${eventId}-t2`}
+    `;
+    const before = await teamLanguages(eventId);
+
+    const error = await rejection(
+      replaceQuestions(eventId, [english], questionsIn([english]), { teamLanguages: { [`${eventId}-t2`]: 'en' } })
+    );
+
+    expect(error.status).toBe(409);
+    expect(error.details).toMatchObject({
+      missingLanguages: [{ code: 'es', teamCount: 1, teams: [{ id: `${eventId}-t3`, number: 3, name: 'Team Es 2' }] }]
+    });
+    expect(await teamLanguages(eventId)).toEqual(before);
+  });
+
+  test('teamLanguages wins over teamLanguage, which covers the rest', async () => {
+    const { eventId, enId, esId } = await makeEvent();
+    const french = { code: 'fr', name: 'French' };
+    await replaceQuestions(eventId, [english, spanish, french], questionsIn([english, spanish, french]));
+    await sql`UPDATE teams SET language_id = (SELECT id FROM languages WHERE event_id = ${eventId} AND code = 'fr') WHERE event_id = ${eventId}`;
+
+    await replaceQuestions(eventId, [english, spanish], questionsIn([english, spanish]), {
+      teamLanguage: 'en',
+      teamLanguages: { [`${eventId}-t2`]: 'es' }
+    });
+
+    expect((await teamLanguages(eventId)).map((team) => team.language_id)).toEqual([enId, esId]);
+  });
+
   test('drops a language no team uses without asking', async () => {
     const { eventId, esId } = await makeEvent();
     await sql`UPDATE teams SET language_id = (SELECT id FROM languages WHERE event_id = ${eventId} AND code = 'en') WHERE language_id = ${esId}`;
@@ -171,6 +229,16 @@ describe.skipIf(!isLocalDatabase())('replaceQuestions with teams', () => {
     const { eventId } = await makeEvent();
 
     const error = await rejection(replaceQuestions(eventId, [english], questionsIn([english]), { teamLanguage: 'de' }));
+
+    expect(error.status).toBe(400);
+  });
+
+  test('rejects a teamLanguages entry that is not in the file', async () => {
+    const { eventId } = await makeEvent();
+
+    const error = await rejection(
+      replaceQuestions(eventId, [english], questionsIn([english]), { teamLanguages: { [`${eventId}-t2`]: 'de' } })
+    );
 
     expect(error.status).toBe(400);
   });
