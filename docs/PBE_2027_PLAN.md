@@ -144,6 +144,7 @@ Same app, at `/app/admin` (`/admin` until the app moves under `/app` in Phase 8)
 - [ ] #23 Run settings: auto-lock on/off, question timers on/off, allow Next before time is up. With auto-lock off, Complete (or the Grade page) locks questions so judges aren't stuck.
 - [ ] #24 Navigator (an outline list, "Go to question n") and detach: browse any question or step without changing the presenter or teams, then Show this or Back to live. Jumps land on reading, never unlock, and the host keeps control.
 - [ ] #93 One controlling host; other host devices observe (follow live or browse detached) and can Take control.
+- [ ] #94 Results: a live screen to project (or a Results item on the presenter), reveal/freeze, and a clearer chart.
 - [ ] #21 Grace period countdown, optional auto-advance, restart the timer at a custom value.
 - [ ] #25 Pause also pauses the timer, with a synchronized resume; pause slide with editable text.
 - [ ] #17 Keyboard shortcuts with a `?` overlay.
