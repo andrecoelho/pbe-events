@@ -55,7 +55,7 @@ export function Teams() {
 
   return (
     <div className='Teams bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
-      <div className='flex-1 min-h-0 flex flex-col p-8'>
+      <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-4xl mx-auto'>
         {snap.initialized && languageCount === 0 && (
           <div className='flex-1 flex items-center justify-center mt-40'>
             <div className='text-center'>

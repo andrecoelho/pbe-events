@@ -65,15 +65,6 @@
   color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
 }
 
-.TeamsTable td .delete {
-  opacity: 0;
-}
-
-.TeamsTable td:hover .delete,
-.TeamsTable td .delete:focus-visible {
-  opacity: 1;
-}
-
 /* Print codes: only the two-column list of team names and join codes. */
 .TeamsPrint {
   display: none;

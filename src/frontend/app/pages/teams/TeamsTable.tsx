@@ -330,19 +330,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
         data-placeholder={editable ? PLACEHOLDERS[column] : undefined}
         className={classes}
       >
-        {column === 'number' && (
-          <div className='flex items-start justify-between gap-1'>
-            <span>{text}</span>
-            <button
-              type='button'
-              className='btn btn-ghost btn-xs btn-square delete'
-              aria-label={`Delete team ${team.name}`}
-              onClick={() => handleDelete(team)}
-            >
-              <Icon name='trash' className='size-3.5' />
-            </button>
-          </div>
-        )}
+        {column === 'number' && text}
         {column === 'joinCode' && (
           <div className='flex items-start justify-between gap-1'>
             <span className='font-mono tracking-widest'>{text}</span>
@@ -386,18 +374,35 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
           <col />
           <col className='w-40' />
           <col className='w-36' />
+          <col className='w-12' />
         </colgroup>
         <thead>
           <tr>
-            <th>#</th>
+            <th className='col-number'>#</th>
             <th>Name</th>
             <th>Language</th>
             <th>Join code</th>
+            <th>
+              <span className='sr-only'>Delete</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {snap.teams.map((team, row) => (
-            <tr key={team.id}>{COLUMNS.map((column) => renderCell(team, row, column))}</tr>
+            <tr key={team.id}>
+              {COLUMNS.map((column) => renderCell(team, row, column))}
+              <td className='col-delete'>
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-left tooltip-neutral'
+                  data-tip='Delete team'
+                  aria-label={`Delete team ${team.name}`}
+                  onClick={() => handleDelete(team)}
+                >
+                  <Icon name='trash' className='size-3.5' />
+                </button>
+              </td>
+            </tr>
           ))}
         </tbody>
       </table>
