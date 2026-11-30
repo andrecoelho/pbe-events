@@ -1,14 +1,14 @@
-import { eventRole } from '@/server/http/middleware';
+import { eventRole, questionsUnlocked } from '@/server/http/middleware';
 import { notFound, route } from '@/server/http/route';
 import { getQuestionsWithAnswers } from '@/server/services/answers';
 import { getLanguagesByCode } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
-import { getRun } from '@/server/services/runs';
+import { getRun, unlockAllQuestions } from '@/server/services/runs';
 import { listSlides } from '@/server/services/slides';
 import type { Routes } from '@/server/types';
 import type { WebSocketServer } from '@/server/webSocket';
 
-export function createRunsRoutes(_wsServer: WebSocketServer): Routes {
+export function createRunsRoutes(wsServer: WebSocketServer): Routes {
   return {
     // Everything the run screen needs to start: the run, questions with answers, slides and languages.
     '/api/events/:eventId/run': {
@@ -33,6 +33,18 @@ export function createRunsRoutes(_wsServer: WebSocketServer): Routes {
           slides,
           languages
         };
+      })
+    },
+
+    // Unlocks every question and clears its graded mark, keeping the answers, so another group can answer (#26).
+    // Refused while the run is in progress. Open pages reconnect and load the unlocked questions.
+    '/api/events/:eventId/questions/unlock': {
+      POST: route(eventRole(...MANAGER_ROLES), questionsUnlocked(), async ({ event }) => {
+        const unlocked = await unlockAllQuestions(event.id);
+
+        wsServer.resetEvent(event.id);
+
+        return { unlocked };
       })
     }
   };

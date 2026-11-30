@@ -106,13 +106,33 @@ export class GradeValt {
       const wsUrl = new URL('/event-run/ws', `${protocol}//${window.location.host}`);
 
       wsUrl.search = new URLSearchParams({ role: 'judge', eventId: this.store.eventId }).toString();
-      this.ws = new WebSocketManager<JudgeClientMessage>(wsUrl.toString(), this.onStatusChange, this.onMessage);
+      this.ws = new WebSocketManager<JudgeClientMessage>(
+        wsUrl.toString(),
+        this.onStatusChange,
+        this.onMessage,
+        this.onEventReset
+      );
       this.ws.connect();
     }
   };
 
   cleanup = () => {
     this.ws?.destroy();
+  };
+
+  // The answers were erased or the questions unlocked on the server (#26): reload them, keeping the open question.
+  onEventReset = async () => {
+    const result = await api<{ questions: Question[] }>(`/api/events/${this.store.eventId}/answers`);
+
+    if (!result.ok) {
+      return;
+    }
+
+    const selectedId = this.store.selectedQuestion?.id;
+
+    this.store.questions = result.data.questions;
+    this.store.selectedQuestion =
+      result.data.questions.find((question) => question.id === selectedId) ?? result.data.questions[0];
   };
 
   onStatusChange = (status: WebSocketStatus) => {

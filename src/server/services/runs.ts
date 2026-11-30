@@ -42,18 +42,10 @@ export async function saveActiveItem(eventId: string, activeItem: ActiveItem | n
   await sql`UPDATE runs SET active_item = ${stored}::jsonb WHERE event_id = ${eventId}`;
 }
 
-// Back to `not_started` also erases every answer and unlocks every question, all or nothing.
+// Back to `not_started` keeps every answer and lock (#26): unlocking questions and erasing answers are separate
+// actions (`unlockAllQuestions`, `resetAnswers`), so a second group of teams can run the same event.
 export async function setRunStatus(eventId: string, status: RunStatus) {
-  if (status !== 'not_started') {
-    await sql`UPDATE runs SET status = ${status} WHERE event_id = ${eventId}`;
-    return;
-  }
-
-  await sql.begin(async (tx) => {
-    await tx`DELETE FROM answers WHERE team_id IN (SELECT id FROM teams WHERE event_id = ${eventId})`;
-    await tx`UPDATE questions SET locked = false, graded = false WHERE event_id = ${eventId}`;
-    await tx`UPDATE runs SET status = ${status} WHERE event_id = ${eventId}`;
-  });
+  await sql`UPDATE runs SET status = ${status} WHERE event_id = ${eventId}`;
 }
 
 export async function setGracePeriod(eventId: string, gracePeriod: number) {
@@ -97,4 +89,17 @@ export async function resetAnswers(eventId: string) {
 
     return rows.length;
   });
+}
+
+// Opens every question for answers again and clears its graded mark, keeping the answers (#26): another group of
+// teams can answer the same questions and be graded with the first. Callers make sure the run isn't in progress.
+// Returns how many questions it unlocked.
+export async function unlockAllQuestions(eventId: string) {
+  const rows = await sql`
+    UPDATE questions SET locked = false, graded = false
+    WHERE event_id = ${eventId} AND (locked OR graded)
+    RETURNING id
+  `;
+
+  return rows.length;
 }

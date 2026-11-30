@@ -1,5 +1,11 @@
 import { setServerClock, type ClockSample } from '@/frontend/utils/serverClock';
-import { SESSION_ENDED_CLOSE_CODE, TEAM_REPLACED_CLOSE_CODE, type AckMessage, type ServerMessage } from '@/types';
+import {
+  EVENT_RESET_CLOSE_CODE,
+  SESSION_ENDED_CLOSE_CODE,
+  TEAM_REPLACED_CLOSE_CODE,
+  type AckMessage,
+  type ServerMessage
+} from '@/types';
 
 // Reconnecting never gives up (#49): 1 s, 2 s, 4 s … up to 30 s between attempts, each randomly shortened by up
 // to half so a room of devices doesn't reconnect all at once after a deploy.
@@ -44,15 +50,20 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
   private wsURL: string;
   private onStatusChange?: (status: WebSocketStatus) => void;
   private onMessage?: (message: ServerMessage) => void;
+  private onEventReset?: () => void;
 
+  // `onEventReset`: the server reset the event (an admin, an import, or the run page's Unlock all questions and
+  // Erase all answers, #26), so data the page loaded over HTTP is stale; the socket reconnects on its own.
   constructor(
     wsURL: string,
     onStatusChange?: (status: WebSocketStatus) => void,
-    onMessage?: (message: ServerMessage) => void
+    onMessage?: (message: ServerMessage) => void,
+    onEventReset?: () => void
   ) {
     this.wsURL = wsURL;
     this.onStatusChange = onStatusChange;
     this.onMessage = onMessage;
+    this.onEventReset = onEventReset;
 
     if (document.visibilityState === 'visible') {
       void this.requestWakeLock();
@@ -133,6 +144,10 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
     if (event.code === TEAM_REPLACED_CLOSE_CODE) {
       this.changeStatus('replaced');
       return;
+    }
+
+    if (event.code === EVENT_RESET_CLOSE_CODE) {
+      this.onEventReset?.();
     }
 
     if (window.navigator.onLine) {

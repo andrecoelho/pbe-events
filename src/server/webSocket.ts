@@ -1217,12 +1217,6 @@ export class WebSocketServer {
 
     connection.run.status = status;
 
-    // Starting over erased every answer: the open question's copy must match (#54), and the totals are 0.
-    if (status === 'not_started') {
-      connection.activeItem = await withAnswers(connection.eventId, connection.activeItem);
-      this.notifyResults(connection);
-    }
-
     const message = encode({ type: 'RUN_STATUS', status });
 
     this.broadcastToAll(connection, message);

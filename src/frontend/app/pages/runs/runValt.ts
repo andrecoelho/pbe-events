@@ -247,7 +247,12 @@ export class RunValt {
 
       wsUrl.search = new URLSearchParams({ role: 'host', eventId: this.store.eventId }).toString();
 
-      this.ws = new WebSocketManager<HostClientMessage>(wsUrl.toString(), this.onStatusChange, this.onMessage);
+      this.ws = new WebSocketManager<HostClientMessage>(
+        wsUrl.toString(),
+        this.onStatusChange,
+        this.onMessage,
+        this.onEventReset
+      );
 
       this.ws.connect();
     }
@@ -284,14 +289,28 @@ export class RunValt {
     this.ws?.destroy();
   };
 
+  // Unlocking every question or erasing every answer resets the event on the server (#26): reload what changed.
+  onEventReset = () => {
+    void this.loadEventData(this.store.eventId);
+  };
+
+  // Teams can answer every question again; the answers stay (#26).
+  unlockAllQuestions = async (): Promise<Outcome> => {
+    const result = await api(`/api/events/${this.store.eventId}/questions/unlock`, { method: 'POST' });
+
+    return result.ok ? ({ ok: true } as const) : ({ ok: false, error: result.error } as const);
+  };
+
+  eraseAllAnswers = async (): Promise<Outcome> => {
+    const result = await api(`/api/events/${this.store.eventId}/answers/reset`, { method: 'POST' });
+
+    return result.ok ? ({ ok: true } as const) : ({ ok: false, error: result.error } as const);
+  };
+
   updateRunStatus = async (status: 'not_started' | 'in_progress' | 'paused' | 'completed') => {
     const currentStatus = this.store.run.status;
 
     await this.send({ type: 'UPDATE_RUN_STATUS', status });
-
-    if (status === 'not_started') {
-      await this.loadEventData(this.store.eventId);
-    }
 
     if (status === 'in_progress' && currentStatus === 'not_started') {
       // Start at the first item (title)

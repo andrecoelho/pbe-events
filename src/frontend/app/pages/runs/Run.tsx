@@ -6,7 +6,7 @@ import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/Active
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type CSSProperties } from 'react';
 import logo from '@/assets/PBE-logo_600px.png';
 import { useSnapshot } from 'valtio';
 import './Run.css';
@@ -16,6 +16,8 @@ const TEAM_STATE_CLASSES: Record<TeamStatus['status'], string> = {
   reconnecting: 'team-badge--reconnecting',
   connected: 'team-badge--connected'
 };
+
+const RESET_MENU_ID = 'Run__reset-menu';
 
 const formatTeamNumber = (value: number) => value.toString().padStart(2, '0');
 
@@ -48,14 +50,63 @@ const init = () => {
     await valt.updateRunStatus('completed');
   };
 
-  const handleResetEvent = async () => {
+  const closeResetMenu = () => document.getElementById(RESET_MENU_ID)?.hidePopover();
+
+  // Starting over is three separate actions (#26): a second group of teams keeps the first group's answers and is
+  // graded with them, so going back to the start doesn't unlock or erase anything.
+  const handleBackToStart = async () => {
+    closeResetMenu();
+
     const confirmed = await confirmModal.open(
-      'Are you sure you want to reset this run? All team answers will be deleted.'
+      'Go back to the start? Answers and locked questions stay as they are. To run the event again for another ' +
+        'group of teams, also unlock all questions.'
     );
 
     if (confirmed) {
       await valt.updateRunStatus('not_started');
     }
+  };
+
+  const handleUnlockAllQuestions = async () => {
+    closeResetMenu();
+
+    const confirmed = await confirmModal.open(
+      'Unlock all questions? Teams can answer every question again, and each question is marked as not graded. ' +
+        'Answers already given are kept; a team that answers again replaces its answer.'
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    const result = await valt.unlockAllQuestions();
+
+    toast.show(
+      result.ok
+        ? { message: 'All questions are unlocked.', type: 'success' }
+        : { message: `Couldn’t unlock the questions. ${result.error}`, type: 'error' }
+    );
+  };
+
+  const handleEraseAllAnswers = async (answerCount: number) => {
+    closeResetMenu();
+
+    const confirmed = await confirmModal.open(
+      `Erase all ${answerCount === 1 ? '1 answer' : `${answerCount} answers`} and their grades? Every question ` +
+        'is unlocked too. This can’t be undone.'
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    const result = await valt.eraseAllAnswers();
+
+    toast.show(
+      result.ok
+        ? { message: 'All answers are erased.', type: 'success' }
+        : { message: `Couldn’t erase the answers. ${result.error}`, type: 'error' }
+    );
   };
 
   const handlePreviousEvent = async () => {
@@ -112,7 +163,9 @@ const init = () => {
     handlePauseEvent,
     handleResumeEvent,
     handleCompleteEvent,
-    handleResetEvent,
+    handleBackToStart,
+    handleUnlockAllQuestions,
+    handleEraseAllAnswers,
     handlePreviousEvent,
     handleNextEvent,
     handleLockQuestion,
@@ -132,7 +185,9 @@ export const Run = () => {
     handlePauseEvent,
     handleResumeEvent,
     handleCompleteEvent,
-    handleResetEvent,
+    handleBackToStart,
+    handleUnlockAllQuestions,
+    handleEraseAllAnswers,
     handlePreviousEvent,
     handleNextEvent,
     handleLockQuestion,
@@ -145,6 +200,24 @@ export const Run = () => {
   } = useMemo(init, []);
 
   const snap = useSnapshot(valt.store);
+
+  // What Reset can still do (#26): questions to unlock (locked or marked graded) and answers to erase.
+  const { lockedCount, answerCount } = useMemo(() => {
+    let locked = 0;
+    let answers = 0;
+
+    for (const item of snap.items) {
+      if (item.type === 'question' && item.phase === 'answer') {
+        locked += item.locked || item.graded ? 1 : 0;
+        // Every team has a slot; only those with an answerId hold an answer.
+        answers += Object.values(item.answers ?? {}).filter((answer) => answer?.answerId).length;
+      }
+    }
+
+    return { lockedCount: locked, answerCount: answers };
+  }, [snap.items]);
+
+  const canReset = lockedCount > 0 || answerCount > 0;
 
   const activeTeamsCount = useMemo(
     () => Object.values(snap.teams).filter((t) => t.status === 'connected').length,
@@ -369,11 +442,44 @@ export const Run = () => {
                 Complete
               </button>
             )}
-            {isConnected && snap.run.status === 'completed' && (
-              <button className='btn btn-warning' onClick={handleResetEvent}>
-                <Icon name='arrow-path' className='size-4' />
-                Reset
-              </button>
+            {isConnected && (snap.run.status === 'completed' || (snap.run.status === 'not_started' && canReset)) && (
+              <div className='flex'>
+                <button
+                  className='btn btn-warning'
+                  popoverTarget={RESET_MENU_ID}
+                  style={{ anchorName: '--run-reset-menu' } as CSSProperties}
+                >
+                  <Icon name='arrow-path' className='size-4' />
+                  Reset
+                  <Icon name='chevron-down' className='size-4' />
+                </button>
+                <ul
+                  id={RESET_MENU_ID}
+                  popover='auto'
+                  className='dropdown dropdown-top menu bg-base-100 rounded-box z-10 w-60 p-2 shadow'
+                  style={{ positionAnchor: '--run-reset-menu' } as CSSProperties}
+                >
+                  {snap.run.status === 'completed' && (
+                    <li>
+                      <button onClick={handleBackToStart}>Back to start</button>
+                    </li>
+                  )}
+                  <li className={lockedCount === 0 ? 'menu-disabled' : undefined}>
+                    <button disabled={lockedCount === 0} onClick={handleUnlockAllQuestions}>
+                      Unlock all questions
+                    </button>
+                  </li>
+                  <li className={answerCount === 0 ? 'menu-disabled' : undefined}>
+                    <button
+                      className={answerCount > 0 ? 'text-error' : undefined}
+                      disabled={answerCount === 0}
+                      onClick={() => handleEraseAllAnswers(answerCount)}
+                    >
+                      Erase all answers
+                    </button>
+                  </li>
+                </ul>
+              </div>
             )}
             {isConnected && snap.run.status === 'in_progress' && (
               <button className='btn btn-neutral' disabled={isFirstItem} onClick={handlePreviousEvent}>
