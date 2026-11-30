@@ -1,0 +1,35 @@
+/* Click-to-edit tables (GridTable.tsx), styled like the questions and teams tables. */
+.GridTable td {
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.GridTable td.editable {
+  cursor: text;
+}
+
+.GridTable td.muted {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+.GridTable td.editing {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  background: var(--color-base-100);
+}
+
+.GridTableEditor {
+  outline: none;
+  min-height: 1.25rem;
+}
+
+.GridTable td[data-placeholder]:empty::before,
+.GridTableEditor[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
+}
+
+.GridTable td.col-delete {
+  padding-inline: 0.25rem;
+  text-align: center;
+}

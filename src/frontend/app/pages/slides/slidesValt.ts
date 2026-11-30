@@ -1,7 +1,8 @@
+import { trackSaves, type SaveStateValue } from '@/frontend/components/SaveState';
 import { api, type Outcome } from '@/frontend/utils/api';
 import { proxy } from 'valtio';
 
-interface Slide {
+export interface Slide {
   id: string;
   number: number;
   content: string;
@@ -13,10 +14,12 @@ interface SlidesStore {
   eventName: string;
   titleRemarks: string;
   slides: Slide[];
+  saveState: SaveStateValue;
 }
 
 export class SlidesValt {
   store: SlidesStore;
+  private track: ReturnType<typeof trackSaves>;
 
   constructor() {
     this.store = proxy<SlidesStore>({
@@ -24,81 +27,91 @@ export class SlidesValt {
       eventId: '',
       eventName: '',
       titleRemarks: '',
-      slides: []
+      slides: [],
+      saveState: 'idle'
     });
+    this.track = trackSaves(this.store);
   }
 
   async init(eventId: string) {
-    const result = await api(`/api/events/${eventId}/slides`);
+    const result = await api<{ eventName: string; titleRemarks: string; slides: Slide[] }>(
+      `/api/events/${eventId}/slides`
+    );
 
     if (!result.ok) {
       return { ok: false, error: `Couldn’t load the slides. ${result.error}` } as const;
     }
 
-    const response = result.data as {
-      eventName: string;
-      titleRemarks: string;
-      slides: Slide[];
-    };
-
     this.store.eventId = eventId;
-    this.store.eventName = response.eventName;
-    this.store.titleRemarks = response.titleRemarks;
-    this.store.slides = response.slides;
+    this.store.eventName = result.data.eventName;
+    this.store.titleRemarks = result.data.titleRemarks;
+    this.store.slides = result.data.slides;
     this.store.initialized = true;
 
     return { ok: true } as const;
   }
 
-  setTitleRemarks(value: string) {
+  // Saves the edited title remarks cell.
+  async saveTitleRemarks(text: string): Promise<Outcome> {
+    const value = text.trim();
+    const before = this.store.titleRemarks;
+
+    if (value === before) {
+      return { ok: true };
+    }
+
     this.store.titleRemarks = value;
-  }
 
-  async updateTitleRemarks(value: string): Promise<Outcome> {
-    const result = await api(`/api/events/${this.store.eventId}/title-remarks`, {
-      method: 'PATCH',
-      json: { titleRemarks: value }
-    });
+    const result = await this.track(
+      api(`/api/events/${this.store.eventId}/title-remarks`, { method: 'PATCH', json: { titleRemarks: value } })
+    );
 
     if (!result.ok) {
+      this.store.titleRemarks = before;
       return { ok: false, error: result.error };
     }
 
     return { ok: true };
   }
 
-  setSlideContent(slideId: string, content: string) {
+  // Saves an edited slide cell.
+  async saveSlide(slideId: string, text: string): Promise<Outcome> {
     const slide = this.store.slides.find((s) => s.id === slideId);
-    if (slide) {
-      slide.content = content;
-    }
-  }
+    const value = text.trim();
 
-  async updateSlide(slideId: string, content: string): Promise<Outcome> {
-    const result = await api(`/api/slides/${slideId}`, { method: 'PATCH', json: { content } });
+    if (!slide || value === slide.content) {
+      return { ok: true };
+    }
+
+    const before = slide.content;
+
+    slide.content = value;
+
+    const result = await this.track(api(`/api/slides/${slideId}`, { method: 'PATCH', json: { content: value } }));
 
     if (!result.ok) {
+      slide.content = before;
       return { ok: false, error: result.error };
     }
 
     return { ok: true };
   }
 
-  async addSlide(): Promise<Outcome> {
-    const result = await api(`/api/events/${this.store.eventId}/slides`, { method: 'POST', json: { content: '' } });
+  async addSlide(): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+    const result = await this.track(
+      api<{ slideId: string; number: number }>(`/api/events/${this.store.eventId}/slides`, {
+        method: 'POST',
+        json: { content: '' }
+      })
+    );
 
     if (!result.ok) {
       return { ok: false, error: result.error };
     }
 
-    const response = result.data as { slideId: string; number: number };
-    this.store.slides.push({
-      id: response.slideId,
-      number: response.number,
-      content: ''
-    });
+    this.store.slides.push({ id: result.data.slideId, number: result.data.number, content: '' });
 
-    return { ok: true };
+    return { ok: true, id: result.data.slideId };
   }
 
   async deleteSlide(slideId: string): Promise<Outcome> {
@@ -108,16 +121,14 @@ export class SlidesValt {
       return { ok: false, error: 'Slide not found' };
     }
 
-    const result = await api(`/api/slides/${slideId}`, { method: 'DELETE' });
+    const result = await this.track(api(`/api/slides/${slideId}`, { method: 'DELETE' }));
 
     if (!result.ok) {
       return { ok: false, error: result.error };
     }
 
-    // Remove the deleted slide
+    // Remove the slide and close the gap in the numbering, as the server did.
     this.store.slides = this.store.slides.filter((s) => s.id !== slideId);
-
-    // Renumber slides with higher numbers to close the gap
     this.store.slides.forEach((slide) => {
       if (slide.number > slideToDelete.number) {
         slide.number -= 1;

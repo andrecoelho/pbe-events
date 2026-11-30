@@ -1,12 +1,16 @@
 import { eventIdFromPath } from '@/eventUrls';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
 import { Icon } from '@/frontend/components/Icon';
+import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
-import { debounce } from '@/frontend/utils/debounce';
-import { useMemo } from 'react';
+import { reportFailure, type Outcome } from '@/frontend/utils/api';
+import { useMemo, useRef } from 'react';
 import { useSnapshot } from 'valtio';
 import './Slides.css';
-import { SlidesValt } from './slidesValt';
+import { SlidesValt, type Slide } from './slidesValt';
+
+const TITLE = 'title';
 
 const init = () => {
   const valt = new SlidesValt();
@@ -21,119 +25,122 @@ const init = () => {
     });
   }
 
-  const debouncedUpdateTitleRemarks = debounce(async (value: string) => {
-    const result = await valt.updateTitleRemarks(value);
-    if (!result.ok) {
-      toast.show({ message: result.error, type: 'error' });
-    }
-  }, 500);
-
-  // One delayed save per slide, so editing another slide within the delay doesn't drop this one's.
-  const slideSavers = new Map<string, (content: string) => void>();
-
-  const saveSlideSoon = (slideId: string, content: string) => {
-    let save = slideSavers.get(slideId);
-
-    if (!save) {
-      save = debounce(async (latest: string) => {
-        const result = await valt.updateSlide(slideId, latest);
-        if (!result.ok) {
-          toast.show({ message: result.error, type: 'error' });
-        }
-      }, 500);
-      slideSavers.set(slideId, save);
-    }
-
-    save(content);
-  };
-
-  const handleTitleRemarksChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    valt.setTitleRemarks(e.target.value);
-    debouncedUpdateTitleRemarks(e.target.value);
-  };
-
-  const handleSlideContentChange = (slideId: string, content: string) => {
-    valt.setSlideContent(slideId, content);
-    saveSlideSoon(slideId, content);
-  };
-
-  const handleAddSlide = async () => {
-    const result = await valt.addSlide();
-    if (!result.ok) {
-      toast.show({ message: result.error, type: 'error' });
-    }
-  };
-
-  const handleDeleteSlide = async (slide: { id: string; number: number }) => {
-    const confirmation = await confirmModal.open(`Are you sure you want to delete slide ${slide.number}?`);
-
-    if (confirmation) {
-      const result = await valt.deleteSlide(slide.id);
-      if (!result.ok) {
-        toast.show({ message: result.error, type: 'error' });
-      }
-    }
-  };
-
-  return { valt, handleTitleRemarksChange, handleSlideContentChange, handleAddSlide, handleDeleteSlide };
+  return { valt };
 };
 
 export function Slides() {
-  const { valt, handleTitleRemarksChange, handleSlideContentChange, handleAddSlide, handleDeleteSlide } = useMemo(
-    init,
-    []
-  );
+  const { valt } = useMemo(init, []);
+  const snap = useSnapshot(valt.store);
+  const tableRef = useRef<HTMLTableElement>(null);
 
-  const snap = useSnapshot(valt.store, { sync: true });
+  // Tab past the last slide adds one and starts on it.
+  const addSlide = async () => {
+    const result = await valt.addSlide();
+
+    reportFailure(result);
+
+    return result.ok ? result.id : null;
+  };
+
+  const { editing, setEditing, handleMouseUp, move, close } = useGridEditing(tableRef, addSlide);
+
+  const handleAdd = async () => {
+    const id = await addSlide();
+
+    if (id) {
+      setEditing({ key: id, caret: 'all' });
+    }
+  };
+
+  const handleDelete = async (slide: Slide) => {
+    if (await confirmModal.open(`Delete slide ${slide.number}?`)) {
+      reportFailure(await valt.deleteSlide(slide.id));
+    }
+  };
+
+  const renderContent = (key: string, text: string, placeholder: string, save: (text: string) => Promise<Outcome>) => (
+    <td data-key={key} data-placeholder={placeholder} className={`editable ${editing?.key === key ? 'editing' : ''}`}>
+      {editing?.key === key ? (
+        <CellEditor
+          text={text}
+          caret={editing.caret}
+          placeholder={placeholder}
+          multiline
+          onDone={async (value) => reportFailure(await save(value))}
+          onClose={() => close(key)}
+          onMove={move}
+        />
+      ) : (
+        text
+      )}
+    </td>
+  );
 
   return (
     <div className='Slides bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
-      <div className='flex-1 overflow-auto p-8'>
-        <div className='slides-content'>
-          {/* Title Remarks */}
-          <div className='slide-section'>
-            <label className='label'>
-              <span className='label-text font-semibold'>Title Remarks</span>
-            </label>
-            <textarea
-              className='textarea textarea-bordered w-full'
-              rows={3}
-              placeholder='Opening remarks shown on title slide...'
-              value={snap.titleRemarks}
-              onChange={handleTitleRemarksChange}
-              disabled={!snap.initialized}
-            />
-          </div>
-
-          {/* Slides */}
-          {snap.slides.map((slide) => (
-            <div key={slide.id} className='slide-section'>
-              <div className='slide-header'>
-                <label className='label'>
-                  <span className='label-text font-semibold'>Slide {slide.number}</span>
-                </label>
-                <button
-                  className='btn btn-ghost btn-sm text-error'
-                  onClick={() => handleDeleteSlide(slide)}
-                  aria-label={`Delete slide ${slide.number}`}
-                >
-                  <Icon name='trash' className='size-5' />
-                </button>
-              </div>
-              <textarea
-                className='textarea textarea-bordered w-full'
-                rows={4}
-                placeholder='slide content'
-                value={slide.content}
-                onChange={(e) => handleSlideContentChange(slide.id, e.target.value)}
-              />
+      <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-4xl mx-auto'>
+        {snap.initialized && (
+          <>
+            <div className='flex items-center gap-4 mb-3'>
+              <p className='text-sm text-base-content/60'>
+                Click a slide to change it. Shift+Enter starts a new line; Tab past the last slide adds one.
+              </p>
+              <div className='flex-1' />
+              <SaveState state={snap.saveState} />
             </div>
-          ))}
-        </div>
+
+            <div className='flex-1 min-h-0 overflow-auto'>
+              <table ref={tableRef} className='GridTable table table-sm table-pin-rows' onMouseUp={handleMouseUp}>
+                <colgroup>
+                  <col className='w-16' />
+                  <col />
+                  <col className='w-12' />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th className='text-center'>#</th>
+                    <th>Content</th>
+                    <th>
+                      <span className='sr-only'>Delete</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className='muted text-center'>Title</td>
+                    {renderContent(TITLE, snap.titleRemarks, 'Opening remarks shown on the title slide', (value) =>
+                      valt.saveTitleRemarks(value)
+                    )}
+                    <td className='col-delete' />
+                  </tr>
+                  {snap.slides.map((slide) => (
+                    <tr key={slide.id}>
+                      <td className='text-center'>{slide.number}</td>
+                      {renderContent(slide.id, slide.content, 'Slide content', (value) =>
+                        valt.saveSlide(slide.id, value)
+                      )}
+                      <td className='col-delete'>
+                        <button
+                          type='button'
+                          className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-left tooltip-neutral'
+                          data-tip='Delete slide'
+                          aria-label={`Delete slide ${slide.number}`}
+                          onClick={() => handleDelete(slide)}
+                        >
+                          <Icon name='trash' className='size-3.5' />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end shadow-md-top'>
-        <button className='btn btn-primary' disabled={!snap.initialized} onClick={handleAddSlide}>
+        <button className='btn btn-primary' disabled={!snap.initialized} onClick={handleAdd}>
           <Icon name='plus' className='size-4' />
           Add Slide
         </button>

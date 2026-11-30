@@ -1,6 +1,7 @@
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { encodeTsv } from '@/frontend/app/pages/questions/questionsGrid';
 import { Icon } from '@/frontend/components/Icon';
+import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { copyText } from '@/frontend/utils/clipboard';
@@ -138,17 +139,3 @@ export function Teams() {
 }
 
 Teams.displayName = 'Teams';
-
-const SaveState = ({ state }: { state: 'idle' | 'saving' | 'saved' | 'failed' }) => {
-  if (state === 'idle') {
-    return null;
-  }
-
-  return (
-    <span className={`text-sm ${state === 'failed' ? 'text-error' : 'text-base-content/60'}`} aria-live='polite'>
-      {state === 'saving' && 'Saving…'}
-      {state === 'saved' && 'Saved'}
-      {state === 'failed' && 'Not saved'}
-    </span>
-  );
-};

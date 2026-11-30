@@ -1,12 +1,15 @@
 import { eventIdFromPath } from '@/eventUrls';
+import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
 import { Icon } from '@/frontend/components/Icon';
 import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
+import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
-import { useMemo, useState } from 'react';
+import { reportFailure } from '@/frontend/utils/api';
+import { useMemo, useRef, useState } from 'react';
 import { useSnapshot } from 'valtio';
-import { LanguageRow } from './LanguageRow';
 import './Languages.css';
-import { LanguagesValt } from './languagesValt';
+import { LanguagesValt, type Language, type LanguageColumn } from './languagesValt';
 
 // The North American Division languages, offered as one-click additions (#68).
 const SUGGESTED_LANGUAGES = [
@@ -14,6 +17,10 @@ const SUGGESTED_LANGUAGES = [
   { code: 'es', name: 'Español' },
   { code: 'fr', name: 'Français' }
 ];
+
+const COLUMNS: LanguageColumn[] = ['code', 'name'];
+const PLACEHOLDERS: Record<LanguageColumn, string> = { code: 'en', name: 'English' };
+const DRAFT = 'draft';
 
 const init = () => {
   const valt = new LanguagesValt();
@@ -34,10 +41,20 @@ const init = () => {
 export function Languages() {
   const { valt } = useMemo(init, []);
   const snap = useSnapshot(valt.store);
-  const [isAdding, setIsAdding] = useState(false);
+  const tableRef = useRef<HTMLTableElement>(null);
   const [addingCode, setAddingCode] = useState<string | null>(null);
   const codes = new Set(snap.languages.map((language) => language.code.toLowerCase()));
   const suggestions = SUGGESTED_LANGUAGES.filter((language) => !codes.has(language.code));
+
+  // Tab past the last language starts a new one.
+  const { editing, setEditing, handleMouseUp, move, close } = useGridEditing(tableRef, async () => {
+    if (valt.store.locked || valt.store.draft) {
+      return null;
+    }
+
+    valt.startDraft();
+    return `${DRAFT}:code`;
+  });
 
   const addSuggested = async (code: string, name: string) => {
     setAddingCode(code);
@@ -49,28 +66,123 @@ export function Languages() {
     }
   };
 
+  const handleAdd = () => {
+    valt.startDraft();
+    setEditing({ key: `${DRAFT}:code`, caret: 'all' });
+  };
+
+  const handleDelete = async (language: Language) => {
+    if (
+      await confirmModal.open(
+        `Delete the language “${language.name}”? This deletes every translation in that language.`
+      )
+    ) {
+      reportFailure(await valt.deleteLanguage(language.id));
+    }
+  };
+
+  const renderCell = (id: string, column: LanguageColumn, text: string) => {
+    const key = `${id}:${column}`;
+    const editable = !snap.locked;
+    const save = (value: string) =>
+      id === DRAFT ? valt.saveDraftCell(column, value) : valt.saveCell(id, column, value);
+
+    return (
+      <td
+        key={column}
+        data-key={editable ? key : undefined}
+        data-placeholder={editable ? PLACEHOLDERS[column] : undefined}
+        className={`${editable ? 'editable' : ''} ${editing?.key === key ? 'editing' : ''} ${column === 'code' ? 'font-mono' : ''}`}
+      >
+        {editing?.key === key ? (
+          <CellEditor
+            text={text}
+            caret={editing.caret}
+            placeholder={PLACEHOLDERS[column]}
+            onDone={async (value) => reportFailure(await save(value))}
+            onClose={() => close(key)}
+            onMove={move}
+          />
+        ) : (
+          text
+        )}
+      </td>
+    );
+  };
+
+  const deleteButton = (label: string, onClick: () => void) => (
+    <td className='col-delete'>
+      {!snap.locked && (
+        <button
+          type='button'
+          className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-left tooltip-neutral'
+          data-tip='Delete language'
+          aria-label={label}
+          onClick={onClick}
+        >
+          <Icon name='trash' className='size-3.5' />
+        </button>
+      )}
+    </td>
+  );
+
   return (
     <div className='Languages bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
-      <div className='flex-1 overflow-auto p-8 justify-items-center'>
-        {snap.locked && (
-          <div className='w-[800px]'>
-            <QuestionsLockedBanner eventId={snap.eventId} />
-          </div>
+      <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-2xl mx-auto'>
+        {snap.locked && <QuestionsLockedBanner eventId={snap.eventId} />}
+
+        {snap.initialized && (
+          <>
+            <div className='flex items-center gap-4 mb-3'>
+              <p className='text-sm text-base-content/60'>
+                {snap.locked
+                  ? 'Languages can’t change while the event is running.'
+                  : 'Click a code or name to change it.'}
+              </p>
+              <div className='flex-1' />
+              <SaveState state={snap.saveState} />
+            </div>
+
+            <div className='flex-1 min-h-0 overflow-auto'>
+              <table ref={tableRef} className='GridTable table table-sm table-pin-rows' onMouseUp={handleMouseUp}>
+                <colgroup>
+                  <col className='w-32' />
+                  <col />
+                  <col className='w-12' />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Name</th>
+                    <th>
+                      <span className='sr-only'>Delete</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snap.languages.map((language) => (
+                    <tr key={language.id}>
+                      {COLUMNS.map((column) => renderCell(language.id, column, language[column]))}
+                      {deleteButton(`Delete language ${language.name}`, () => handleDelete(language))}
+                    </tr>
+                  ))}
+                  {snap.draft && (
+                    <tr>
+                      {COLUMNS.map((column) => renderCell(DRAFT, column, snap.draft?.[column] ?? ''))}
+                      {deleteButton('Discard the new language', () => valt.discardDraft())}
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {snap.languages.length === 0 && !snap.draft && (
+              <p className='text-center text-neutral py-8'>
+                No languages yet. Quick add one below, or click Add Language.
+              </p>
+            )}
+          </>
         )}
-        <div className='grid grid-cols-[120px_1fr_140px] text-sm w-[800px] self-center'>
-          {/* Header */}
-          <div className='col-code col-header font-bold'>Code</div>
-          <div className='col-name col-header font-bold'>Name</div>
-          <div className='col-actions col-header font-bold'>Actions</div>
-
-          {/* Language Rows */}
-          {snap.languages.map((language) => (
-            <LanguageRow key={language.id} language={language} valt={valt} />
-          ))}
-
-          {/* Add Row */}
-          {isAdding && <LanguageRow valt={valt} isAddMode={true} onCancelAdd={() => setIsAdding(false)} />}
-        </div>
       </div>
       <footer className='bg-base-200 text-base-content p-4 flex flex-none items-center gap-2 shadow-md-top'>
         {snap.initialized && suggestions.length > 0 && (
@@ -96,8 +208,8 @@ export function Languages() {
         <div className='flex-1' />
         <button
           className='btn btn-primary'
-          disabled={!snap.initialized || snap.locked || isAdding}
-          onClick={() => setIsAdding(true)}
+          disabled={!snap.initialized || snap.locked || !!snap.draft}
+          onClick={handleAdd}
         >
           <Icon name='plus' className='size-4' />
           Add Language
