@@ -68,7 +68,7 @@
   opacity: 0;
 }
 
-.QuestionsTable td:hover .delete,
+.QuestionsTable tbody:hover .delete,
 .QuestionsTable td .delete:focus-visible {
   opacity: 1;
 }

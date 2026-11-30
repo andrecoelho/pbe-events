@@ -352,7 +352,7 @@ export const QuestionsTable = memo(() => {
             {!snap.locked && editing?.key !== key && (
               <button
                 type='button'
-                className='btn btn-ghost btn-xs btn-square delete'
+                className='btn btn-ghost btn-xs btn-square text-error delete'
                 aria-label={`Delete question ${question.number}`}
                 onClick={() => handleDelete(question)}
               >
@@ -407,10 +407,11 @@ export const QuestionsTable = memo(() => {
             <th>Answer / Clarification</th>
           </tr>
         </thead>
-        <tbody>
-          {questions.map((question, questionIndex) =>
-            languages.map((language, languageIndex) => (
-              <tr key={`${question.id}:${language}`} className={languageIndex === n - 1 ? 'question-end' : ''}>
+        {/* One tbody per question, so hovering any of its rows shows its delete button. */}
+        {questions.map((question, questionIndex) => (
+          <tbody key={question.id}>
+            {languages.map((language, languageIndex) => (
+              <tr key={language} className={languageIndex === n - 1 ? 'question-end' : ''}>
                 {languageIndex === 0 &&
                   COLUMNS.slice(0, QUESTION_COLUMNS).map((column) =>
                     renderCell(question, questionIndex, column, language, languageIndex)
@@ -419,9 +420,9 @@ export const QuestionsTable = memo(() => {
                   renderCell(question, questionIndex, column, language, languageIndex)
                 )}
               </tr>
-            ))
-          )}
-        </tbody>
+            ))}
+          </tbody>
+        ))}
       </table>
     </div>
   );
