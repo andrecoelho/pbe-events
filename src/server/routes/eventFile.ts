@@ -1,4 +1,4 @@
-import { eventRole, questionsUnlocked } from '@/server/http/middleware';
+import { auth, eventRole, questionsUnlocked } from '@/server/http/middleware';
 import { badRequest, route } from '@/server/http/route';
 import {
   encodeEventFile,
@@ -9,7 +9,7 @@ import {
   toSafeFilename,
   type SectionName
 } from '@/server/eventFile';
-import { getEventFileData, importEventFile } from '@/server/services/eventFile';
+import { getEventFileData, importEventFile, importNewEvent } from '@/server/services/eventFile';
 import { MANAGER_ROLES } from '@/server/services/permissions';
 import { resetAnswers } from '@/server/services/runs';
 import type { Routes } from '@/server/types';
@@ -49,39 +49,75 @@ function parseTeamLanguages(value: FormDataEntryValue | null) {
 
 const managers = () => eventRole(...MANAGER_ROLES);
 
+const EventName = z.string().trim().min(1, 'Enter a name for the event.').max(200, 'Shorten the event name.');
+
+// The form's `file`, parsed.
+async function readEventFile(form: FormData) {
+  const upload = form.get('file');
+
+  if (!upload || !(upload instanceof File)) {
+    throw badRequest('Choose an event file to import.');
+  }
+
+  if (!/\.(csv|tsv|txt)$/i.test(upload.name)) {
+    throw badRequest('Choose an event file ending in .csv or .tsv.');
+  }
+
+  if (upload.size > MAX_FILE_BYTES) {
+    throw badRequest('The file is over 5 MB. Is it the right file?');
+  }
+
+  try {
+    return parseEventFile(await upload.text());
+  } catch (error) {
+    if (error instanceof EventFileError) {
+      throw badRequest(error.message);
+    }
+
+    throw error;
+  }
+}
+
 export function createEventFileRoutes(wsServer: WebSocketServer): Routes {
   return {
+    // Creates an event from an event file, with the user as its owner (multipart form: `file`, `name`, and
+    // optionally `sections` and `dryRun`). `name` defaults to the file's Event name; a dry run doesn't need one.
+    // Answers like the import below, plus the new event (null on a dry run) and the file's own event name.
+    '/api/events/import': {
+      POST: route(auth(), async ({ user, req }) => {
+        const form = await req.formData();
+        const parsed = await readEventFile(form);
+        const dryRun = form.get('dryRun') === 'true';
+        const fileName = parsed.file.event?.name ?? '';
+        const given = form.get('name');
+        const nameInput = typeof given === 'string' && given.trim() !== '' ? given : fileName;
+        const name = EventName.safeParse(nameInput);
+
+        if (!name.success && !dryRun) {
+          throw badRequest(name.error.issues[0]!.message);
+        }
+
+        const { eventId, summary } = await importNewEvent(user.id, name.data ?? 'New event', parsed.file, {
+          sections: parseSections(form.get('sections')),
+          dryRun
+        });
+
+        return {
+          found: sectionCounts(parsed.file),
+          warnings: parsed.warnings,
+          summary,
+          fileEventName: fileName,
+          event: eventId ? { id: eventId, name: name.data!, roleId: 'owner' as const } : null
+        };
+      })
+    },
+
     // Imports an event file (multipart form: `file`, and optionally `sections`, `replace`, `teamLanguages` and
     // `dryRun`; see docs/QUESTIONS_IMPORT_API.md). Answers with what was, or with `dryRun` would be, imported.
     '/api/events/:eventId/import': {
       POST: route(managers(), async ({ event, user, req }) => {
         const form = await req.formData();
-        const upload = form.get('file');
-
-        if (!upload || !(upload instanceof File)) {
-          throw badRequest('Choose an event file to import.');
-        }
-
-        if (!/\.(csv|tsv|txt)$/i.test(upload.name)) {
-          throw badRequest('Choose an event file ending in .csv or .tsv.');
-        }
-
-        if (upload.size > MAX_FILE_BYTES) {
-          throw badRequest('The file is over 5 MB. Is it the right file?');
-        }
-
-        let parsed: ReturnType<typeof parseEventFile>;
-
-        try {
-          parsed = parseEventFile(await upload.text());
-        } catch (error) {
-          if (error instanceof EventFileError) {
-            throw badRequest(error.message);
-          }
-
-          throw error;
-        }
-
+        const parsed = await readEventFile(form);
         const summary = await importEventFile(event.id, user.id, parsed.file, {
           sections: parseSections(form.get('sections')),
           replace: form.get('replace') === 'true',

@@ -98,7 +98,22 @@ The import is all or nothing. It is **locked** while the event's run is in progr
 
 ## API
 
-Both endpoints need a signed-in `owner` or `admin` of the event.
+Importing into an event and exporting need a signed-in `owner` or `admin` of the event. Importing as a new event needs only a signed-in user.
+
+### `POST /api/events/import`
+
+Creates an event from the file, with the signed-in user as its **owner** (the events list's "Import"). Creating the event and importing into it are one transaction: a file that fails to import leaves no event behind. Otherwise it imports as below, into the empty event, so `replace` and `teamLanguages` don't apply and nothing is locked. The Permissions section adds the file's other accounts by the same rules; a row making someone else owner is skipped.
+
+`multipart/form-data`:
+
+- `file`, `sections` and `dryRun`: as below.
+- `name`: the new event's name, up to 200 characters. Defaults to the file's Event name; it wins over that name when the Event section is imported. A dry run doesn't need one.
+
+A `200` answers like the import below, plus `fileEventName` (the file's Event name, or `""`) and `event` (`{ id, name, roleId: "owner" }`, or `null` for a dry run). A `400` also covers a missing name.
+
+```bash
+curl -b cookies.txt -F file=@event.csv -F name="Spring Regional" http://localhost:3000/api/events/import
+```
 
 ### `POST /api/events/:eventId/import`
 

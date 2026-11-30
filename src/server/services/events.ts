@@ -38,13 +38,16 @@ export async function eventExists(eventId: string) {
 export async function createEvent(userId: string, name: string) {
   const id = Bun.randomUUIDv7();
 
-  await sql.begin(async (tx) => {
-    await tx`INSERT INTO events (id, name) VALUES (${id}, ${name})`;
-    await tx`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${userId}, ${id}, ${'owner'})`;
-    await tx`INSERT INTO runs (event_id, status, grace_period) VALUES (${id}, 'not_started', 2)`;
-  });
+  await sql.begin((tx) => insertEvent(tx, id, userId, name));
 
   return { id, name, roleId: 'owner' as const };
+}
+
+// A new event's rows: the event, the user as its owner, and its run.
+export async function insertEvent(tx: Bun.TransactionSQL, id: string, userId: string, name: string) {
+  await tx`INSERT INTO events (id, name) VALUES (${id}, ${name})`;
+  await tx`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${userId}, ${id}, ${'owner'})`;
+  await tx`INSERT INTO runs (event_id, status, grace_period) VALUES (${id}, 'not_started', 2)`;
 }
 
 export async function renameEvent(eventId: string, name: string) {

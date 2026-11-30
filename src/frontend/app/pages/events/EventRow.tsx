@@ -9,6 +9,7 @@ import { roleBadgeColors, roleGradients } from '@/frontend/utils/roleColors';
 import { memo, useRef, type CSSProperties } from 'react';
 import { eventNameModal } from './EventNameModal';
 import { eventTagsModal } from './EventTagsModal';
+import { importEventFile } from './importEventFile';
 import type { Snapshot } from 'valtio';
 import { useEventsValt, type PBEEvent } from './eventValt';
 
@@ -112,6 +113,7 @@ type Shortcut = { label: string; icon: IconName; color: string; href?: string; o
 // first, in the event menu's order, then a divider and the run's pages, as in the event's tabs. Each group's colors
 // are distinct hues at the same strength (600, stone 500), so no two icons in a group look alike.
 function Actions({ event }: { event: Snapshot<PBEEvent> }) {
+  const valt = useEventsValt();
   const canManage = event.roleId === 'owner' || event.roleId === 'admin';
   const button =
     'btn btn-ghost btn-sm btn-square tooltip hover:bg-base-content/5 hover:border-transparent [&:hover>svg]:brightness-75';
@@ -126,7 +128,13 @@ function Actions({ event }: { event: Snapshot<PBEEvent> }) {
       color: 'text-pink-600',
       href: eventUrl(event.id, 'slides')
     },
-    { label: 'Permissions', icon: 'key', color: 'text-stone-500', href: eventUrl(event.id, 'permissions') }
+    { label: 'Permissions', icon: 'key', color: 'text-stone-500', href: eventUrl(event.id, 'permissions') },
+    {
+      label: 'Import event file',
+      icon: 'arrow-down-tray',
+      color: 'text-teal-600',
+      onClick: () => void importEventFile(valt, { id: event.id, name: event.name })
+    }
   ];
 
   const run: Shortcut[] = [

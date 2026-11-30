@@ -2,7 +2,7 @@
 // (`mise run db`); CI has none, so it skips there. Each test builds its own throwaway event and users.
 import { encodeEventFile, parseEventFile, type EventFile } from '@/server/eventFile';
 import { HttpError } from '@/server/http/route';
-import { getEventFileData, importEventFile, type ImportOptions } from '@/server/services/eventFile';
+import { getEventFileData, importEventFile, importNewEvent, type ImportOptions } from '@/server/services/eventFile';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 
@@ -467,6 +467,71 @@ describe.skipIf(!isLocalDatabase())('importEventFile: the lock', () => {
     const error = await rejection(run(eventId, owner.id, { slides: [{ content: 'X' }] }, { sections: ['slides'] }));
     expect(error.status).toBe(423);
     expect(error.details).toEqual({ lock: { runInProgress: false, answerCount: 1 } });
+  });
+});
+
+describe.skipIf(!isLocalDatabase())('importNewEvent', () => {
+  const file = (ownerEmail: string, judgeEmail: string): EventFile => ({
+    event: { name: 'From the file', titleRemarks: 'Remarks' },
+    languages: [english],
+    teams: [{ name: 'Team En', language: 'en', row: 1 }],
+    questions: [question('First', ['en'])],
+    permissions: [
+      { email: ownerEmail, role: 'owner' },
+      { email: judgeEmail, role: 'judge' }
+    ]
+  });
+
+  test('creates the event under the given name, with the importer as owner and the file’s other permissions', async () => {
+    const importer = await makeUser('importer');
+    const other = await makeUser('other');
+    const judge = await makeUser('judge');
+    const { eventId, summary } = await importNewEvent(importer.id, 'Edited name', file(other.email, judge.email), {
+      sections: ['event', 'languages', 'teams', 'questions', 'permissions']
+    });
+
+    events.push(eventId!);
+    expect(summary.saved).toBe(true);
+    expect(summary.permissions?.skipped.map((p) => p.email)).toEqual([other.email]);
+
+    const [event] = await sql`SELECT name, title_remarks FROM events WHERE id = ${eventId}`;
+    expect(event).toEqual({ name: 'Edited name', title_remarks: 'Remarks' });
+
+    const roles = await sql`SELECT user_id, role_id FROM permissions WHERE event_id = ${eventId} ORDER BY role_id`;
+    expect(roles).toEqual([
+      { user_id: judge.id, role_id: 'judge' },
+      { user_id: importer.id, role_id: 'owner' }
+    ]);
+
+    const [{ count }] = await sql`SELECT COUNT(*)::int AS count FROM questions WHERE event_id = ${eventId}`;
+    expect(count).toBe(1);
+    const [runRow] = await sql`SELECT status FROM runs WHERE event_id = ${eventId}`;
+    expect(runRow.status).toBe('not_started');
+  });
+
+  test('a dry run creates nothing', async () => {
+    const importer = await makeUser('importer');
+    const before = await sql`SELECT COUNT(*)::int AS count FROM events`;
+    const { eventId, summary } = await importNewEvent(importer.id, 'Dry', file(importer.email, importer.email), {
+      sections: ['languages', 'questions'],
+      dryRun: true
+    });
+
+    expect(eventId).toBeNull();
+    expect(summary.questions?.added).toBe(1);
+    expect(await sql`SELECT COUNT(*)::int AS count FROM events`).toEqual(before);
+  });
+
+  test('a failed import leaves no event behind', async () => {
+    const importer = await makeUser('importer');
+    const before = await sql`SELECT COUNT(*)::int AS count FROM events`;
+    // Questions in a language neither the file nor the new event has.
+    const broken: EventFile = { questions: [question('First', ['fr'])] };
+
+    await expect(importNewEvent(importer.id, 'Broken', broken, { sections: ['questions'] })).rejects.toBeInstanceOf(
+      HttpError
+    );
+    expect(await sql`SELECT COUNT(*)::int AS count FROM events`).toEqual(before);
   });
 });
 

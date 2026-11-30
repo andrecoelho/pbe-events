@@ -5,14 +5,18 @@ import type { ImportSummary } from '@/server/services/eventFile';
 import { useEffect, useRef, useState } from 'react';
 
 // What the import route answers: the file's sections with their counts, the file's warnings, and the summary.
+// Importing as a new event also answers with the file's event name and, once saved, the new event.
 export interface ImportResponse {
   found: { name: SectionName; count: number }[];
   warnings: string[];
   summary: ImportSummary;
+  fileEventName?: string;
+  event?: { id: string; name: string; roleId: 'owner' } | null;
 }
 
 interface Props {
-  eventId: string;
+  // The event to import into; left out, the import creates a new event, named in the dialog.
+  eventId?: string;
   file: File;
   // The sections this page imports; the dialog leaves the file's other sections out.
   sections: SectionName[];
@@ -24,10 +28,15 @@ const list = (names: string[], max = 6) =>
   names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
 
 // One line per change the import makes to the section.
-function previewLines(name: SectionName, summary: ImportSummary): string[] {
+function previewLines(name: SectionName, summary: ImportSummary, isNew: boolean): string[] {
   switch (name) {
     case 'event': {
       const changes = summary.event?.changes ?? [];
+
+      // A new event takes the name above; only the title remarks can change.
+      if (isNew) {
+        return [changes.some((c) => c.field === 'titleRemarks') ? 'Sets the title remarks.' : 'No title remarks.'];
+      }
 
       return changes.length === 0
         ? ['No changes.']
@@ -61,7 +70,7 @@ function previewLines(name: SectionName, summary: ImportSummary): string[] {
       return [
         slides?.removed ? `Removes the event’s ${plural(slides.removed, 'slide')}.` : '',
         slides
-          ? `Adds ${plural(slides.added, 'slide')}${slides.removed || !slides.added ? '' : ' after the existing ones'}.`
+          ? `Adds ${plural(slides.added, 'slide')}${slides.removed || !slides.added || isNew ? '' : ' after the existing ones'}.`
           : ''
       ].filter(Boolean);
     }
@@ -105,6 +114,8 @@ function previewLines(name: SectionName, summary: ImportSummary): string[] {
 // the import's response once saved, or null when cancelled.
 function EventImportModal(props: Props) {
   const { eventId, file } = props;
+  const isNew = eventId === undefined;
+  const [eventName, setEventName] = useState('');
   const [found, setFound] = useState<ImportResponse['found'] | null>(null);
   const [checked, setChecked] = useState<SectionName[] | null>(null);
   const [replace, setReplace] = useState(false);
@@ -127,11 +138,17 @@ function EventImportModal(props: Props) {
     form.append('replace', String(options.replace));
     form.append('dryRun', String(options.dryRun));
 
+    if (isNew) {
+      form.append('name', eventName);
+    }
+
     if (options.teams && Object.keys(options.teams).length > 0) {
       form.append('teamLanguages', JSON.stringify(options.teams));
     }
 
-    return await api<ImportResponse>(`/api/events/${eventId}/import`, { method: 'POST', body: form });
+    const url = isNew ? '/api/events/import' : `/api/events/${eventId}/import`;
+
+    return await api<ImportResponse>(url, { method: 'POST', body: form });
   };
 
   // Asks the server what importing these sections would do now. The first call (null) reads every section this
@@ -164,6 +181,7 @@ function EventImportModal(props: Props) {
 
     if (sections === null) {
       setFound(result.data.found);
+      setEventName(result.data.fileEventName ?? '');
       setChecked(result.data.found.map((s) => s.name).filter((name) => props.sections.includes(name)));
     }
   };
@@ -185,6 +203,7 @@ function EventImportModal(props: Props) {
   const importable = found?.filter((s) => props.sections.includes(s.name)) ?? [];
   const elsewhere = found?.filter((s) => !props.sections.includes(s.name)) ?? [];
   const locked = Boolean(lock && (lock.runInProgress || lock.answerCount > 0));
+  const nameMissing = isNew && eventName.trim() === '';
 
   const toggle = (name: SectionName) => {
     setImportError(null);
@@ -239,8 +258,26 @@ function EventImportModal(props: Props) {
 
   return (
     <div className='modal-box max-w-2xl'>
-      <h3 className='font-bold text-lg'>Import event file</h3>
+      <h3 className='font-bold text-lg'>{isNew ? 'Import as a new event' : 'Import event file'}</h3>
       <p className='text-sm opacity-60 mb-4 break-all'>{file.name}</p>
+
+      {isNew && found && (
+        <fieldset className='fieldset mb-2'>
+          <legend className='fieldset-legend'>Event name</legend>
+          <input
+            type='text'
+            className='input w-full'
+            aria-label='Event name'
+            value={eventName}
+            maxLength={200}
+            onChange={(e) => {
+              setImportError(null);
+              setEventName(e.target.value);
+            }}
+          />
+          {nameMissing && <p className='label'>Enter a name for the event.</p>}
+        </fieldset>
+      )}
 
       {found && importable.length === 0 && (
         <div role='alert' className='alert alert-warning alert-soft mb-4'>
@@ -273,7 +310,7 @@ function EventImportModal(props: Props) {
                     </label>
                     {on && summary?.sections.includes(section.name) && (
                       <ul className='text-sm opacity-80 mt-1' data-preview={section.name}>
-                        {previewLines(section.name, summary).map((line) => (
+                        {previewLines(section.name, summary, isNew).map((line) => (
                           <li key={line}>{line}</li>
                         ))}
                       </ul>
@@ -291,7 +328,7 @@ function EventImportModal(props: Props) {
         </fieldset>
       )}
 
-      {importable.length > 0 && (
+      {importable.length > 0 && !isNew && (
         <label className='label mb-4 text-base-content'>
           <input
             type='checkbox'
@@ -410,7 +447,7 @@ function EventImportModal(props: Props) {
         <button
           className='btn btn-primary'
           onClick={handleImport}
-          disabled={busy || !preview || !checked?.length || locked || Boolean(error)}
+          disabled={busy || !preview || !checked?.length || locked || nameMissing || Boolean(error)}
         >
           {busy && <span className='loading loading-spinner loading-sm' />}
           Import
@@ -418,6 +455,18 @@ function EventImportModal(props: Props) {
       </div>
     </div>
   );
+}
+
+// Asks for an event file with the browser's file picker. Resolves with the file, or null when cancelled.
+export function chooseEventFile(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,.tsv,.txt,text/csv,text/tab-separated-values';
+    input.addEventListener('change', () => resolve(input.files?.[0] ?? null));
+    input.addEventListener('cancel', () => resolve(null));
+    input.click();
+  });
 }
 
 const order = (a: SectionName, b: SectionName) => SECTIONS.indexOf(a) - SECTIONS.indexOf(b);

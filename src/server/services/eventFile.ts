@@ -9,6 +9,7 @@ import {
 import { badRequest, conflict, locked } from '@/server/http/route';
 import { roleChangeError, type Role } from '@/server/services/permissions';
 import { syncBlankPoints } from '@/server/services/questions';
+import { insertEvent } from '@/server/services/events';
 import { importLock } from '@/server/services/runs';
 import { sql } from 'bun';
 
@@ -158,55 +159,102 @@ export async function importEventFile(
   file: EventFile,
   options: ImportOptions
 ): Promise<ImportSummary> {
+  checkedSections(file, options);
+
+  return await sql.begin((tx) => importInto(tx, eventId, userId, file, options)).catch(dryRunSummary);
+}
+
+// Creates an event named `name` with the importer as its owner, and imports the checked sections into it, in one
+// transaction: a file that fails to import leaves no event behind. The name wins over the file's Event name; the
+// file's other permissions are added as for an existing event (another owner is skipped). A dry run creates
+// nothing and answers with a null `eventId`.
+export async function importNewEvent(
+  userId: string,
+  name: string,
+  file: EventFile,
+  options: Omit<ImportOptions, 'replace' | 'teamLanguages'>
+): Promise<{ eventId: string | null; summary: ImportSummary }> {
+  checkedSections(file, options);
+
+  const eventId = Bun.randomUUIDv7();
+  const named: EventFile = file.event ? { ...file, event: { ...file.event, name } } : file;
+  const summary = await sql
+    .begin(async (tx) => {
+      await insertEvent(tx, eventId, userId, name);
+      return await importInto(tx, eventId, userId, named, options);
+    })
+    .catch(dryRunSummary);
+
+  return { eventId: summary.saved ? eventId : null, summary };
+}
+
+// The checked sections the file has; a 400 when that leaves none.
+function checkedSections(file: EventFile, options: ImportOptions) {
   const sections = options.sections.filter((name) => file[name] !== undefined);
-  const has = (name: SectionName) => sections.includes(name);
-  const replace = options.replace ?? false;
 
   if (sections.length === 0) {
     throw badRequest('Choose at least one section of the file to import.');
   }
 
-  let summary: ImportSummary | undefined;
-
-  await sql
-    .begin(async (tx) => {
-      summary = await plan(tx, eventId, userId, file, { ...options, sections, replace }, has);
-
-      if (options.dryRun) {
-        throw new DryRun();
-      }
-
-      if (summary.lock.runInProgress) {
-        throw locked(IMPORT_LOCKED_RUN, { lock: summary.lock });
-      }
-
-      if (summary.lock.answerCount > 0) {
-        throw locked(importLockedAnswers(summary.lock.answerCount), { lock: summary.lock });
-      }
-
-      if (summary.missingLanguages.length > 0) {
-        const names = summary.missingLanguages.map((l) => `${l.name} (${l.code})`).join(', ');
-
-        throw conflict(`Choose a language for the teams on ${names}, which the file leaves out.`, {
-          missingLanguages: summary.missingLanguages,
-          languageChoices: summary.languageChoices
-        });
-      }
-
-      await apply(tx, eventId, userId, file, { ...options, sections, replace }, has);
-      summary.saved = true;
-    })
-    .catch((error) => {
-      if (!(error instanceof DryRun)) {
-        throw error;
-      }
-    });
-
-  return summary!;
+  return sections;
 }
 
-// Thrown to roll back a dry run.
-class DryRun extends Error {}
+// Plans the import inside the transaction and, unless it's a dry run (thrown as DryRun to roll back) or locked,
+// applies it.
+async function importInto(
+  tx: Tx,
+  eventId: string,
+  userId: string,
+  file: EventFile,
+  options: ImportOptions
+): Promise<ImportSummary> {
+  const sections = checkedSections(file, options);
+  const has = (name: SectionName) => sections.includes(name);
+  const replace = options.replace ?? false;
+  const summary = await plan(tx, eventId, userId, file, { ...options, sections, replace }, has);
+
+  if (options.dryRun) {
+    throw new DryRun(summary);
+  }
+
+  if (summary.lock.runInProgress) {
+    throw locked(IMPORT_LOCKED_RUN, { lock: summary.lock });
+  }
+
+  if (summary.lock.answerCount > 0) {
+    throw locked(importLockedAnswers(summary.lock.answerCount), { lock: summary.lock });
+  }
+
+  if (summary.missingLanguages.length > 0) {
+    const names = summary.missingLanguages.map((l) => `${l.name} (${l.code})`).join(', ');
+
+    throw conflict(`Choose a language for the teams on ${names}, which the file leaves out.`, {
+      missingLanguages: summary.missingLanguages,
+      languageChoices: summary.languageChoices
+    });
+  }
+
+  await apply(tx, eventId, userId, file, { ...options, sections, replace }, has);
+  summary.saved = true;
+
+  return summary;
+}
+
+// Thrown to roll back a dry run, carrying its summary.
+class DryRun extends Error {
+  constructor(readonly summary: ImportSummary) {
+    super('Dry run');
+  }
+}
+
+// A rolled-back dry run is no error: it answers with its summary.
+function dryRunSummary(error: unknown): ImportSummary {
+  if (error instanceof DryRun) {
+    return error.summary;
+  }
+
+  throw error;
+}
 
 interface Current {
   languages: { id: string; code: string; name: string }[];
