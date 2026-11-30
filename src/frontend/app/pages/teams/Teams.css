@@ -61,6 +61,11 @@
 }
 
 @media print {
+  /* Margins on every side of every page, whatever the browser's print dialog defaults to. */
+  @page {
+    margin: 0.75in;
+  }
+
   body > *:not(.TeamsPrint) {
     display: none !important;
   }
