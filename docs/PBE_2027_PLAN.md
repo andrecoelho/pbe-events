@@ -165,9 +165,12 @@ Replanned Nov 30 (details in the issues). In order:
 - [ ] #21 Grace period countdown, restart the timer at a custom value (auto-advance moved to #23).
 - [ ] #25 Pause also pauses the timer, with a synchronized resume; pause slide with editable text.
 - [ ] #94 Results: a live screen to project (or a Results item on the presenter), reveal/freeze, and a clearer chart.
+- → #101 Dropdowns in grid tables (listed under Phase 5): before #28, which reuses it as a multi-select.
 - [ ] #28 Judge grouping: assignments by questions (ranges and singles), teams and languages, edited under each judge on the Permissions page; judges see only their part (never team names); admin views (All, per judge, judges popover); coverage gaps. After #101 and #106.
 - [ ] #17 Keyboard shortcuts with a `?` overlay.
 - [ ] #8 Language-code colors in the grade table.
+
+Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Phase 3), #102, #105 (Phase 5), #103, #104 (Phase 6); then Phase 7 (#73, #74, #75, #76, #18, #77, #20, #22) and Phase 8 (#81, #82, #83, #84, #85, #80, #79). The PBE 2027 project board is sorted the same way.
 
 ## Phase 5 — Questions & data entry
 
@@ -204,7 +207,7 @@ Replanned Nov 30 (details in the issues). In order:
 
 - [ ] #91 The event file: parser and exporter, section checkboxes with a preview, add by default (languages by code, teams by name, questions and slides appended, permissions by email for existing accounts only), the lock and reset rule on the server, the questions page switched over, and YAML removed.
 - [ ] #92 Events list: an Import button that creates a new event (the importer is its owner), and an import icon on each event row to import into that event.
-- [ ] #101 Dropdowns in grid tables (question type, role): the list opens when the cell gets focus, arrows and typing pick; reusable as a multi-select for #28. _(Added in the Phase 4 replan.)_
+- [ ] #101 Dropdowns in grid tables (question type, role): the list opens when the cell gets focus, arrows and typing pick; reusable as a multi-select for #28, so it's done in Phase 4's order, before #28. _(Added in the Phase 4 replan.)_
 - [ ] #102 Insert a question in between (only before a run starts, with no answers).
 - [ ] #105 Reorder teams (not while the run is in progress or paused).
 
