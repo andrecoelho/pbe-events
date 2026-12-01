@@ -33,7 +33,9 @@ export function connectionText(team: TeamStatus, now = serverNow()) {
   const ago = seconds < 60 ? `${seconds} s ago` : `${Math.round(seconds / 60)} min ago`;
 
   return team.status === 'reconnecting'
-    ? `Reconnecting, last seen ${ago}`
+    ? team.leftPage
+      ? `Left the page ${ago}`
+      : `Reconnecting, last seen ${ago}`
     : `Offline since ${new Date(team.lastSeenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 
@@ -45,11 +47,23 @@ export function awayNow(team: TeamStatus, now = serverNow()) {
 
 interface AwayProps {
   team: TeamStatus;
+  // Away detection is on (#97).
+  awayDetection: boolean;
 }
 
 // Under a team's badge (#97): "away 0:12" while its page is away, else its counted time away once it has some.
-export function TeamAway({ team }: AwayProps) {
+// "left page" when its page closed the connection as it went away (closed, reloaded, navigated elsewhere) rather than
+// the connection dropping.
+export function TeamAway({ team, awayDetection }: AwayProps) {
   const away = awayNow(team, useServerNow(team.status === 'connected' && Boolean(team.awaySince), 1000));
+
+  if (team.status === 'reconnecting' && team.leftPage) {
+    return <span className='text-xs font-semibold text-error whitespace-nowrap'>left page</span>;
+  }
+
+  if (!awayDetection) {
+    return null;
+  }
 
   if (away) {
     return <span className='text-xs font-semibold text-warning whitespace-nowrap'>away {away}</span>;

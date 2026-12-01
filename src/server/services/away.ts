@@ -34,8 +34,10 @@ export async function recordAbsence(teamId: string, startedAt: number, endedAt: 
     const awayMs = endedAt - from;
     const countedMs = countedAwayMs(awayMs, gracePeriod);
 
+    // Nothing when the team is gone (deleted while its page was still sending).
     await tx`
-      INSERT INTO team_away (team_id, away_ms, last_ended_at) VALUES (${teamId}, ${countedMs}, ${endedAt})
+      INSERT INTO team_away (team_id, away_ms, last_ended_at)
+      SELECT id, ${countedMs}, ${endedAt} FROM teams WHERE id = ${teamId}
       ON CONFLICT (team_id) DO UPDATE SET away_ms = team_away.away_ms + ${countedMs}, last_ended_at = ${endedAt}
     `;
 

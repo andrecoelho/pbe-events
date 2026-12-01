@@ -230,7 +230,8 @@ export class LiveClient {
       .join(', ');
   }
 
-  close() {
-    this.ws.close();
+  // `code`: 1001 ("going away") as a browser sends when its page is closed, reloaded or navigated elsewhere.
+  close(code?: number) {
+    this.ws.close(code);
   }
 }

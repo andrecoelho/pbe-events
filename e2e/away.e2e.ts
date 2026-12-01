@@ -131,6 +131,11 @@ test.describe('an absence survives the team page going away', () => {
       }
 
       await eagles.close({ runBeforeUnload: true });
+      // The page closed its connection as it went away: the Run page says so, rather than "reconnecting". (Playwright's
+      // WebKit keeps a closed page's connection open until the test ends, so only Chromium checks it.)
+      if (browserName !== 'webkit') {
+        await expect(host.page.getByText('left page', { exact: true })).toBeVisible();
+      }
       await waitMs(host.page, 2500);
 
       // Opened in a tab that's in front, as a person would.

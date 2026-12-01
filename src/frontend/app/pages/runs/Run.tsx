@@ -375,7 +375,7 @@ export const Run = () => {
                             </span>
                           )}
                         </TeamMenu>
-                        {snap.settings.awayDetection && <TeamAway team={team} />}
+                        <TeamAway team={team} awayDetection={snap.settings.awayDetection} />
                       </div>
                     );
                   })}

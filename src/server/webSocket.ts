@@ -145,6 +145,9 @@ type PromptItem = Extract<ActiveItem, { type: 'question'; phase: 'prompt' }>;
 // A team whose socket dropped shows as reconnecting this long (its page keeps retrying), then offline (#48).
 const RECONNECTING_MS = 2 * 60_000;
 
+// The close code a browser sends when its page goes away: closed, reloaded or navigated elsewhere.
+const GOING_AWAY_CLOSE_CODE = 1001;
+
 // While a question's timer runs, its state is re-sent this often, in case a page missed a message (#47).
 const RESEND_MS = 5000;
 
@@ -178,6 +181,9 @@ export class WebSocketServer {
   // which is dropped when nobody is connected.
   private teamLastSeen = new Map<string, Map<string, number>>();
   private teamOfflineTimers = new Map<string, NodeJS.Timeout>();
+  // Teams (`eventId:teamId`) whose page closed its connection itself, as a page does when it's closed, reloaded or
+  // navigated away (close code 1001, "going away"), rather than the connection dropping. Until they're back.
+  private teamsLeftPage = new Set<string>();
   private server: Bun.Server<WebsocketData> | null = null;
   // Host, judge and presenter sockets by session id, so they can be closed when the session ends.
   private sessionSockets = new Map<string, Set<ServerWebSocket<SignedInWebsocketData>>>();
@@ -535,6 +541,7 @@ export class WebSocketServer {
 
         this.markTeamSeen(eventId, id);
         this.clearOfflineTimer(`${eventId}:${id}`);
+        this.teamsLeftPage.delete(`${eventId}:${id}`);
 
         this.server?.publish(
           `${eventId}:hosts`,
@@ -550,7 +557,7 @@ export class WebSocketServer {
   };
 
   // Called when a WebSocket connection is closed
-  private handleClose = async (ws: ServerWebSocket<WebsocketData>) => {
+  private handleClose = async (ws: ServerWebSocket<WebsocketData>, code?: number) => {
     const { role } = ws.data;
 
     if (role === 'error') {
@@ -584,7 +591,7 @@ export class WebSocketServer {
     // A socket the same device replaced (a reload) closes after its replacement took over: leave that alone.
     if (this.isTeamWebSocket(ws)) {
       if (connection.teams.get(ws.data.id) === ws) {
-        this.teamDisconnected(connection, ws);
+        this.teamDisconnected(connection, ws, code);
       }
     }
 
@@ -603,8 +610,8 @@ export class WebSocketServer {
   }
 
   // The team's socket is going away: it's reconnecting for a while (its page keeps retrying), or offline when
-  // its device was released.
-  private teamDisconnected(connection: EventConnection, ws: ServerWebSocket<TeamWebsocketData>) {
+  // its device was released. `code`: how it closed; 1001 means its page went away (closed, reloaded, navigated).
+  private teamDisconnected(connection: EventConnection, ws: ServerWebSocket<TeamWebsocketData>, code?: number) {
     const { eventId } = connection;
     const { id, number } = ws.data;
 
@@ -614,10 +621,15 @@ export class WebSocketServer {
     this.markTeamSeen(eventId, id);
 
     const status: TeamConnectionStatus = ws.data.released ? 'offline' : 'reconnecting';
+    const key = `${eventId}:${id}`;
+
+    if (!ws.data.released && code === GOING_AWAY_CLOSE_CODE) {
+      this.teamsLeftPage.add(key);
+    } else {
+      this.teamsLeftPage.delete(key);
+    }
 
     this.publishTeamConnection(eventId, id, number, status);
-
-    const key = `${eventId}:${id}`;
 
     this.clearOfflineTimer(key);
 
@@ -634,7 +646,7 @@ export class WebSocketServer {
       );
     }
 
-    console.log(`Team ${number} disconnected for event`, eventId, id);
+    console.log(`Team ${number} disconnected for event`, eventId, id, `(close code ${code ?? 'none'})`);
   }
 
   // Called when a WebSocket message is received
@@ -909,7 +921,12 @@ export class WebSocketServer {
 
     this.server?.publish(
       `${eventId}:hosts`,
-      encode({ type: 'TEAM_STATUS', teams: [{ id, number, status, lastSeenAt, awaySince: null }] })
+      encode({
+        type: 'TEAM_STATUS',
+        teams: [
+          { id, number, status, lastSeenAt, awaySince: null, leftPage: this.teamsLeftPage.has(`${eventId}:${id}`) }
+        ]
+      })
     );
   }
 
@@ -923,6 +940,7 @@ export class WebSocketServer {
       joinCode: team.join_code,
       hasDevice: team.has_device,
       ...this.teamConnection(connection.eventId, team.id),
+      leftPage: this.teamsLeftPage.has(`${connection.eventId}:${team.id}`),
       awaySince: connection.awaySince.get(team.id) ?? null
     };
   }
@@ -1208,6 +1226,8 @@ export class WebSocketServer {
     } else {
       // Already disconnected: it won't be back on that device, so it's offline now rather than reconnecting.
       const key = `${eventId}:${teamId}`;
+
+      this.teamsLeftPage.delete(key);
 
       if (this.clearOfflineTimer(key)) {
         const team = await getTeam(eventId, teamId);

@@ -27,6 +27,8 @@ export interface TeamStatus {
   // Away detection (#97): since when its page is away (server time, ms), or null; its counted time away (ms).
   awaySince?: number | null;
   awayMs?: number;
+  // Not connected because its page went away (closed, reloaded, navigated elsewhere), not a dropped connection.
+  leftPage?: boolean;
 }
 
 export type Question = RunQuestion;

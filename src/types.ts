@@ -132,6 +132,9 @@ export type TeamStatusUpdate = {
   // and its counted time away in the run (ms beyond each absence's grace period).
   awaySince?: number | null;
   awayMs?: number;
+  // Not connected because its page closed the connection as it went away (closed, reloaded, navigated elsewhere),
+  // rather than the connection dropping.
+  leftPage?: boolean;
 };
 
 // One absence the team page reported (#97), as the team is told about it: how long it was away, how much of that

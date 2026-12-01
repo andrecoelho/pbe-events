@@ -69,6 +69,29 @@ describe.skipIf(!hasLocalDatabase)('live run: teams', () => {
     expect(replacement.cookie).not.toBe(teamCookies[0]);
   });
 
+  test('a team whose page went away (close code 1001) shows as having left the page, until it is back', async () => {
+    const { host, teams, event, reconnectTeam } = await open({ teams: 2 });
+    const [eagles, lions] = event.teams;
+    const status = (id: string) => (m: { teams: { id: string; status?: string }[] }) =>
+      m.teams.some((t) => t.id === id && t.status === 'reconnecting');
+
+    // Closed, reloaded or navigated away: the page says it's going away.
+    teams[0]!.close(1001);
+    expect((await host.waitFor('TEAM_STATUS', status(eagles!.id))).teams[0]).toMatchObject({ leftPage: true });
+
+    // A dropped connection says nothing of the kind.
+    teams[1]!.close();
+    expect((await host.waitFor('TEAM_STATUS', status(lions!.id))).teams[0]).toMatchObject({ leftPage: false });
+
+    // Back: no longer.
+    host.mark();
+    await reconnectTeam(1);
+    const back = await host.waitFor('TEAM_STATUS', (m) =>
+      m.teams.some((t) => t.id === eagles!.id && t.status === 'connected')
+    );
+    expect(back.teams[0]).toMatchObject({ leftPage: false });
+  });
+
   test('a new join code replaces the old one; the joined device stays connected', async () => {
     const { host, teams, event, openQuestion } = await open({ teams: 1 });
     const team = event.teams[0]!;

@@ -136,7 +136,7 @@ On with the run's `awayDetection` setting. A team page is away while its tab is 
 
 ## Team connection status (#48)
 
-`TEAM_STATUS` gives each team's `status` and `lastSeenAt` (server time, ms; null if not seen since the server started): `connected`; `reconnecting` for 2 minutes after its socket drops (its page keeps retrying); then `offline`. A released device goes `offline` at once. The Run screen colors the badges (amber, pulsing, for reconnecting) and each team's menu says "Connected", "Reconnecting, last seen 20 s ago" or "Offline since 10:42". Last-seen times live in the server's memory, so a restart forgets them.
+`TEAM_STATUS` gives each team's `status` and `lastSeenAt` (server time, ms; null if not seen since the server started): `connected`; `reconnecting` for 2 minutes after its socket drops (its page keeps retrying); then `offline`. A released device goes `offline` at once. The Run screen colors the badges (amber, pulsing, for reconnecting) and each team's menu says "Connected", "Reconnecting, last seen 20 s ago" or "Offline since 10:42". Last-seen times live in the server's memory, so a restart forgets them. A team whose page closed its connection as it went away (close code 1001: the page was closed, reloaded or navigated elsewhere) rather than the connection dropping has `leftPage: true` until it's back; the Run screen shows "left page" and "Left the page 20 s ago" instead of reconnecting. The server logs each team's close code.
 
 ## Sessions and security
 
