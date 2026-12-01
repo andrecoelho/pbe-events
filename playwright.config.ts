@@ -23,8 +23,15 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' } },
-    // No trace: recording one makes WebKit about ten times slower.
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, grep: /@team/ }
+    // No trace: recording one makes WebKit about ten times slower. Even so, WebKit on CI's Linux runners takes
+    // several times as long as Chromium, hence the longer limits.
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      grep: /@team/,
+      timeout: 90_000,
+      expect: { timeout: 15_000 }
+    }
   ],
   webServer: {
     command: 'bun src/server/index.ts',
