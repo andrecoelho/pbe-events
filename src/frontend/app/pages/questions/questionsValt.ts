@@ -30,13 +30,18 @@ export interface Question {
   answered: boolean;
   // A person graded any of its answers (#106), which locks the answer key too.
   graded: boolean;
+  // How many teams answered it (#96).
+  answerCount: number;
   // Who graded it: every answer has a grader; the graders in the order they started (null: unknown); the last time.
   fullyGraded: boolean;
   graders: (string | null)[];
   lastGradedAt: string | null;
 }
 
-export type GradingState = Pick<Question, 'answered' | 'graded' | 'fullyGraded' | 'graders' | 'lastGradedAt'>;
+export type GradingState = Pick<
+  Question,
+  'answered' | 'graded' | 'answerCount' | 'fullyGraded' | 'graders' | 'lastGradedAt'
+>;
 
 // Why questions can't be added, deleted or moved (#95): the run is in progress or paused, or teams have answered.
 export interface Freeze {
@@ -211,6 +216,7 @@ export class QuestionsValt {
       if (inStore) {
         inStore.answered = question.answered;
         inStore.graded = question.graded;
+        inStore.answerCount = question.answerCount;
         inStore.fullyGraded = question.fullyGraded;
         inStore.graders = question.graders;
         inStore.lastGradedAt = question.lastGradedAt;
@@ -292,6 +298,7 @@ export class QuestionsValt {
         translations,
         answered: false,
         graded: false,
+        answerCount: 0,
         fullyGraded: false,
         graders: [],
         lastGradedAt: null
@@ -372,6 +379,24 @@ export class QuestionsValt {
   /**
    * Delete a question
    */
+  // Clears every judge's points and grader on the question (#96), so its answer key can be corrected again.
+  async clearGrades(question: Snapshot<Question>): Promise<Outcome> {
+    const result = await this.api(`/api/questions/${question.id}/grades`, { method: 'DELETE' });
+
+    await this.refreshFreeze();
+
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  }
+
+  // Deletes the question's answers and grades (#96): it can be edited again.
+  async clearAnswers(question: Snapshot<Question>): Promise<Outcome> {
+    const result = await this.api(`/api/questions/${question.id}/answers`, { method: 'DELETE' });
+
+    await this.refreshFreeze();
+
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  }
+
   async deleteQuestion(question: Snapshot<Question>): Promise<Outcome> {
     const result = await this.api(`/api/questions/${question.id}`, { method: 'DELETE' });
 

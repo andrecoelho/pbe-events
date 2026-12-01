@@ -9,8 +9,10 @@ import {
   openRunPage,
   questionHeading,
   RunHost,
+  signedInPage,
   test
 } from './helpers';
+import type { Page } from '@playwright/test';
 
 test('auto-grades show on the Grade page; a judge grades; Results show the right totals', async ({
   browser,
@@ -137,3 +139,52 @@ test('an answered question can’t be edited on the Questions page; an unanswere
   await expect(presenter.getByText('Name Daniel’s three friends and Daniel.')).toBeVisible();
   await expect(eagles.getByText('Name Daniel’s three friends and Daniel.')).toBeVisible();
 });
+
+test(
+  'clearing a question’s answers empties the team’s answer box; clearing its grades reaches the judge (#96)',
+  { tag: '@team' },
+  async ({ browser, event }) => {
+    const host = new RunHost(await openRunPage(browser, event));
+    const eagles = await joinAsTeam(browser, event, 1);
+    const answerBox = eagles.getByPlaceholder('Type your answer here...');
+    const answered = (n: number) => host.page.getByText(`${n} answered`, { exact: true });
+    const confirm = (page: Page, text: string | RegExp) =>
+      page.getByRole('dialog').filter({ hasText: text }).getByRole('button', { name: 'Confirm' });
+
+    await host.start();
+    await host.goTo(1, 'prompt');
+    await answerBox.fill('Seven days');
+    await expect(answered(1)).toBeVisible();
+
+    // The Run page clears the question on screen: the team's box empties and it can answer afresh.
+    await host.page.getByRole('button', { name: 'Clear Answers' }).click();
+    await confirm(host.page, '1 team’s answer is deleted').click();
+    await expect(answered(0)).toBeVisible();
+    await expect(answerBox).toHaveValue('');
+    await answerBox.fill('Ten days');
+    await expect(answered(1)).toBeVisible();
+
+    // Question 1 locks when the host moves on; the owner grades it on the Grade page, a judge watches.
+    await host.goTo(2, 'reading');
+    const judge = await openGradePage(browser, event);
+    const owner = await signedInPage(browser, event.owner, `/events/${event.id}/grade`);
+    const gradedBy = (page: Page) => page.getByLabel('Graded by', { exact: true });
+    await owner.getByRole('button', { name: 'Mark Answer as Correct' }).click();
+    await expect(gradedBy(judge)).toHaveText(/^Graded by Test/);
+
+    // Only owners and admins can clear grades.
+    await expect(judge.getByRole('button', { name: 'Clear Grades' })).toHaveCount(0);
+    await owner.getByRole('button', { name: 'Clear Grades' }).click();
+    await confirm(owner, 'Judges will need to grade question 1 again').click();
+    await expect(gradedBy(judge)).toHaveText('Not graded yet');
+    await expect(judge.getByRole('spinbutton')).toHaveValue('');
+
+    // The Questions page clears the answers too: question 1 is editable again.
+    const questions = await openEventPage(browser, event, 'questions');
+    await expect(questions.getByLabel(/^Answered: only the answer key can be corrected/)).toBeVisible();
+    await questions.getByRole('button', { name: 'Clear question 1’s answers' }).click();
+    await confirm(questions, '1 team’s answer is deleted').click();
+    await expect(questions.getByLabel(/^Answered:/)).toHaveCount(0);
+    await expect(judge.getByRole('spinbutton')).toHaveCount(0);
+  }
+);

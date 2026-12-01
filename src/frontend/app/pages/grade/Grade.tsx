@@ -9,6 +9,8 @@ import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
 import './Grade.css';
 import { toast } from '@/frontend/components/Toast';
+import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { clearGradesQuestion } from '@/frontend/app/clearQuestion';
 
 const init = () => {
   const url = new URL(window.location.href);
@@ -125,6 +127,22 @@ const init = () => {
     }
   };
 
+  const handleClearGrades = async () => {
+    const question = gradeValt.store.selectedQuestion;
+
+    if (!question || !(await confirmModal.open(clearGradesQuestion(question.number)))) {
+      return;
+    }
+
+    const result = await gradeValt.clearQuestionGrades(question.id);
+
+    toast.show(
+      result.ok
+        ? { message: `Question ${question.number}’s grades are cleared.`, type: 'success' }
+        : { message: `Couldn’t clear the grades. ${result.error}`, type: 'error' }
+    );
+  };
+
   const handleReconnect = () => {
     gradeValt.connect();
   };
@@ -141,6 +159,7 @@ const init = () => {
     handleConfirmAuto,
     handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
+    handleClearGrades,
     handleReconnect
   };
 };
@@ -158,6 +177,7 @@ export const Grade = () => {
     handleConfirmAuto,
     handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
+    handleClearGrades,
     handleReconnect
   } = useMemo(init, []);
 
@@ -182,6 +202,10 @@ export const Grade = () => {
   const pendingAuto = Object.values(selectedQuestion?.answers ?? {}).filter(
     (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null && !answer.grader
   ).length;
+  // Judges' points or graders on the open question, which an owner or admin can clear (#96).
+  const hasGrades = Object.values(selectedQuestion?.answers ?? {}).some(
+    (answer) => answer.answerId && (answer.points !== null || answer.grader)
+  );
   // True when the team's Fill in the blank answer only matched its key once accents were ignored.
   const accentsDiffer = (languageCode: string | null, answerText: string | null) => {
     const key = selectedQuestion?.translations.find((t) => t.languageCode === languageCode)?.answer;
@@ -493,6 +517,16 @@ export const Grade = () => {
         )}
 
         <div className='flex gap-2'>
+          {snap.canClearGrades && hasGrades && (
+            <button
+              className='btn btn-outline btn-error'
+              disabled={snap.connectionState !== 'connected'}
+              onClick={handleClearGrades}
+            >
+              <Icon name='arrow-path' className='size-4' />
+              Clear Grades
+            </button>
+          )}
           {pendingAuto > 0 && (
             <button className='btn btn-info' disabled={!readyToGrade} onClick={handleConfirmAllAuto}>
               <Icon name='check' className='size-4' />

@@ -1,4 +1,4 @@
-// The admin audit log (#61): every action taken from the admin page.
+// The admin audit log (#61): every action taken from the admin page, and clearing a question’s answers or grades (#96).
 import { sql } from 'bun';
 
 import type { AuditAction } from '@/types';

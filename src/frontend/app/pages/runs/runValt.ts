@@ -199,6 +199,13 @@ export class RunValt {
     return result.ok ? ({ ok: true } as const) : ({ ok: false, error: result.error } as const);
   };
 
+  // Deletes one question's answers and grades (#96). The server tells every open page (QUESTION_CHANGED, ACTIVE_ITEM).
+  clearQuestionAnswers = async (questionId: string): Promise<Outcome> => {
+    const result = await api(`/api/questions/${questionId}/answers`, { method: 'DELETE' });
+
+    return result.ok ? ({ ok: true } as const) : ({ ok: false, error: result.error } as const);
+  };
+
   eraseAllAnswers = async (): Promise<Outcome> => {
     const result = await api(`/api/events/${this.store.eventId}/answers/reset`, { method: 'POST' });
 

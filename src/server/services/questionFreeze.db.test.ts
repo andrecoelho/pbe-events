@@ -62,8 +62,8 @@ describe.skipIf(!hasLocalDatabase)('question freeze', () => {
 
     const notGraded = { graded: false, fullyGraded: false, graders: [], lastGradedAt: null };
     expect(await answerStates(eventId)).toEqual({
-      [tf]: { answered: true, ...notGraded },
-      [p]: { answered: false, ...notGraded }
+      [tf]: { answered: true, answerCount: 1, ...notGraded },
+      [p]: { answered: false, answerCount: 0, ...notGraded }
     });
   });
 
@@ -84,6 +84,7 @@ describe.skipIf(!hasLocalDatabase)('question freeze', () => {
     expect((await answerStates(eventId))[tf]).toEqual({
       answered: true,
       graded: true,
+      answerCount: 1,
       fullyGraded: true,
       graders: ['Maria Silva'],
       lastGradedAt: expect.any(Date)

@@ -1,4 +1,5 @@
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
+import { clearAnswersQuestion } from '@/frontend/app/clearQuestion';
 import { isQuestionGraded } from '@/grading';
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
 import { RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
@@ -110,6 +111,30 @@ const init = () => {
     );
   };
 
+  // One question's answers (#96): the question can be edited again and teams can answer it afresh once unlocked.
+  const handleClearQuestionAnswers = async () => {
+    const activeItem = valt.store.run.activeItem;
+
+    if (activeItem?.type !== 'question' || activeItem.phase === 'reading') {
+      return;
+    }
+
+    const count = Object.values(activeItem.answers).filter((answer) => answer.answerId != null).length;
+    const confirmed = await confirmModal.open(clearAnswersQuestion(activeItem.number, count));
+
+    if (!confirmed) {
+      return;
+    }
+
+    const result = await valt.clearQuestionAnswers(activeItem.id);
+
+    toast.show(
+      result.ok
+        ? { message: `Question ${activeItem.number}’s answers are cleared.`, type: 'success' }
+        : { message: `Couldn’t clear the answers. ${result.error}`, type: 'error' }
+    );
+  };
+
   const handlePreviousEvent = async () => {
     valt.previous();
   };
@@ -167,6 +192,7 @@ const init = () => {
     handleBackToStart,
     handleUnlockAllQuestions,
     handleEraseAllAnswers,
+    handleClearQuestionAnswers,
     handlePreviousEvent,
     handleNextEvent,
     handleLockQuestion,
@@ -189,6 +215,7 @@ export const Run = () => {
     handleBackToStart,
     handleUnlockAllQuestions,
     handleEraseAllAnswers,
+    handleClearQuestionAnswers,
     handlePreviousEvent,
     handleNextEvent,
     handleLockQuestion,
@@ -541,6 +568,17 @@ export const Run = () => {
                   <Icon name='lock-open' variant='solid' className='size-6 text-indigo-400' />
                 </button>
               )}
+
+            {isConnected && answeredCount !== null && answeredCount > 0 && (
+              <button
+                className='btn btn-outline tooltip tooltip-neutral font-normal border-error'
+                data-tip='Clear Answers'
+                aria-label='Clear Answers'
+                onClick={handleClearQuestionAnswers}
+              >
+                <Icon name='trash' className='size-6 text-error' />
+              </button>
+            )}
           </div>
 
           {snap.connectionState === 'connecting' && (

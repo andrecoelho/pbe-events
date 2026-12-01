@@ -1,12 +1,13 @@
 // Grading in a live run (#78): automatic grades for True/False and Fill in the blank (#64), a judge's points
 // winning over them, results adding up (#27), challenges, a corrected answer key regrading (#95), and who graded
-// each answer (#106). See liveRun.db.test.ts.
+// each answer (#106), and clearing one question's grades or answers (#96). See liveRun.db.test.ts.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
 import { LiveClient } from '@/server/testing/liveClient';
 import { isItem, openLiveRun, type LiveRun } from '@/server/testing/liveRun';
 import { startTestServer, type TestServer } from '@/server/testing/testServer';
 import type { RunQuestion } from '@/types';
+import { sql } from 'bun';
 
 describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
   let server: TestServer;
@@ -313,6 +314,150 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
       expect(await beingGraded()).toBe(1);
     } finally {
       judge2.close();
+    }
+  });
+
+  // The admin audit log's entries for one question (#96).
+  const auditEntries = (questionId: string) => sql`
+    SELECT action, user_email, details FROM admin_audit_log WHERE details->>'questionId' = ${questionId} ORDER BY id
+  `;
+
+  test('clearing a question’s grades (#96): judges grade it again and its key can be corrected', async () => {
+    run = await openLiveRun(server.url, { teams: 2 });
+    const { host, presenter, judge, judgeApi, owner, admin, event, baseUrl } = run;
+    const q5 = event.questionIds[4]!;
+    const results = await LiveClient.connect(baseUrl, 'results', { eventId: event.id, cookie: owner.cookie });
+
+    try {
+      // The key says Nebuchadnezzar. The judge gives team 1 a point and marks the question graded.
+      await answerAll(5, ['Nebuchadrezzar', 'Nebuchadnezzar']);
+      const { data } = await judgeApi.get<{ questions: RunQuestion[] }>(`/api/events/${event.id}/answers`);
+      const answerIds = event.teams
+        .slice(0, 2)
+        .map((t) => data.questions.find((q) => q.id === q5)!.answers[t.id]!.answerId!);
+      await judge.ok({ type: 'UPDATE_POINTS', answerId: answerIds[0]!, points: 1 });
+      await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q5, answerIds });
+      expect(await grades(5)).toEqual([
+        ['Nebuchadrezzar', 0, 1],
+        ['Nebuchadnezzar', 1, null]
+      ]);
+      expect((await owner.patch(`/api/questions/translations/${q5}-en`, { answer: 'Nebuchadrezzar' })).status).toBe(
+        423
+      );
+
+      // Judges can't clear grades; owners and admins can. The Grade page learns which it is.
+      expect((await judgeApi.get(`/api/events/${event.id}/answers`)).data.canClearGrades).toBe(false);
+      expect((await admin.get(`/api/events/${event.id}/answers`)).data.canClearGrades).toBe(true);
+      expect((await judgeApi.delete(`/api/questions/${q5}/grades`)).status).toBe(403);
+      expect((await owner.delete('/api/questions/no-such-question/grades')).status).toBe(404);
+
+      for (const c of [host, presenter, judge, results]) c.mark();
+      const cleared = await admin.delete(`/api/questions/${q5}/grades`);
+      expect(cleared).toMatchObject({ status: 200, data: { cleared: 2 } });
+
+      // Open Grade and Run pages get the question again with its grades gone; the answers and automatic points stay.
+      const ungraded = (question: RunQuestion | null) =>
+        Object.values(question?.answers ?? {}).every((a) => a.points === null && a.grader === null) &&
+        Object.values(question?.answers ?? {}).filter((a) => a.answerId).length === 2;
+      for (const c of [host, judge]) {
+        await c.waitFor('QUESTION_CHANGED', (m) => m.questionId === q5 && ungraded(m.question));
+      }
+      // The question is on screen: every page gets it again.
+      await presenter.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q5, 'prompt', (i) => 'answers' in i && Object.values(i.answers).every((a) => a.points === null))
+      );
+      await results.waitFor('RESULTS_CHANGED');
+      expect(await grades(5)).toEqual([
+        ['Nebuchadrezzar', 0, null],
+        ['Nebuchadnezzar', 1, null]
+      ]);
+      expect((await owner.get(`/api/events/${event.id}/questions`)).data.questions[q5]).toMatchObject({
+        answered: true,
+        graded: false
+      });
+
+      // The key can be corrected again, which regrades it.
+      expect((await owner.patch(`/api/questions/translations/${q5}-en`, { answer: 'Nebuchadrezzar' })).status).toBe(
+        200
+      );
+      expect((await grades(5)).map(([, auto]) => auto)).toEqual([1, 0]);
+
+      expect(await auditEntries(q5)).toEqual([
+        {
+          action: 'question.clear_grades',
+          user_email: event.admin.email,
+          details: { questionId: q5, questionNumber: 5, answers: 2 }
+        }
+      ]);
+    } finally {
+      results.close();
+    }
+  });
+
+  test('clearing a question’s answers (#96): teams drop them, the question can be edited and answered again', async () => {
+    run = await openLiveRun(server.url, { teams: 2 });
+    const { host, judge, judgeApi, owner, event, baseUrl, teams } = run;
+    const q1 = event.questionIds[0]!;
+    const team1 = event.teams[0]!;
+    const results = await LiveClient.connect(baseUrl, 'results', { eventId: event.id, cookie: owner.cookie });
+
+    try {
+      await answerAll(1, ['Ten days', 'Seven']);
+      const { data } = await judgeApi.get<{ questions: RunQuestion[] }>(`/api/events/${event.id}/answers`);
+      await judge.ok({
+        type: 'UPDATE_POINTS',
+        answerId: data.questions.find((q) => q.id === q1)!.answers[team1.id]!.answerId!,
+        points: 2
+      });
+      expect(await totals()).toEqual([
+        [1, 2],
+        [2, 0],
+        [3, 0]
+      ]);
+      expect((await owner.patch(`/api/questions/${q1}`, { seconds: 45 })).status).toBe(423);
+
+      // Owners and admins only.
+      expect((await judgeApi.delete(`/api/questions/${q1}/answers`)).status).toBe(403);
+
+      for (const c of [host, judge, results, ...teams]) c.mark();
+      expect(await owner.delete(`/api/questions/${q1}/answers`)).toMatchObject({ status: 200, data: { cleared: 2 } });
+
+      // Every team's screen drops its saved answer; the Run and Grade pages get the question without answers.
+      for (const [i, team] of teams.entries()) {
+        const id = event.teams[i]!.id;
+        await team.waitFor(
+          'ACTIVE_ITEM',
+          isItem(q1, 'prompt', (item) => 'answers' in item && !item.answers[id]?.answerId)
+        );
+      }
+      const unanswered = (question: RunQuestion | null) =>
+        question !== null && Object.values(question.answers).every((a) => a.answerId === null);
+      for (const c of [host, judge]) {
+        await c.waitFor('QUESTION_CHANGED', (m) => m.questionId === q1 && unanswered(m.question));
+      }
+      await results.waitFor('RESULTS_CHANGED');
+      expect(await grades(1)).toEqual([]);
+      expect(await totals()).toEqual([
+        [1, 0],
+        [2, 0],
+        [3, 0]
+      ]);
+
+      // The question can be edited again, and teams can answer it afresh (it's still open).
+      expect((await owner.patch(`/api/questions/${q1}`, { seconds: 45 })).status).toBe(200);
+      await teams[1]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Ten days' });
+      expect(await grades(1)).toEqual([['Ten days', null, null]]);
+
+      expect(await auditEntries(q1)).toEqual([
+        {
+          action: 'question.clear_answers',
+          user_email: event.owner.email,
+          details: { questionId: q1, questionNumber: 1, answers: 2 }
+        }
+      ]);
+    } finally {
+      results.close();
     }
   });
 });

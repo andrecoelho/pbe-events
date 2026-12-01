@@ -25,9 +25,25 @@ interface TeamStore {
   activeItem: ActiveItem | null;
   gracePeriod: number;
   answer: string | null;
+  // Goes up when the open question's saved answer is gone (the host cleared its answers, #96), so the answer inputs
+  // start empty again.
+  answerResets: number;
   runStatus: 'not_started' | 'in_progress' | 'paused' | 'completed';
   languages?: Record<string, { id: string; code: string; name: string }>;
   connectionState: WebSocketStatus;
+}
+
+// The same open question no longer has the team's saved answer: its answers were cleared (#96).
+function answerCleared(previous: ActiveItem | null, next: ActiveItem | null, teamId: string) {
+  return (
+    previous?.type === 'question' &&
+    previous.phase === 'prompt' &&
+    next?.type === 'question' &&
+    next.phase === 'prompt' &&
+    previous.id === next.id &&
+    Boolean(previous.answers[teamId]?.answerId) &&
+    !next.answers[teamId]?.answerId
+  );
 }
 
 export class TeamValt {
@@ -38,6 +54,7 @@ export class TeamValt {
     this.store = proxy({
       activeItem: null,
       answer: null,
+      answerResets: 0,
       gracePeriod: 0,
       runStatus: 'not_started',
       connectionState: 'init'
@@ -104,6 +121,10 @@ export class TeamValt {
 
         break;
       case 'ACTIVE_ITEM':
+        if (answerCleared(this.store.activeItem, message.activeItem, this.store.team?.id ?? '')) {
+          this.store.answerResets++;
+        }
+
         this.store.activeItem = message.activeItem;
         this.store.answer = null;
 

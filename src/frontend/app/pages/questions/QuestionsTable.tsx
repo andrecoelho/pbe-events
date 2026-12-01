@@ -1,4 +1,5 @@
 import { formatGradedTime } from '@/frontend/app/pages/grade/gradingText';
+import { clearAnswersQuestion, clearGradesQuestion } from '@/frontend/app/clearQuestion';
 import { graderName, graderShortName } from '@/grading';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
@@ -160,6 +161,18 @@ export const QuestionsTable = memo(() => {
     }
   };
 
+  const handleClearGrades = async (question: Snapshot<Question>) => {
+    if (await confirmModal.open(clearGradesQuestion(question.number))) {
+      reportFailure(await valt.clearGrades(question));
+    }
+  };
+
+  const handleClearAnswers = async (question: Snapshot<Question>) => {
+    if (await confirmModal.open(clearAnswersQuestion(question.number, question.answerCount))) {
+      reportFailure(await valt.clearAnswers(question));
+    }
+  };
+
   const renderCell = (
     question: Snapshot<Question>,
     questionIndex: number,
@@ -225,6 +238,22 @@ export const QuestionsTable = memo(() => {
             {editing?.key === key ? null : <span className='number'>{text}</span>}
             {question.answered && editing?.key !== key && <FrozenMark graded={question.graded} />}
             {question.graded && editing?.key !== key && <GradedMark question={question} />}
+            {question.answered && editing?.key !== key && (
+              <div className='flex'>
+                {question.graded && (
+                  <ClearButton
+                    label={`Clear question ${question.number}’s grades`}
+                    icon='arrow-path'
+                    onClick={() => handleClearGrades(question)}
+                  />
+                )}
+                <ClearButton
+                  label={`Clear question ${question.number}’s answers`}
+                  icon='x-circle'
+                  onClick={() => handleClearAnswers(question)}
+                />
+              </div>
+            )}
             {!frozen && editing?.key !== key && (
               <button
                 type='button'
@@ -325,7 +354,7 @@ QuestionsTable.displayName = 'QuestionsTable';
 const FrozenMark = ({ graded }: { graded: boolean }) => {
   const tip = graded
     ? 'Answered and graded: read-only. To correct its answer key, clear its grades, then grade it again.'
-    : 'Answered: only the answer key can be corrected. Erase its answers to change the rest.';
+    : 'Answered: only the answer key can be corrected. Clear its answers to change the rest.';
 
   return (
     <span className='tooltip tooltip-right tooltip-neutral text-base-content/60' data-tip={tip} aria-label={tip}>
@@ -333,6 +362,27 @@ const FrozenMark = ({ graded }: { graded: boolean }) => {
     </span>
   );
 };
+
+// Under an answered question's lock (#96): clear its grades (graded rows) or its answers.
+const ClearButton = ({
+  label,
+  icon,
+  onClick
+}: {
+  label: string;
+  icon: 'arrow-path' | 'x-circle';
+  onClick: () => void;
+}) => (
+  <button
+    type='button'
+    className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-right tooltip-neutral'
+    data-tip={label}
+    aria-label={label}
+    onClick={onClick}
+  >
+    <Icon name={icon} className='size-3.5' />
+  </button>
+);
 
 // Under the lock of a graded question (#106): who graded it and when.
 const GradedMark = ({

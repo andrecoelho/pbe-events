@@ -259,7 +259,8 @@ export const TeamQuestionPrompt = () => {
           {translation.prompt}
         </div>
       )}
-      <div>
+      {/* A new key when the host clears the answers (#96): the inputs start empty again. */}
+      <div key={snap.answerResets}>
         {activeItem.questionType === 'P' && <GeneralAnswer />}
         {activeItem.questionType === 'TF' && <TrueFalseAnswer />}
         {activeItem.questionType === 'FB' && (

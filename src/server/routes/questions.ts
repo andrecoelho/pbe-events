@@ -1,5 +1,7 @@
 import { eventRole, json, type EventRoleAdds } from '@/server/http/middleware';
 import { badRequest, locked, middleware, notFound, route } from '@/server/http/route';
+import { clearQuestionAnswers, clearQuestionGrades } from '@/server/services/answers';
+import { logAdminAction } from '@/server/services/audit';
 import { listLanguages } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
 import {
@@ -182,6 +184,42 @@ export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
         wsServer.questionChanged(question.event_id, question.id);
 
         return {};
+      })
+    },
+
+    // Clears the question's grades (#96): judges' points and graders go, answers and automatic points stay, so its
+    // key can be corrected (#95) and judges grade it again.
+    '/api/questions/:questionId/grades': {
+      DELETE: route(questionManagers(), async ({ question, event, user }) => {
+        const answers = (await clearQuestionGrades(question.event_id, question.id)) ?? 0;
+
+        await logAdminAction({
+          user,
+          action: 'question.clear_grades',
+          event,
+          details: { questionId: question.id, questionNumber: question.number, answers }
+        });
+        wsServer.questionChanged(question.event_id, question.id);
+
+        return { cleared: answers };
+      })
+    },
+
+    // Deletes the question's answers and their grades (#96), so it can be edited (#95) and answered again. Team
+    // screens showing it drop their saved answer.
+    '/api/questions/:questionId/answers': {
+      DELETE: route(questionManagers(), async ({ question, event, user }) => {
+        const answers = (await clearQuestionAnswers(question.event_id, question.id)) ?? 0;
+
+        await logAdminAction({
+          user,
+          action: 'question.clear_answers',
+          event,
+          details: { questionId: question.id, questionNumber: question.number, answers }
+        });
+        wsServer.questionChanged(question.event_id, question.id);
+
+        return { cleared: answers };
       })
     },
 

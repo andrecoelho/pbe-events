@@ -238,6 +238,8 @@ export type AuditAction =
   | 'event.join'
   | 'event.leave'
   | 'team.release_device'
+  | 'question.clear_grades'
+  | 'question.clear_answers'
   | 'user.update'
   | 'user.reset_link'
   | 'user.sign_out'

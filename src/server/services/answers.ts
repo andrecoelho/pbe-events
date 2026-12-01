@@ -278,3 +278,40 @@ export async function markAnswersGraded(eventId: string, questionId: string, ans
     };
   });
 }
+
+// Clears a question's grades (#96): every judge's points and grader on its answers go, so judges grade it again and
+// its key can be corrected (#95). The answers and their automatic points stay. Returns how many answers had a grade
+// to clear, or null when the event has no such question.
+export async function clearQuestionGrades(eventId: string, questionId: string) {
+  return await sql.begin(async (tx) => {
+    const questions = await tx`SELECT 1 FROM questions WHERE id = ${questionId} AND event_id = ${eventId}`;
+
+    if (questions.length === 0) {
+      return null;
+    }
+
+    const rows = await tx`
+      UPDATE answers SET points_awarded = NULL, graded_by = NULL, graded_at = NULL
+      WHERE question_id = ${questionId} AND (points_awarded IS NOT NULL OR graded_at IS NOT NULL)
+      RETURNING id
+    `;
+
+    return rows.length;
+  });
+}
+
+// Deletes a question's answers (#96), their grades with them, so it can be edited again (#95) and answered afresh.
+// Its lock stays as it is. Returns how many answers it deleted, or null when the event has no such question.
+export async function clearQuestionAnswers(eventId: string, questionId: string) {
+  return await sql.begin(async (tx) => {
+    const questions = await tx`SELECT 1 FROM questions WHERE id = ${questionId} AND event_id = ${eventId}`;
+
+    if (questions.length === 0) {
+      return null;
+    }
+
+    const rows = await tx`DELETE FROM answers WHERE question_id = ${questionId} RETURNING id`;
+
+    return rows.length;
+  });
+}

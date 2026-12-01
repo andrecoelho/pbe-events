@@ -83,6 +83,8 @@ export async function answerState(questionId: string): Promise<AnswerState> {
 // The Questions page's view of a question (#106): its answer state, whether every answer is graded, who graded
 // them (in the order they started; null for unknown) and when the last one was.
 export interface QuestionGrading extends AnswerState {
+  // How many teams answered (#96: Clear answers says how many go).
+  answerCount: number;
   fullyGraded: boolean;
   graders: (string | null)[];
   lastGradedAt: Date | null;
@@ -91,6 +93,7 @@ export interface QuestionGrading extends AnswerState {
 export const NOT_ANSWERED: QuestionGrading = {
   answered: false,
   graded: false,
+  answerCount: 0,
   fullyGraded: false,
   graders: [],
   lastGradedAt: null
@@ -128,6 +131,7 @@ export async function answerStates(eventId: string): Promise<Record<string, Ques
       {
         answered: row.answers > 0,
         graded: row.graded_answers > 0,
+        answerCount: row.answers,
         fullyGraded: row.answers > 0 && row.graded_answers === row.answers,
         graders: row.graders ?? [],
         lastGradedAt: row.last_graded_at

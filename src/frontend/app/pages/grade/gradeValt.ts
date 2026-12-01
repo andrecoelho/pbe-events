@@ -15,6 +15,8 @@ interface GradeStore {
   initialized: boolean;
   eventId: string;
   eventName: string;
+  // Owners and admins (#96).
+  canClearGrades: boolean;
   connectionState: WebSocketStatus;
   runStatus: 'not_started' | 'in_progress' | 'paused' | 'completed';
   activeItem: ActiveItem | null;
@@ -33,6 +35,7 @@ export class GradeValt {
       initialized: false,
       eventId: '',
       eventName: '',
+      canClearGrades: false,
       connectionState: 'init',
       runStatus: 'not_started',
       activeItem: null,
@@ -45,7 +48,9 @@ export class GradeValt {
     this.store.eventId = eventId;
 
     // Fetch questions and answers from the API
-    const result = await api<{ eventName?: string; questions: Question[] }>(`/api/events/${eventId}/answers`);
+    const result = await api<{ eventName?: string; canClearGrades?: boolean; questions: Question[] }>(
+      `/api/events/${eventId}/answers`
+    );
 
     if (!result.ok) {
       return { ok: false, error: `Couldn’t load the answers to grade. ${result.error}` } as const;
@@ -56,6 +61,8 @@ export class GradeValt {
     if (data.eventName) {
       this.store.eventName = data.eventName;
     }
+
+    this.store.canClearGrades = data.canClearGrades === true;
 
     if (data.questions) {
       this.store.questions = data.questions;
@@ -134,6 +141,13 @@ export class GradeValt {
         this.handleQUESTION_CHANGED(message.questionId, message.question);
         break;
     }
+  };
+
+  // Clears every judge's points and grader on the question (#96). The server tells open Grade pages (QUESTION_CHANGED).
+  clearQuestionGrades = async (questionId: string): Promise<MessageResult> => {
+    const result = await api(`/api/questions/${questionId}/grades`, { method: 'DELETE' });
+
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
   };
 
   selectQuestion = (questionId: string) => {
