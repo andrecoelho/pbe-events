@@ -19,6 +19,8 @@ bun run db:seed        # local only: demo@example.com / demo-password owning "De
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests. Run them before pushing.
 
+Tests: running an event, answering and grading must not break, so a change to them updates the WebSocket protocol tests and the browser tests for running an event (#78). Other changes (the CRUD pages) add or update unit and database tests (`*.db.test.ts`, local Postgres); no browser tests for them.
+
 ## Stack
 
 - Bun 1.4 (pinned in `mise.toml`; Node is there only to evaluate `.railway/railway.ts`)
