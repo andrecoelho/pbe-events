@@ -18,6 +18,8 @@ const RUN_STATUSES = ['not_started', 'in_progress', 'paused', 'completed'] as co
 
 const id = z.string().min(1);
 const ack = z.string().optional();
+// A time in ms since 1970, as the server's clock gives it.
+const serverTime = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 // Which item the host shows (#95); the server builds it from the database.
 export const ActiveItemRefSchema = z.discriminatedUnion('type', [
@@ -38,7 +40,10 @@ export const TeamMessage = z.discriminatedUnion('type', [
     questionId: id.optional(),
     __ACK__: ack
   }),
-  z.object({ type: z.literal('SUBMIT_CHALLENGE'), questionId: id, challenged: z.boolean(), __ACK__: ack })
+  z.object({ type: z.literal('SUBMIT_CHALLENGE'), questionId: id, challenged: z.boolean(), __ACK__: ack }),
+  // Away detection (#97): server time in ms.
+  z.object({ type: z.literal('AWAY_START'), at: serverTime, __ACK__: ack }),
+  z.object({ type: z.literal('AWAY_END'), startedAt: serverTime, endedAt: serverTime, __ACK__: ack })
 ]);
 
 export const HostMessage = z.discriminatedUnion('type', [
@@ -50,7 +55,8 @@ export const HostMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('START_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('REMOVE_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('RELEASE_TEAM_DEVICE'), teamId: id, __ACK__: ack }),
-  z.object({ type: z.literal('RENEW_JOIN_CODE'), teamId: id, __ACK__: ack })
+  z.object({ type: z.literal('RENEW_JOIN_CODE'), teamId: id, __ACK__: ack }),
+  z.object({ type: z.literal('RESET_AWAY'), teamId: id, __ACK__: ack })
 ]);
 
 export const JudgeMessage = z.discriminatedUnion('type', [

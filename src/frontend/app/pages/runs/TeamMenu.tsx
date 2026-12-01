@@ -7,6 +7,7 @@ import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { copyText } from '@/frontend/utils/clipboard';
 import { serverNow, useServerNow } from '@/frontend/utils/serverClock';
+import { formatAwayClock } from '@/away';
 import { formatJoinCode, joinLink } from '@/joinCode';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -14,6 +15,8 @@ interface Props {
   team: TeamStatus;
   // The badge, which opens the menu.
   children: ReactNode;
+  // Away detection is on (#97): the menu shows the team's time away and can reset it.
+  awayDetection: boolean;
 }
 
 // "Connected", "Reconnecting, last seen 20 s ago", "Offline since 10:42" (#48).
@@ -34,7 +37,32 @@ export function connectionText(team: TeamStatus, now = serverNow()) {
     : `Offline since ${new Date(team.lastSeenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 
-export function TeamMenu({ team, children }: Props) {
+// Away detection (#97): "Away for 0:12" while the team's page is away (only while it's connected: a disconnected team
+// is reconnecting or offline, not away), else null.
+export function awayNow(team: TeamStatus, now = serverNow()) {
+  return team.status === 'connected' && team.awaySince ? formatAwayClock(now - team.awaySince) : null;
+}
+
+interface AwayProps {
+  team: TeamStatus;
+}
+
+// Under a team's badge (#97): "away 0:12" while its page is away, else its counted time away once it has some.
+export function TeamAway({ team }: AwayProps) {
+  const away = awayNow(team, useServerNow(team.status === 'connected' && Boolean(team.awaySince), 1000));
+
+  if (away) {
+    return <span className='text-xs font-semibold text-warning whitespace-nowrap'>away {away}</span>;
+  }
+
+  return team.awayMs ? (
+    <span className='text-xs text-base-content/60 whitespace-nowrap' title='Time away (counted)'>
+      {formatAwayClock(team.awayMs)}
+    </span>
+  ) : null;
+}
+
+export function TeamMenu({ team, children, awayDetection }: Props) {
   const valt = useRunValt();
   const popoverId = `team-menu-${team.id}`;
   const anchorName = `--team-menu-${team.id}`;
@@ -73,6 +101,14 @@ export function TeamMenu({ team, children }: Props) {
     }
   };
 
+  const handleResetAway = async () => {
+    close();
+
+    if (await confirmModal.open(`Reset ${label}’s time away to 0:00?`)) {
+      await valt.resetAway(team.id);
+    }
+  };
+
   const handleNewCode = async () => {
     close();
 
@@ -108,6 +144,11 @@ export function TeamMenu({ team, children }: Props) {
           </span>
           <span className='font-mono text-lg text-base-content tracking-widest'>{formatJoinCode(team.joinCode)}</span>
           <span className='font-normal'>{status}</span>
+          {awayDetection && (
+            <span className='font-normal'>
+              {awayNow(team) ? `Away for ${awayNow(team)}. ` : ''}Time away: {formatAwayClock(team.awayMs ?? 0)}
+            </span>
+          )}
           <span className='font-normal'>{team.hasDevice ? 'A device has joined' : 'No device has joined yet'}</span>
         </li>
         <li>
@@ -128,6 +169,14 @@ export function TeamMenu({ team, children }: Props) {
             New code
           </button>
         </li>
+        {awayDetection && (
+          <li className={team.awayMs ? '' : 'menu-disabled'}>
+            <button onClick={handleResetAway} disabled={!team.awayMs}>
+              <Icon name='arrow-path' className='size-4' />
+              Reset time away
+            </button>
+          </li>
+        )}
       </ul>
     </>
   );

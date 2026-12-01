@@ -2,7 +2,15 @@ import { autoGrade } from '@/autoGrade';
 import type { Session } from '@/server/types';
 import { textServerError } from '@/server/utils/responses';
 import type { RunSettings, RunSettingsUpdate } from '@/runSettings';
-import type { ActiveItem, ActiveItemRef, AckMessage, RunStatus, ServerMessage, TeamConnectionStatus } from '@/types';
+import type {
+  ActiveItem,
+  ActiveItemRef,
+  AckMessage,
+  RunStatus,
+  ServerMessage,
+  TeamConnectionStatus,
+  TeamStatusUpdate
+} from '@/types';
 import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
 import {
   getQuestionsWithAnswers,
@@ -25,6 +33,7 @@ import {
   TEAM_TOKEN_COOKIE,
   type Team
 } from '@/server/services/teams';
+import { getAwayTotal, getAwayTotals, recordAbsence, resetAway } from '@/server/services/away';
 import { getCookie } from '@/server/utils/cookies';
 import { getLiveSessionIds, onSessionEnded } from '@/server/session';
 import { EVENT_RESET_CLOSE_CODE, SESSION_ENDED_CLOSE_CODE, TEAM_REPLACED_CLOSE_CODE } from '@/types';
@@ -152,6 +161,8 @@ export interface EventConnection {
   // is also re-sent every few seconds (resendTimer) as a safety net.
   timeUpTimer?: NodeJS.Timeout;
   resendTimer?: NodeJS.Timeout;
+  // Away detection (#97): the connected teams whose page is away, and since when (server time, ms).
+  awaySince: Map<string, number>;
 }
 
 export interface Run {
@@ -519,6 +530,8 @@ export class WebSocketServer {
         this.sendLanguages(ws, connection);
         this.sendRunStatus(ws, connection);
         this.sendActiveItem(ws, connection);
+        this.sendAwaySettings(ws, connection);
+        ws.send(encode({ type: 'AWAY_TOTAL', awayMs: await getAwayTotal(id) }));
 
         this.markTeamSeen(eventId, id);
         this.clearOfflineTimer(`${eventId}:${id}`);
@@ -596,6 +609,8 @@ export class WebSocketServer {
     const { id, number } = ws.data;
 
     connection.teams.delete(id);
+    // A team that isn't connected shows as reconnecting or offline, not away (#97).
+    connection.awaySince.delete(id);
     this.markTeamSeen(eventId, id);
 
     const status: TeamConnectionStatus = ws.data.released ? 'offline' : 'reconnecting';
@@ -685,6 +700,10 @@ export class WebSocketServer {
           return await this.handleSUBMIT_ANSWER(ws, connection, msg.answer, msg.questionId);
         case 'SUBMIT_CHALLENGE':
           return await this.handleSUBMIT_CHALLENGE(ws, connection, msg.questionId, msg.challenged);
+        case 'AWAY_START':
+          return this.handleAWAY_START(ws, connection, msg.at);
+        case 'AWAY_END':
+          return await this.handleAWAY_END(ws, connection, msg.startedAt, msg.endedAt);
       }
     } else if (this.isHostWebSocket(ws)) {
       switch (msg.type) {
@@ -705,6 +724,8 @@ export class WebSocketServer {
           return await this.handleRELEASE_TEAM_DEVICE(connection, msg.teamId);
         case 'RENEW_JOIN_CODE':
           return await this.handleRENEW_JOIN_CODE(connection, msg.teamId);
+        case 'RESET_AWAY':
+          return await this.handleRESET_AWAY(connection, msg.teamId);
       }
     } else if (this.isJudgeWebSocket(ws)) {
       switch (msg.type) {
@@ -809,7 +830,8 @@ export class WebSocketServer {
         settings: run.settings
       },
       activeItem,
-      languages
+      languages,
+      awaySince: new Map()
     };
 
     this.eventConnections.set(eventId, connection);
@@ -850,8 +872,12 @@ export class WebSocketServer {
 
   async sendTeamStatuses(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): Promise<void> {
     const teams = await listTeams(connection.eventId);
+    const awayTotals = await getAwayTotals(connection.eventId);
 
-    const teamStatuses = teams.map((team) => this.teamStatus(connection, team));
+    const teamStatuses = teams.map((team) => ({
+      ...this.teamStatus(connection, team),
+      awayMs: awayTotals.get(team.id) ?? 0
+    }));
 
     ws.send(encode({ type: 'TEAM_STATUS', teams: teamStatuses }));
   }
@@ -883,7 +909,7 @@ export class WebSocketServer {
 
     this.server?.publish(
       `${eventId}:hosts`,
-      encode({ type: 'TEAM_STATUS', teams: [{ id, number, status, lastSeenAt }] })
+      encode({ type: 'TEAM_STATUS', teams: [{ id, number, status, lastSeenAt, awaySince: null }] })
     );
   }
 
@@ -896,8 +922,16 @@ export class WebSocketServer {
       languageCode: team.language_code,
       joinCode: team.join_code,
       hasDevice: team.has_device,
-      ...this.teamConnection(connection.eventId, team.id)
+      ...this.teamConnection(connection.eventId, team.id),
+      awaySince: connection.awaySince.get(team.id) ?? null
     };
+  }
+
+  // Away detection's settings, as a team page needs them (#97).
+  private sendAwaySettings(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
+    const { awayDetection, awayGracePeriod } = connection.run.settings;
+
+    ws.send(encode({ type: 'AWAY_SETTINGS', enabled: awayDetection, gracePeriod: awayGracePeriod }));
   }
 
   sendSettings(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
@@ -1247,6 +1281,11 @@ export class WebSocketServer {
     if (status === 'completed') {
       await this.lockForGrading(connection);
     }
+
+    // Back to start: every team's time away starts again from 0 (#97).
+    if (status === 'not_started') {
+      await this.resetAwayTotals(connection);
+    }
   }
 
   // Complete locks the question on screen and every answered question (#23), so judges can grade them all even with
@@ -1268,10 +1307,113 @@ export class WebSocketServer {
   private async handleUPDATE_SETTINGS(connection: EventConnection, update: RunSettingsUpdate): Promise<void> {
     const settings = { ...connection.run.settings, ...update };
 
+    const previous = connection.run.settings;
+
     await saveRunSettings(connection.eventId, settings);
     connection.run.settings = settings;
 
     this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'SETTINGS', settings }));
+
+    // Team pages report absences only while away detection is on (#97); turned off, nobody is away.
+    if (settings.awayDetection !== previous.awayDetection || settings.awayGracePeriod !== previous.awayGracePeriod) {
+      if (!settings.awayDetection) {
+        const teams = [...connection.awaySince.keys()].map((id) => ({ id, awaySince: null }));
+
+        connection.awaySince.clear();
+
+        if (teams.length > 0) {
+          this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'TEAM_STATUS', teams }));
+        }
+      }
+
+      connection.teams.forEach((teamWs) => this.sendAwaySettings(teamWs, connection));
+    }
+  }
+
+  // Away detection (#97). The team page went away (its tab hidden or its window unfocused): hosts see it at once.
+  // Only reported while it's connected, so a network drop alone never shows as away.
+  private handleAWAY_START(
+    ws: ServerWebSocket<TeamWebsocketData>,
+    connection: EventConnection,
+    at: number
+  ): MessageResult | void {
+    if (!connection.run.settings.awayDetection) {
+      return;
+    }
+
+    const awaySince = Math.min(at, Date.now());
+
+    connection.awaySince.set(ws.data.id, awaySince);
+    this.server?.publish(
+      `${connection.eventId}:hosts`,
+      encode({ type: 'TEAM_STATUS', teams: [{ id: ws.data.id, awaySince }] })
+    );
+  }
+
+  // An absence ended (sent again after a reconnect until the server answers, #50): the time beyond the grace period
+  // is added to the team's total while the run is in progress. The team is told what counted.
+  private async handleAWAY_END(
+    ws: ServerWebSocket<TeamWebsocketData>,
+    connection: EventConnection,
+    startedAt: number,
+    endedAt: number
+  ): Promise<MessageResult | void> {
+    const { id } = ws.data;
+    const { awayDetection, awayGracePeriod } = connection.run.settings;
+    const update: TeamStatusUpdate = { id };
+
+    if (connection.awaySince.delete(id)) {
+      update.awaySince = null;
+    }
+
+    if (awayDetection && connection.run.status === 'in_progress') {
+      const end = Math.min(endedAt, Date.now());
+      const recorded = await recordAbsence(id, Math.min(startedAt, end), end, awayGracePeriod);
+
+      if (recorded.absence) {
+        update.awayMs = recorded.awayMs;
+        ws.send(encode({ type: 'AWAY_TOTAL', awayMs: recorded.awayMs, absence: recorded.absence }));
+
+        // The Results page shows each team's time away.
+        if (recorded.absence.countedMs > 0) {
+          this.notifyResults(connection);
+        }
+      }
+    }
+
+    if (Object.keys(update).length > 1) {
+      this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'TEAM_STATUS', teams: [update] }));
+    }
+  }
+
+  // The host sets a team's time away back to 0 (#97, e.g. after a technical problem); its page shows it too.
+  private async handleRESET_AWAY(connection: EventConnection, teamId: string): Promise<MessageResult | void> {
+    if (!(await getTeam(connection.eventId, teamId))) {
+      return refused('That team isn’t in this event.');
+    }
+
+    await resetAway(connection.eventId, teamId);
+
+    this.server?.publish(
+      `${connection.eventId}:hosts`,
+      encode({ type: 'TEAM_STATUS', teams: [{ id: teamId, awayMs: 0 }] })
+    );
+    this.server?.publish(`${connection.eventId}:team:${teamId}`, encode({ type: 'AWAY_TOTAL', awayMs: 0 }));
+    this.notifyResults(connection);
+  }
+
+  // Back to start sets every team's time away back to 0 (#97). (Erase all answers does too, then resets the event.)
+  private async resetAwayTotals(connection: EventConnection): Promise<void> {
+    await resetAway(connection.eventId);
+
+    const teams = await listTeams(connection.eventId);
+
+    this.server?.publish(
+      `${connection.eventId}:hosts`,
+      encode({ type: 'TEAM_STATUS', teams: teams.map((team) => ({ id: team.id, awayMs: 0 })) })
+    );
+    this.server?.publish(`${connection.eventId}:teams`, encode({ type: 'AWAY_TOTAL', awayMs: 0 }));
+    this.notifyResults(connection);
   }
 
   // The host says which item; the server builds it from the database (#95), with its answers (#54).

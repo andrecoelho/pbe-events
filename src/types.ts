@@ -128,7 +128,15 @@ export type TeamStatusUpdate = {
   hasDevice?: boolean;
   status?: TeamConnectionStatus;
   lastSeenAt?: number | null;
+  // Away detection (#97): when the team's page went away (server time, ms), or null while it's back (or offline);
+  // and its counted time away in the run (ms beyond each absence's grace period).
+  awaySince?: number | null;
+  awayMs?: number;
 };
+
+// One absence the team page reported (#97), as the team is told about it: how long it was away, how much of that
+// counted (the time beyond the grace period) and the grace period (seconds).
+export type AwayAbsence = { awayMs: number; countedMs: number; gracePeriod: number };
 
 // Server → pages.
 export type ServerMessage =
@@ -142,6 +150,10 @@ export type ServerMessage =
   // Hosts only (#23): the run's settings, on connect and whenever a host changes them.
   | { type: 'SETTINGS'; settings: RunSettings }
   | { type: 'LANGUAGES'; languages: Record<string, LanguageInfo> }
+  // Teams (#97): whether away detection is on and its grace period (seconds), on connect and when a host changes them.
+  | { type: 'AWAY_SETTINGS'; enabled: boolean; gracePeriod: number }
+  // One team (#97): its counted time away (ms), on connect and when it changes; `absence` is the one just counted.
+  | { type: 'AWAY_TOTAL'; awayMs: number; absence?: AwayAbsence }
   // Teams get only their own answer in `answers`.
   | { type: 'ACTIVE_ITEM'; activeItem: ActiveItem | null }
   | { type: 'TEAM_STATUS'; teams: TeamStatusUpdate[] }
@@ -169,7 +181,11 @@ export type TeamClientMessage =
   | Ping
   // `questionId`: an answer resent after a reconnect is refused once its question has closed (#50).
   | { type: 'SUBMIT_ANSWER'; answer: string | boolean; questionId?: string }
-  | { type: 'SUBMIT_CHALLENGE'; questionId: string; challenged: boolean };
+  | { type: 'SUBMIT_CHALLENGE'; questionId: string; challenged: boolean }
+  // Away detection (#97), in server time (ms): the page went away (tab hidden or window unfocused), and an absence
+  // that ended (sent again after a reconnect until the server answers). Only absences that began while connected.
+  | { type: 'AWAY_START'; at: number }
+  | { type: 'AWAY_END'; startedAt: number; endedAt: number };
 
 export type HostClientMessage =
   | Ping
@@ -182,7 +198,9 @@ export type HostClientMessage =
   | { type: 'START_TIMER' }
   | { type: 'REMOVE_TIMER' }
   | { type: 'RELEASE_TEAM_DEVICE'; teamId: string }
-  | { type: 'RENEW_JOIN_CODE'; teamId: string };
+  | { type: 'RENEW_JOIN_CODE'; teamId: string }
+  // Sets the team's counted time away back to 0 (#97).
+  | { type: 'RESET_AWAY'; teamId: string };
 
 export type JudgeClientMessage =
   | Ping

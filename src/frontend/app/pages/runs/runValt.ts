@@ -24,6 +24,9 @@ export interface TeamStatus {
   // The code the team joins with (#44), and whether a device has joined with it.
   joinCode: string;
   hasDevice: boolean;
+  // Away detection (#97): since when its page is away (server time, ms), or null; its counted time away (ms).
+  awaySince?: number | null;
+  awayMs?: number;
 }
 
 export type Question = RunQuestion;
@@ -293,6 +296,11 @@ export class RunValt {
   // Gives the team a new join code; the old code and link stop working (#44).
   renewJoinCode = async (teamId: string) => {
     return await this.send({ type: 'RENEW_JOIN_CODE', teamId });
+  };
+
+  // Sets the team's counted time away back to 0 (#97); its page shows it too.
+  resetAway = async (teamId: string) => {
+    return await this.send({ type: 'RESET_AWAY', teamId });
   };
 
   lockQuestion = async (questionId: string, locked: boolean) => {

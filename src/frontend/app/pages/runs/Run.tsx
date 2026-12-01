@@ -4,7 +4,7 @@ import { isQuestionGraded } from '@/grading';
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
 import { RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
 import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
-import { TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
+import { TeamAway, TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
 import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/ActiveItemScreen';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
@@ -356,24 +356,27 @@ export const Run = () => {
                     const stateClass = TEAM_STATE_CLASSES[team.status] ?? TEAM_STATE_CLASSES.offline;
 
                     return (
-                      <TeamMenu key={teamId} team={team}>
-                        <span className={`team-badge ${stateClass}`}>{formatTeamNumber(team.number)}</span>
-                        {isBadgeAllowed && teamHasAnswer && (
-                          <span className='team-badge-check'>
-                            <Icon name='check' className='size-3' />
-                          </span>
-                        )}
-                        {isBadgeAllowed && !teamHasAnswer && (
-                          <span className='team-badge-no-answer'>
-                            <Icon name='x-mark' className='size-3' />
-                          </span>
-                        )}
-                        {teamChallenged && (
-                          <span className='team-badge-challenged'>
-                            <Icon name='face-frown' variant='solid' className='size-4' />
-                          </span>
-                        )}
-                      </TeamMenu>
+                      <div key={teamId} className='flex flex-col items-center gap-0.5'>
+                        <TeamMenu team={team} awayDetection={snap.settings.awayDetection}>
+                          <span className={`team-badge ${stateClass}`}>{formatTeamNumber(team.number)}</span>
+                          {isBadgeAllowed && teamHasAnswer && (
+                            <span className='team-badge-check'>
+                              <Icon name='check' className='size-3' />
+                            </span>
+                          )}
+                          {isBadgeAllowed && !teamHasAnswer && (
+                            <span className='team-badge-no-answer'>
+                              <Icon name='x-mark' className='size-3' />
+                            </span>
+                          )}
+                          {teamChallenged && (
+                            <span className='team-badge-challenged'>
+                              <Icon name='face-frown' variant='solid' className='size-4' />
+                            </span>
+                          )}
+                        </TeamMenu>
+                        {snap.settings.awayDetection && <TeamAway team={team} />}
+                      </div>
                     );
                   })}
                 </div>

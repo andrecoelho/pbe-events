@@ -159,7 +159,7 @@ Replanned Nov 30 (details in the issues). In order:
 - [x] #106 Record who graded each answer (`graded_by`, `graded_at`); a question is fully graded when every answer has a grader; "My grading" progress for each judge; results say when they're not final.
 - [x] #96 Clear one question's answers (Run and Questions pages), or its grades (owners and admins), e.g. to correct a graded question's key.
 - [x] #23 The Run page shows every setting and changes it in place (auto-lock, timers, Next before time is up, grace period, auto-advance, away detection), stored in `runs.settings`.
-- [ ] #97 Away detection: the host sees a team leave its tab at once; time beyond the grace period, for every absence, adds to the team's total, shown to the host and the team; the host can reset a team's counter. Network drops never count: only a hidden or unfocused page is away. On/off and grace period in #23.
+- [x] #97 Away detection: the host sees a team leave its tab at once; time beyond the grace period, for every absence, adds to the team's total, shown to the host and the team; the host can reset a team's counter. Network drops never count: only a hidden or unfocused page is away. On/off and grace period in #23.
 - [ ] #24 Navigator (an outline list, "Go to question n") and detach: browse any question or step without changing the presenter or teams, then Show this or Back to live. Jumps land on reading, never unlock, and the host keeps control.
 - [ ] #93 One controlling host; other host devices observe (follow live or browse detached) and can Take control. Settings and away resets are controller-only.
 - [ ] #21 Grace period countdown, restart the timer at a custom value (auto-advance moved to #23).

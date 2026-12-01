@@ -15,6 +15,8 @@ export type TeamResult = {
   totalPoints: number;
   percentage: number;
   absPercentage: number;
+  // Counted time away (#97, ms).
+  awayMs: number;
 };
 
 export type ResultsStore = {
@@ -25,6 +27,8 @@ export type ResultsStore = {
   // Questions with answers no person has graded yet (#106): the results are final at 0.
   questionsBeingGraded: number;
   highestPoints: number;
+  // Show each team's time away (#97): away detection is on, or a team has some.
+  showAway: boolean;
   teams: TeamResult[];
   excludedTeamIds: Set<string>;
   // Connected for live updates.
@@ -43,6 +47,7 @@ export class ResultsValt {
       maxPoints: 0,
       questionsBeingGraded: 0,
       highestPoints: 0,
+      showAway: false,
       teams: [],
       excludedTeamIds: new Set(),
       live: false
@@ -71,6 +76,7 @@ export class ResultsValt {
       eventName: string;
       maxPoints: number | string;
       questionsBeingGraded: number;
+      awayDetection: boolean;
       teams: (Omit<TeamResult, 'totalPoints' | 'percentage' | 'absPercentage'> & { totalPoints: number | string })[];
     }>(`/api/events/${this.store.eventId}/results`);
 
@@ -89,6 +95,7 @@ export class ResultsValt {
       absPercentage: this.store.maxPoints > 0 ? (Number(team.totalPoints) / this.store.maxPoints) * 100 : 0,
       percentage: 0
     }));
+    this.store.showAway = response.awayDetection || this.store.teams.some((team) => team.awayMs > 0);
     this.applyHighest();
 
     return { ok: true };
@@ -164,7 +171,8 @@ export class ResultsValt {
         'Max Points',
         'ABS Percentage',
         'Highest Points',
-        'Percentage'
+        'Percentage',
+        'Time Away (seconds)'
       ],
       ...this.store.teams.map((team) => [
         team.number.toString(),
@@ -174,7 +182,8 @@ export class ResultsValt {
         this.store.maxPoints.toString(),
         team.absPercentage.toString(),
         this.store.highestPoints.toString(),
-        `${team.percentage.toFixed(2)}%`
+        `${team.percentage.toFixed(2)}%`,
+        Math.floor(team.awayMs / 1000).toString()
       ])
     ];
 

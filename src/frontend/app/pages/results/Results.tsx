@@ -1,3 +1,4 @@
+import { formatAwayClock } from '@/away';
 import { eventIdFromPath } from '@/eventUrls';
 import { Icon } from '@/frontend/components/Icon';
 import { useEffect, useMemo } from 'react';
@@ -164,6 +165,7 @@ const ResultsContent = () => {
                 <th>Max Percentage</th>
                 <th>Highest Points</th>
                 <th>Highest Percentage</th>
+                {snap.showAway && <th title='Time away from the team page, beyond the grace period'>Time Away</th>}
               </tr>
             </thead>
             <tbody>
@@ -198,6 +200,7 @@ const ResultsContent = () => {
                       {team.percentage.toFixed(2)}%
                     </span>
                   </td>
+                  {snap.showAway && <td className='tabular-nums'>{formatAwayClock(team.awayMs)}</td>}
                 </tr>
               ))}
             </tbody>

@@ -1,10 +1,17 @@
+import { formatAwaySeconds } from '@/away';
 import { Icon } from '@/frontend/components/Icon';
+import type { AwayAbsence } from '@/types';
 import { TeamActiveItemScreen } from '@/frontend/team/TeamActiveScreen/TeamActiveItemScreen';
 import { TeamValt, TeamValtContext } from '@/frontend/team/teamValt';
 import { useEffect, useMemo, useState } from 'react';
 import logo from '@/assets/PBE-logo_600px.png';
 import { useSnapshot } from 'valtio';
 import '../base.css';
+
+// "You were away 20 s; 15 s counted (5 s grace)." (#97)
+function awayNoticeText(absence: AwayAbsence) {
+  return `You were away ${formatAwaySeconds(absence.awayMs)}; ${formatAwaySeconds(absence.countedMs)} counted (${absence.gracePeriod} s grace).`;
+}
 
 const init = () => {
   const valt = new TeamValt();
@@ -104,34 +111,54 @@ export const Team = () => {
         >
           <img src={logo} className='absolute w-200 opacity-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2' />
           <TeamActiveItemScreen />
-          {snap.connectionState !== 'connected' && (
-            <div className='absolute bottom-2 left-2'>
-              {snap.connectionState === 'connecting' && (
-                <span className='alert alert-info w-lg'>
-                  <Icon name='information-circle' className='size-5' />
-                  Reconnecting&hellip; Your answers will be sent as soon as the connection is back.
-                </span>
-              )}
+          <div className='absolute bottom-2 left-2 flex flex-col items-start gap-2'>
+            {snap.away.enabled && snap.away.notice && (
+              <span className='alert alert-warning w-lg' role='status'>
+                <Icon name='clock' className='size-5' />
+                {awayNoticeText(snap.away.notice)}
+                <button className='btn btn-ghost btn-xs' onClick={valt.dismissAwayNotice} aria-label='Dismiss'>
+                  <Icon name='x-mark' className='size-3' />
+                </button>
+              </span>
+            )}
+            {snap.connectionState !== 'connected' && (
+              <>
+                {snap.connectionState === 'connecting' && (
+                  <span className='alert alert-info w-lg'>
+                    <Icon name='information-circle' className='size-5' />
+                    Reconnecting&hellip; Your answers will be sent as soon as the connection is back.
+                  </span>
+                )}
 
-              {snap.connectionState === 'error' && (
-                <span className='alert alert-error w-lg'>
-                  <Icon name='x-circle' className='size-5' />
-                  Connection error.
-                  <button className='btn btn-primary btn-xs' onClick={handleReconnect}>
-                    <Icon name='arrow-path' className='size-3' />
-                    Reconnect
-                  </button>
-                </span>
-              )}
+                {snap.connectionState === 'error' && (
+                  <span className='alert alert-error w-lg'>
+                    <Icon name='x-circle' className='size-5' />
+                    Connection error.
+                    <button className='btn btn-primary btn-xs' onClick={handleReconnect}>
+                      <Icon name='arrow-path' className='size-3' />
+                      Reconnect
+                    </button>
+                  </span>
+                )}
 
-              {snap.connectionState === 'offline' && (
-                <span className='alert alert-warning w-lg'>
-                  <Icon name='exclamation-triangle' className='size-5' />
-                  Your internet is down. Your answers will be sent as soon as it’s back.
-                </span>
-              )}
-            </div>
-          )}
+                {snap.connectionState === 'offline' && (
+                  <span className='alert alert-warning w-lg'>
+                    <Icon name='exclamation-triangle' className='size-5' />
+                    Your internet is down. Your answers will be sent as soon as it’s back.
+                  </span>
+                )}
+              </>
+            )}
+            {/* The team's counted time away (#97), so it knows what was detected and can tell the proctor. */}
+            {snap.away.enabled && (
+              <span
+                className={`badge badge-lg gap-2 font-semibold shadow ${snap.away.awayMs > 0 ? 'badge-warning' : 'badge-success'}`}
+              >
+                <Icon name='clock' className='size-4' />
+                Time away: {formatAwaySeconds(snap.away.awayMs)}
+              </span>
+            )}
+          </div>
         </div>
         <div className='absolute bottom-8 right-8 text-sm opacity-50 flex flex-col text-base-100'>
           <div>

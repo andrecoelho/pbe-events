@@ -1,4 +1,5 @@
 // An event's run: status, settings (#23) and the item on screen.
+import { resetAway } from '@/server/services/away';
 import { readRunSettings, type RunSettings } from '@/runSettings';
 import type { ActiveItem } from '@/types';
 import { withAnswers } from '@/server/services/answers';
@@ -95,7 +96,8 @@ export async function importLock(eventId: string, tx: Bun.TransactionSQL | typeo
   };
 }
 
-// Erases every answer (and grade) and unlocks every question, keeping the run's status. Callers make sure the run
+// Erases every answer (and grade), unlocks every question and sets every team's time away back to 0 (#97), keeping
+// the run's status. Callers make sure the run
 // isn't in progress. Returns how many answers it erased.
 export async function resetAnswers(eventId: string) {
   return await sql.begin(async (tx) => {
@@ -103,6 +105,7 @@ export async function resetAnswers(eventId: string) {
       DELETE FROM answers WHERE question_id IN (SELECT id FROM questions WHERE event_id = ${eventId}) RETURNING id
     `;
     await tx`UPDATE questions SET locked = false WHERE event_id = ${eventId}`;
+    await resetAway(eventId, undefined, tx);
 
     return rows.length;
   });

@@ -21,7 +21,7 @@ export async function countQuestionsBeingGraded(eventId: string) {
   return rows[0]?.count ?? 0;
 }
 
-// Each team's total, counting a judge's points over the automatic ones.
+// Each team's total, counting a judge's points over the automatic ones, and its counted time away (#97, ms).
 export async function getTeamScores(eventId: string) {
   const rows: {
     id: string;
@@ -30,6 +30,7 @@ export async function getTeamScores(eventId: string) {
     language_id: string;
     language_name: string;
     total_points: number;
+    away_ms: number;
   }[] = await sql`
     SELECT
       t.id,
@@ -37,7 +38,8 @@ export async function getTeamScores(eventId: string) {
       t.name,
       t.language_id,
       l.name AS language_name,
-      COALESCE(SUM(COALESCE(a.points_awarded, a.auto_points_awarded, 0)), 0) AS total_points
+      COALESCE(SUM(COALESCE(a.points_awarded, a.auto_points_awarded, 0)), 0) AS total_points,
+      COALESCE((SELECT away_ms FROM team_away WHERE team_id = t.id), 0)::float8 AS away_ms
     FROM teams t
     LEFT JOIN languages l ON l.id = t.language_id
     LEFT JOIN answers a ON a.team_id = t.id
