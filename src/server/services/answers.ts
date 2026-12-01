@@ -1,10 +1,12 @@
 import { autoGrade } from '@/autoGrade';
-import type { ActiveItem, QuestionType } from '@/types';
+import type { ActiveItem, QuestionType, RunQuestion } from '@/types';
 import { sql } from 'bun';
 
-// Every question with its translations and an entry per team (answerText null when the team has not answered).
-export async function getQuestionsWithAnswers(eventId: string) {
-  // Query all questions with their translations
+// Every question with its translations and an entry per team (answerText null when the team has not answered),
+// or only `questionId` (#95: QUESTION_CHANGED and the live item). Questions with no translation are left out:
+// they can't be run.
+export async function getQuestionsWithAnswers(eventId: string, questionId?: string): Promise<RunQuestion[]> {
+  const only = questionId ?? null;
   const questionsData: {
     id: string;
     number: number;
@@ -13,105 +15,53 @@ export async function getQuestionsWithAnswers(eventId: string) {
     seconds: number;
     locked: boolean;
     graded: boolean;
-    translation_id: string;
     language_code: string;
     language_name: string;
     prompt: string;
     answer: string;
-    clarification: string;
+    clarification: string | null;
   }[] = await sql`
-          SELECT
-            q.id,
-            q.number,
-            q.type,
-            q.max_points,
-            q.seconds,
-            q.locked,
-            q.graded,
-            tr.id as translation_id,
-            l.code as language_code,
-            l.name as language_name,
-            tr.prompt,
-            CASE WHEN q.type = 'TF' THEN q.true_false_answer::text ELSE tr.answer END AS answer,
-            tr.clarification
-          FROM questions q
-          JOIN translations tr ON q.id = tr.question_id
-          JOIN languages l ON tr.language_id = l.id
-          WHERE q.event_id = ${eventId}
-          ORDER BY q.number, l.code
-        `;
+    SELECT q.id, q.number, q.type, q.max_points, q.seconds, q.locked, q.graded, l.code AS language_code,
+      l.name AS language_name, tr.prompt,
+      CASE WHEN q.type = 'TF' THEN q.true_false_answer::text ELSE tr.answer END AS answer,
+      tr.clarification
+    FROM questions q
+    JOIN translations tr ON q.id = tr.question_id
+    JOIN languages l ON tr.language_id = l.id
+    WHERE q.event_id = ${eventId} AND (${only}::text IS NULL OR q.id = ${only})
+    ORDER BY q.number, l.code
+  `;
 
-  // Query all teams with their answers (answers can be null)
+  // Every team, with its answer when it has one.
   const answersData: {
     question_id: string;
     answer_id: string | null;
     answer: string | null;
     challenged: boolean | null;
-    translation_id: string | null;
     language_code: string | null;
     team_id: string;
     team_number: number;
     points_awarded: number | null;
     auto_points_awarded: number | null;
   }[] = await sql`
-          SELECT
-            q.id as question_id,
-            a.id as answer_id,
-            a.answer,
-            a.challenged,
-            a.translation_id,
-            l.code as language_code,
-            t.id as team_id,
-            t.number as team_number,
-            a.points_awarded,
-            a.auto_points_awarded
-          FROM questions q
-          CROSS JOIN teams t
-          LEFT JOIN answers a ON a.question_id = q.id AND a.team_id = t.id
-          LEFT JOIN translations tr ON a.translation_id = tr.id
-          LEFT JOIN languages l ON tr.language_id = l.id
-          WHERE q.event_id = ${eventId} AND t.event_id = ${eventId}
-          ORDER BY q.number, t.number
-        `;
+    SELECT q.id AS question_id, a.id AS answer_id, a.answer, a.challenged, l.code AS language_code,
+      t.id AS team_id, t.number AS team_number, a.points_awarded, a.auto_points_awarded
+    FROM questions q
+    CROSS JOIN teams t
+    LEFT JOIN answers a ON a.question_id = q.id AND a.team_id = t.id
+    LEFT JOIN translations tr ON a.translation_id = tr.id
+    LEFT JOIN languages l ON tr.language_id = l.id
+    WHERE q.event_id = ${eventId} AND t.event_id = ${eventId} AND (${only}::text IS NULL OR q.id = ${only})
+    ORDER BY q.number, t.number
+  `;
 
-  // Build questions array with nested translations and answers
-  const questionsMap = new Map<
-    string,
-    {
-      id: string;
-      number: number;
-      type: QuestionType;
-      maxPoints: number;
-      seconds: number;
-      locked: boolean;
-      graded: boolean;
-      translations: {
-        languageCode: string;
-        languageName: string;
-        prompt: string;
-        answer: string;
-        clarification: string;
-      }[];
-      answers: Record<
-        string,
-        {
-          answerId: string | null;
-          answerText: string | null;
-          languageCode: string | null;
-          teamId: string;
-          teamNumber: number;
-          points: number | null;
-          autoPoints: number | null;
-          challenged: boolean | null;
-        }
-      >;
-    }
-  >();
+  const questionsMap = new Map<string, RunQuestion>();
 
-  // First, build questions with translations
   for (const row of questionsData) {
-    if (!questionsMap.has(row.id)) {
-      questionsMap.set(row.id, {
+    let question = questionsMap.get(row.id);
+
+    if (!question) {
+      question = {
         id: row.id,
         number: row.number,
         type: row.type,
@@ -121,10 +71,11 @@ export async function getQuestionsWithAnswers(eventId: string) {
         graded: row.graded,
         translations: [],
         answers: {}
-      });
+      };
+      questionsMap.set(row.id, question);
     }
 
-    questionsMap.get(row.id)!.translations.push({
+    question.translations.push({
       languageCode: row.language_code,
       languageName: row.language_name,
       prompt: row.prompt,
@@ -133,7 +84,6 @@ export async function getQuestionsWithAnswers(eventId: string) {
     });
   }
 
-  // Then, add answers to questions (including null answers for teams without responses)
   for (const row of answersData) {
     const question = questionsMap.get(row.question_id);
 
@@ -151,10 +101,7 @@ export async function getQuestionsWithAnswers(eventId: string) {
     }
   }
 
-  // Convert map to array sorted by question number
-  const questions = Array.from(questionsMap.values()).sort((a, b) => a.number - b.number);
-
-  return questions;
+  return Array.from(questionsMap.values()).sort((a, b) => a.number - b.number);
 }
 
 type QuestionItem = Extract<ActiveItem, { type: 'question'; phase: 'prompt' | 'answer' }>;

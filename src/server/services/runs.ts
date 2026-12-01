@@ -52,8 +52,8 @@ export async function setGracePeriod(eventId: string, gracePeriod: number) {
   await sql`UPDATE runs SET grace_period = ${gracePeriod} WHERE event_id = ${eventId}`;
 }
 
-// Questions are locked while teams are answering them (#12): from the run's start until it's completed or reset.
-// Paused still counts, since the event picks up where it left off with the same questions and saved answers.
+// Languages are locked while teams are answering (#12): from the run's start until it's completed or reset. Paused
+// still counts, since the event picks up where it left off with the same questions and saved answers.
 export const QUESTIONS_LOCKED_STATUSES: readonly RunStatus[] = ['in_progress', 'paused'];
 
 export async function questionsLocked(eventId: string): Promise<boolean> {
@@ -61,9 +61,8 @@ export async function questionsLocked(eventId: string): Promise<boolean> {
   return rows[0] !== undefined && QUESTIONS_LOCKED_STATUSES.includes(rows[0].status);
 }
 
-// What blocks an event file import: a run in progress (or paused), or any recorded answers, which the import's
-// changes to questions, languages and teams could orphan or erase. Question edits stay open once a run is over, so
-// a corrected answer key can regrade (#64); only the import checks the answers.
+// What blocks an event file import, and adding, deleting or moving questions (#95, services/questionFreeze.ts): a
+// run in progress (or paused), or any recorded answers, which those changes could orphan or erase.
 export async function importLock(eventId: string, tx: Bun.TransactionSQL | typeof sql = sql) {
   const rows: { status: RunStatus | null; answer_count: number }[] = await tx`
     SELECT (SELECT status FROM runs WHERE event_id = ${eventId}) AS status,

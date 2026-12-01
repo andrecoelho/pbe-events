@@ -1,8 +1,15 @@
-import { eventRole, json, questionsUnlocked, type EventRoleAdds } from '@/server/http/middleware';
-import { badRequest, middleware, notFound, route } from '@/server/http/route';
+import { eventRole, json, type EventRoleAdds } from '@/server/http/middleware';
+import { badRequest, locked, middleware, notFound, route } from '@/server/http/route';
 import { listLanguages } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
-import { questionsLocked } from '@/server/services/runs';
+import {
+  answerState,
+  answerStates,
+  editRefusal,
+  structureLock,
+  structureRefusal,
+  type EditKind
+} from '@/server/services/questionFreeze';
 import {
   addTranslation,
   createQuestion,
@@ -16,6 +23,7 @@ import {
   type Question
 } from '@/server/services/questions';
 import type { Routes } from '@/server/types';
+import type { WebSocketServer } from '@/server/webSocket';
 import { z } from 'zod';
 
 const TYPES = ['P', 'TF', 'FB'] as const;
@@ -60,6 +68,25 @@ function checkNoTrueFalseAnswer(type: string, answer: string | undefined) {
 
 const managers = () => eventRole(...MANAGER_ROLES);
 
+// The question freeze (#95, services/questionFreeze.ts): 423 with the reason and `frozen: true`.
+async function checkEditable(question: { id: string; number: number }, kinds: EditKind[]) {
+  const refusal = kinds.length > 0 ? editRefusal(question.number, await answerState(question.id), kinds) : null;
+
+  if (refusal) {
+    throw locked(refusal, { frozen: true });
+  }
+}
+
+async function checkStructure(eventId: string) {
+  const refusal = structureRefusal(await structureLock(eventId));
+
+  if (refusal) {
+    throw locked(refusal, { frozen: true });
+  }
+}
+
+const differs = <T>(value: T | undefined, current: T) => value !== undefined && value !== current;
+
 // Loads the question in :questionId (404 if missing), then checks the user manages its event.
 const questionManagers = () =>
   middleware<EventRoleAdds & { question: Question }>(async (ctx, next) => {
@@ -90,73 +117,126 @@ const translationManagers = () =>
     return eventRole(...MANAGER_ROLES, { eventId: () => translation.event_id })(ctx, next);
   });
 
-export const questionsRoutes: Routes = {
-  '/api/events/:eventId/questions': {
-    GET: route(managers(), async ({ event }) => {
-      const [languages, questions, locked] = await Promise.all([
-        listLanguages(event.id),
-        listQuestionsForEditor(event.id),
-        questionsLocked(event.id)
-      ]);
+// Every change tells the live run (#95): screens showing the question rebuild it, and the Run and Grade pages
+// refresh it.
+export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
+  return {
+    '/api/events/:eventId/questions': {
+      GET: route(managers(), async ({ event }) => {
+        const [languages, questions, states, freeze] = await Promise.all([
+          listLanguages(event.id),
+          listQuestionsForEditor(event.id),
+          answerStates(event.id),
+          structureLock(event.id)
+        ]);
 
-      return {
-        eventName: event.name,
-        questionsLocked: locked,
-        languages: Object.fromEntries(languages.map((language) => [language.code, language.name])),
-        questions
-      };
-    }),
+        for (const [id, question] of Object.entries(questions)) {
+          Object.assign(question, states[id] ?? { answered: false, graded: false });
+        }
 
-    POST: route(managers(), questionsUnlocked(), json(NewQuestion), async ({ event, body }) => ({
-      question: await createQuestion(event.id, body)
-    }))
-  },
+        return {
+          eventName: event.name,
+          // Whether questions can be added, deleted or moved, and why not.
+          freeze,
+          languages: Object.fromEntries(languages.map((language) => [language.code, language.name])),
+          questions
+        };
+      }),
 
-  '/api/questions/:questionId': {
-    PATCH: route(questionManagers(), questionsUnlocked(), json(QuestionChange), async ({ question, body }) => {
-      await updateQuestion(question, body);
-      return {};
-    }),
+      POST: route(managers(), json(NewQuestion), async ({ event, body }) => {
+        await checkStructure(event.id);
 
-    DELETE: route(questionManagers(), questionsUnlocked(), async ({ question }) => {
-      await deleteQuestion(question);
-      return {};
-    })
-  },
+        const question = await createQuestion(event.id, body);
 
-  '/api/questions/:questionId/translations': {
-    POST: route(questionManagers(), questionsUnlocked(), json(NewTranslation), async ({ question, body }) => {
-      const language = (await listLanguages(question.event_id)).find((l) => l.code === body.languageCode);
+        wsServer.questionChanged(event.id, question.id);
 
-      if (!language) {
-        throw badRequest(`Invalid language code "${body.languageCode}" for this event`);
-      }
+        return { question };
+      })
+    },
 
-      checkNoTrueFalseAnswer(question.type, body.answer);
+    '/api/questions/:questionId': {
+      PATCH: route(questionManagers(), json(QuestionChange), async ({ question, body }) => {
+        if (differs(body.number, question.number)) {
+          await checkStructure(question.event_id);
+        }
 
-      const id = await addTranslation({ questionId: question.id, languageId: language.id, ...body });
+        const content =
+          differs(body.type, question.type) ||
+          differs(body.maxPoints, question.max_points) ||
+          differs(body.seconds, question.seconds);
+        const key = differs(body.trueFalseAnswer, question.true_false_answer);
 
-      return { translation: { id, ...body } };
-    })
-  },
+        await checkEditable(question, [...(content ? (['content'] as const) : []), ...(key ? (['key'] as const) : [])]);
+        await updateQuestion(question, body);
 
-  '/api/questions/translations/:translationId': {
-    PATCH: route(translationManagers(), questionsUnlocked(), json(TranslationChange), async ({ translation, body }) => {
-      checkNoTrueFalseAnswer(translation.type, body.answer);
+        wsServer.questionChanged(question.event_id, question.id);
 
-      await updateTranslation({
-        ...translation,
-        prompt: body.prompt ?? translation.prompt,
-        answer: body.answer ?? translation.answer,
-        clarification: body.clarification === undefined ? translation.clarification : body.clarification
-      });
+        return {};
+      }),
 
-      return {};
-    }),
+      DELETE: route(questionManagers(), async ({ question }) => {
+        await checkStructure(question.event_id);
+        await deleteQuestion(question);
 
-    DELETE: route(translationManagers(), questionsUnlocked(), async ({ translation }) => {
-      await deleteTranslation(translation);
-      return {};
-    })
-  }
-};
+        wsServer.questionChanged(question.event_id, question.id);
+
+        return {};
+      })
+    },
+
+    '/api/questions/:questionId/translations': {
+      POST: route(questionManagers(), json(NewTranslation), async ({ question, body }) => {
+        const language = (await listLanguages(question.event_id)).find((l) => l.code === body.languageCode);
+
+        if (!language) {
+          throw badRequest(`Invalid language code "${body.languageCode}" for this event`);
+        }
+
+        checkNoTrueFalseAnswer(question.type, body.answer);
+        await checkEditable(question, ['content']);
+
+        const id = await addTranslation({ questionId: question.id, languageId: language.id, ...body });
+
+        wsServer.questionChanged(question.event_id, question.id);
+
+        return { translation: { id, ...body } };
+      })
+    },
+
+    '/api/questions/translations/:translationId': {
+      PATCH: route(translationManagers(), json(TranslationChange), async ({ translation, body }) => {
+        checkNoTrueFalseAnswer(translation.type, body.answer);
+
+        const content =
+          differs(body.prompt, translation.prompt) ||
+          (body.clarification !== undefined && (body.clarification ?? null) !== translation.clarification);
+        const key = differs(body.answer, translation.answer);
+
+        await checkEditable({ id: translation.question_id, number: translation.number }, [
+          ...(content ? (['content'] as const) : []),
+          ...(key ? (['key'] as const) : [])
+        ]);
+
+        await updateTranslation({
+          ...translation,
+          prompt: body.prompt ?? translation.prompt,
+          answer: body.answer ?? translation.answer,
+          clarification: body.clarification === undefined ? translation.clarification : body.clarification
+        });
+
+        wsServer.questionChanged(translation.event_id, translation.question_id);
+
+        return {};
+      }),
+
+      DELETE: route(translationManagers(), async ({ translation }) => {
+        await checkEditable({ id: translation.question_id, number: translation.number }, ['content']);
+        await deleteTranslation(translation);
+
+        wsServer.questionChanged(translation.event_id, translation.question_id);
+
+        return {};
+      })
+    }
+  };
+}

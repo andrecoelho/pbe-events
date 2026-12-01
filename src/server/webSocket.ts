@@ -1,8 +1,9 @@
 import { autoGrade } from '@/autoGrade';
 import type { Session } from '@/server/types';
 import { textServerError } from '@/server/utils/responses';
-import type { ActiveItem, AckMessage, RunStatus, ServerMessage, TeamConnectionStatus } from '@/types';
-import { saveAnswer, setAnswerChallenged, setAnswerPoints, withAnswers } from '@/server/services/answers';
+import type { ActiveItem, ActiveItemRef, AckMessage, RunStatus, ServerMessage, TeamConnectionStatus } from '@/types';
+import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
+import { getQuestionsWithAnswers, saveAnswer, setAnswerChallenged, setAnswerPoints } from '@/server/services/answers';
 import { eventExists } from '@/server/services/events';
 import { getLanguagesByCode, type Language } from '@/server/services/languages';
 import { ALL_ROLES, getEventForRoles, MANAGER_ROLES } from '@/server/services/permissions';
@@ -684,7 +685,7 @@ export class WebSocketServer {
         case 'UPDATE_GRACE_PERIOD':
           return await this.handleUPDATE_GRACE_PERIOD(connection, msg.gracePeriod);
         case 'SET_ACTIVE_ITEM':
-          return await this.handleSET_ACTIVE_ITEM(connection, msg.activeItem);
+          return await this.handleSET_ACTIVE_ITEM(connection, msg.item);
         case 'SET_QUESTION_LOCKED':
           return await this.handleSET_QUESTION_LOCKED(connection, msg.questionId, msg.locked);
         case 'START_TIMER':
@@ -781,13 +782,9 @@ export class WebSocketServer {
     // An event without languages can still show its title and slides; teams need a language, so it has none.
     const languages = await getLanguagesByCode(eventId);
 
-    // An open question saved before #47 has startTime/remainingSeconds instead: treat it as having no timer.
-    const activeItem = run.active_item;
-
-    if (activeItem?.type === 'question' && activeItem.phase === 'prompt') {
-      activeItem.endsAt ??= null;
-      activeItem.pausedMs ??= null;
-    }
+    // Read again from the database (#95): its question may have been edited while no page was connected. An open
+    // question keeps its timer (one saved before #47 has none).
+    const activeItem = run.active_item && (await rebuildActiveItem(eventId, run.active_item));
 
     console.log('Initializing event connection for eventId', eventId);
 
@@ -1238,10 +1235,17 @@ export class WebSocketServer {
     }
   }
 
-  private async handleSET_ACTIVE_ITEM(connection: EventConnection, sentItem: ActiveItem | null): Promise<void> {
+  // The host says which item; the server builds it from the database (#95), with its answers (#54).
+  private async handleSET_ACTIVE_ITEM(
+    connection: EventConnection,
+    ref: ActiveItemRef | null
+  ): Promise<MessageResult | void> {
     const currentActiveItem = connection.activeItem;
-    // The answers come from the answers table, not the host page's copy (#54).
-    const nextActiveItem = await withAnswers(connection.eventId, sentItem);
+    const nextActiveItem = ref && (await buildActiveItem(connection.eventId, ref));
+
+    if (ref && !nextActiveItem) {
+      return refused('That item isn’t in this event any more. Reload the page.');
+    }
 
     if (
       nextActiveItem?.type === 'question' &&
@@ -1262,6 +1266,44 @@ export class WebSocketServer {
 
     this.scheduleTimeUp(connection);
     this.broadcastActiveItemToAll(connection);
+  }
+
+  // A question was edited, added, moved or deleted on the Questions page (#95). Hosts and judges get it again
+  // (QUESTION_CHANGED); when it's on screen, every page gets the rebuilt item, keeping its timer. Its automatic
+  // points may have changed (a corrected key regrades), so Results screens reload. Through the event's queue, so
+  // it can't interleave with a host message changing the item.
+  questionChanged(eventId: string, questionId: string): void {
+    const connection = this.eventConnections.get(eventId);
+
+    if (!connection) {
+      // Nothing live: the stored item is rebuilt when the event is next opened.
+      return;
+    }
+
+    connection.queue = connection.queue
+      .then(async () => {
+        const [question] = await getQuestionsWithAnswers(eventId, questionId);
+        const message = encode({ type: 'QUESTION_CHANGED', questionId, question: question ?? null });
+
+        this.server?.publish(`${eventId}:hosts`, message);
+        this.server?.publish(`${eventId}:judges`, message);
+
+        const item = connection.activeItem;
+
+        if (item?.type === 'question' && item.id === questionId) {
+          connection.activeItem = await rebuildActiveItem(eventId, item);
+
+          if (!connection.activeItem) {
+            this.clearTimer(connection);
+          }
+
+          await this.saveActiveItem(connection, connection.activeItem);
+          this.broadcastActiveItemToAll(connection);
+        }
+
+        this.notifyResults(connection);
+      })
+      .catch((error) => console.error('Question change failed for event', eventId, error));
   }
 
   private async handleSET_QUESTION_LOCKED(

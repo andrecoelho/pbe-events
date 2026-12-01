@@ -104,10 +104,12 @@ export function eventRole(...args: [...Role[]] | [...Role[], EventRoleOptions]) 
 // Parses the JSON body with a Zod schema. 400 with the first problem's message in `error` and
 // every problem by field in `fields`. Adds `body`, typed from the schema.
 export const QUESTIONS_LOCKED_MESSAGE =
-  'The event is running, so its questions and languages are locked. Change them once the run is completed or reset.';
+  'The event is running, so its languages can’t change and nothing can be imported. Try again once the run is ' +
+  'completed or set back to the start.';
 
-// Refuses a change to the event's questions or languages while its run is in progress or paused (#12), with a
-// 423 and `questionsLocked: true`. Goes after eventRole(), which loads the event.
+// Refuses a change to the event's languages, an import, or unlocking every question while its run is in progress
+// or paused (#12), with a 423 and `questionsLocked: true`. Questions themselves follow the freeze instead (#95,
+// services/questionFreeze.ts). Goes after eventRole(), which loads the event.
 export const questionsUnlocked = () =>
   middleware<{}>(async (ctx, next) => {
     const { event } = ctx as BaseCtx & Partial<EventRoleAdds>;

@@ -5,38 +5,10 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import type { ActiveItem, JudgeClientMessage, QuestionType, ServerMessage } from '@/types';
+import type { ActiveItem, JudgeClientMessage, RunQuestion, ServerMessage } from '@/types';
 import { proxy } from 'valtio';
 
-export interface Question {
-  id: string;
-  number: number;
-  type: QuestionType;
-  maxPoints: number;
-  seconds: number;
-  locked: boolean;
-  graded: boolean;
-  translations: {
-    languageCode: string;
-    languageName: string;
-    prompt: string;
-    answer: string;
-    clarification: string;
-  }[];
-  answers: Record<
-    string, // teamId
-    {
-      answerId: string | null;
-      answerText: string | null;
-      languageCode: string | null;
-      teamId: string;
-      teamNumber: number;
-      points: number | null;
-      autoPoints: number | null;
-      challenged: boolean | null;
-    }
-  >;
-}
+export type Question = RunQuestion;
 
 interface GradeStore {
   initialized: boolean;
@@ -157,6 +129,9 @@ export class GradeValt {
       case 'QUESTION_LOCKED':
         this.handleQUESTION_LOCKED(message.questionId, message.locked);
         break;
+      case 'QUESTION_CHANGED':
+        this.handleQUESTION_CHANGED(message.questionId, message.question);
+        break;
     }
   };
 
@@ -273,6 +248,18 @@ export class GradeValt {
           }
         }
       }
+    }
+  };
+
+  // A question edited on the Questions page (#95), such as a corrected key and its new automatic points. Updated in
+  // place, so the open question stays selected; one the list can't place reloads the list.
+  private handleQUESTION_CHANGED = (questionId: string, question: RunQuestion | null) => {
+    const current = this.store.questions.find((q) => q.id === questionId);
+
+    if (question && current && current.number === question.number) {
+      Object.assign(current, question);
+    } else {
+      void this.onEventReset();
     }
   };
 

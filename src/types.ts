@@ -3,7 +3,45 @@
 // P = Points, TF = True/False, FB = Fill in the Blank
 export type QuestionType = 'P' | 'TF' | 'FB';
 
-// Discriminated union for active item types stored in runs.active_item JSONB column
+// A team's answer to a question as the live run, Run page and Grade screen show it (answerId null: no answer yet).
+export type RunAnswer = {
+  answerId: string | null;
+  answerText: string | null;
+  languageCode: string | null;
+  teamId: string;
+  teamNumber: number;
+  points: number | null;
+  autoPoints: number | null;
+  challenged: boolean | null;
+};
+
+// A question as the Run page and the Grade screen load it (GET /api/events/:id/run and /answers), with every
+// team's answer keyed by team id. A TF question's `answer` is 'true' or 'false'. QUESTION_CHANGED sends one.
+export type RunQuestion = {
+  id: string;
+  number: number;
+  type: QuestionType;
+  maxPoints: number;
+  seconds: number;
+  locked: boolean;
+  graded: boolean;
+  translations: {
+    languageCode: string;
+    languageName: string;
+    prompt: string;
+    answer: string;
+    clarification: string | null;
+  }[];
+  answers: Record<string, RunAnswer>;
+};
+
+// Which item the host puts on screen (#95): the server builds the ActiveItem itself from the database.
+export type ActiveItemRef =
+  | { type: 'title' }
+  | { type: 'slide'; number: number }
+  | { type: 'question'; id: string; phase: 'reading' | 'prompt' | 'answer' };
+
+// The item on screen, built by the server from the database (#95) and stored in runs.active_item.
 export type ActiveItem =
   | { type: 'title'; title: string; remarks: string | null }
   | { type: 'slide'; number: number; content: string }
@@ -35,19 +73,7 @@ export type ActiveItem =
       // Set by the server once the time and the grace period have passed; answers are refused from then on.
       isTimeUp: boolean;
       translations: Array<{ languageCode: string; prompt: string }>;
-      answers: Record<
-        string, // teamId
-        {
-          answerId: string | null;
-          answerText: string | null;
-          languageCode: string | null;
-          teamId: string;
-          teamNumber: number;
-          points: number | null;
-          autoPoints: number | null;
-          challenged: boolean | null;
-        }
-      >;
+      answers: Record<string, RunAnswer>; // by team id
     }
   | {
       type: 'question';
@@ -57,19 +83,7 @@ export type ActiveItem =
       locked: boolean;
       graded: boolean;
       translations: Array<{ languageCode: string; answer: string; clarification?: string | null }>;
-      answers: Record<
-        string, // teamId
-        {
-          answerId: string | null;
-          answerText: string | null;
-          languageCode: string | null;
-          teamId: string;
-          teamNumber: number;
-          points: number | null;
-          autoPoints: number | null;
-          challenged: boolean | null;
-        }
-      >;
+      answers: Record<string, RunAnswer>; // by team id
     };
 
 // WebSocket close code for a host, judge or presenter socket whose session logged out or expired.
@@ -122,6 +136,9 @@ export type ServerMessage =
   | { type: 'TEAM_STATUS'; teams: TeamStatusUpdate[] }
   | { type: 'QUESTION_LOCKED'; questionId: string; locked: boolean }
   | { type: 'QUESTION_GRADED'; questionId: string; graded: boolean }
+  // Hosts and judges (#95): a question was edited, added, moved or deleted. `question` is null when it's gone or
+  // can't be run (no translations); a page that can't place it in its list reloads the list.
+  | { type: 'QUESTION_CHANGED'; questionId: string; question: RunQuestion | null }
   | { type: 'POINTS_UPDATED'; questionId: string; answerId: string; points: number | null }
   // Results screens only (#27): team totals may have changed, so reload them.
   | { type: 'RESULTS_CHANGED' };
@@ -145,8 +162,8 @@ export type HostClientMessage =
   | Ping
   | { type: 'UPDATE_RUN_STATUS'; status: RunStatus }
   | { type: 'UPDATE_GRACE_PERIOD'; gracePeriod: number }
-  // The server sets the timer and reads the answers itself; the page's `answers` are ignored (#47, #54).
-  | { type: 'SET_ACTIVE_ITEM'; activeItem: ActiveItem | null }
+  // Which item to show (#95); the server builds it from the database, with its timer (#47) and answers (#54).
+  | { type: 'SET_ACTIVE_ITEM'; item: ActiveItemRef | null }
   | { type: 'SET_QUESTION_LOCKED'; questionId: string; locked: boolean }
   | { type: 'START_TIMER' }
   | { type: 'REMOVE_TIMER' }

@@ -18,7 +18,7 @@ import {
   type Column,
   type Rect
 } from './questionsGrid';
-import { fillInTheBlankIssues, useQuestionsValt, type Question } from './questionsValt';
+import { canEdit, fillInTheBlankIssues, isFrozen, useQuestionsValt, type Question } from './questionsValt';
 
 // The questions table (#66): every question and language at once, as plain text. Dragging across cells selects
 // them (shaded whole, like a spreadsheet) and Cmd+C copies them as rows; clicking a cell edits just that cell.
@@ -60,10 +60,12 @@ export const QuestionsTable = memo(() => {
   const languages = Object.keys(snap.languages);
   const questions = Object.values(snap.questions).sort((a, b) => a.number - b.number);
   const n = languages.length;
+  // Questions can't be added, deleted or moved (#95).
+  const frozen = isFrozen(snap.freeze);
 
   // Tab past the last cell adds a question and starts on its prompt.
   const { editing, setEditing, handleMouseUp, move, close } = useGridEditing(tableRef, async () => {
-    if (valt.store.locked) {
+    if (isFrozen(valt.store.freeze)) {
       return null;
     }
 
@@ -170,8 +172,8 @@ export const QuestionsTable = memo(() => {
     const key = cellKey(question.id, column, language);
     const text = cellText(question as Question, column, language);
     const editable =
-      !snap.locked &&
       column !== 'language' &&
+      (column === 'number' ? !frozen : canEdit(question, column)) &&
       !(column === 'maxPoints' && question.type === 'FB') &&
       !(column === 'trueFalse' && question.type !== 'TF');
     const selected = !!rect && c >= rect.c0 && c <= rect.c1 && row + span - 1 >= rect.r0 && row <= rect.r1;
@@ -219,7 +221,8 @@ export const QuestionsTable = memo(() => {
         {column === 'number' && (
           <div className='flex flex-col items-center gap-1'>
             {editing?.key === key ? null : <span className='number'>{text}</span>}
-            {!snap.locked && editing?.key !== key && (
+            {question.answered && editing?.key !== key && <FrozenMark graded={question.graded} />}
+            {!frozen && editing?.key !== key && (
               <button
                 type='button'
                 className='btn btn-ghost btn-xs btn-square text-error delete'
@@ -294,7 +297,7 @@ export const QuestionsTable = memo(() => {
         </thead>
         {/* One tbody per question, so hovering any of its rows shows its delete button. */}
         {questions.map((question, questionIndex) => (
-          <tbody key={question.id}>
+          <tbody key={question.id} className={question.answered ? 'answered' : undefined}>
             {languages.map((language, languageIndex) => (
               <tr key={language} className={languageIndex === n - 1 ? 'question-end' : ''}>
                 {languageIndex === 0 &&
@@ -314,6 +317,19 @@ export const QuestionsTable = memo(() => {
 });
 
 QuestionsTable.displayName = 'QuestionsTable';
+
+// On an answered question's number (#95): why its row is read-only.
+const FrozenMark = ({ graded }: { graded: boolean }) => {
+  const tip = graded
+    ? 'Answered and graded: read-only. To correct its answer key, clear its grades, then grade it again.'
+    : 'Answered: only the answer key can be corrected. Erase its answers to change the rest.';
+
+  return (
+    <span className='tooltip tooltip-right tooltip-neutral text-base-content/60' data-tip={tip} aria-label={tip}>
+      <Icon name='lock-closed' className='size-3.5' />
+    </span>
+  );
+};
 
 // A narrow column's abbreviated or icon header, with its full name as a tooltip.
 const ShortHeader = ({ label, children }: { label: string; children: React.ReactNode }) => (

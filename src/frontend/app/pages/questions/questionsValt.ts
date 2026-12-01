@@ -25,6 +25,31 @@ export interface Question {
   // A TF question's answer, the same in every language (null for other types).
   trueFalseAnswer: boolean | null;
   translations: Record<string, IQuestionTranslation>; // key: language code, value: translation
+  // The question freeze (#95): an answered question is read-only except its answer key, which can be corrected
+  // until it's graded.
+  answered: boolean;
+  graded: boolean;
+}
+
+// Why questions can't be added, deleted or moved (#95): the run is in progress or paused, or teams have answered.
+export interface Freeze {
+  runInProgress: boolean;
+  answerCount: number;
+}
+
+export const isFrozen = (freeze: Freeze) => freeze.runInProgress || freeze.answerCount > 0;
+
+// Which cells of a question can change (#95): content only while nobody answered; the answer key (the TF answer,
+// or a Points or Fill in the blank answer) also once answered, until it's graded. A TF question's answer column is
+// its clarification, which is content.
+export function canEdit(question: Pick<Question, 'answered' | 'graded' | 'type'>, column: Column) {
+  if (!question.answered) {
+    return true;
+  }
+
+  const key = column === 'trueFalse' || (column === 'answer' && question.type !== 'TF');
+
+  return key && !question.graded;
 }
 
 export interface QuestionsStore {
@@ -33,8 +58,8 @@ export interface QuestionsStore {
   eventName: string;
   languages: Record<string, string>; // key: language code, value: language name
   questions: Record<string, Question>; // key: question id, value: question
-  // The event's run is in progress or paused, so the server refuses every change (#12).
-  locked: boolean;
+  // Whether questions can be added, deleted or moved (#95).
+  freeze: Freeze;
   // The questions table's "Saved" indicator (#66): idle until the first change.
   saveState: 'idle' | 'saving' | 'saved' | 'failed';
 }
@@ -79,13 +104,13 @@ export class QuestionsValt {
       eventName: '',
       languages: {},
       questions: {},
-      locked: false,
+      freeze: { runInProgress: false, answerCount: 0 },
       saveState: 'idle'
     });
   }
 
-  // api(), noticing when the server says the questions are locked: a run started while this page was open (#12).
-  // Every change also drives saveState.
+  // api(), noticing when the server refuses a change because of the freeze (#95): teams answered or the run started
+  // while this page was open, so it reloads which questions are frozen. Every change also drives saveState.
   private async api<T = unknown>(...args: Parameters<typeof api>): Promise<ApiResult<T>> {
     const change = (args[1]?.method ?? 'GET') !== 'GET';
 
@@ -97,7 +122,7 @@ export class QuestionsValt {
     const result = await api<T>(...args);
 
     if (!result.ok && result.status === 423) {
-      this.store.locked = true;
+      void this.refreshFreeze();
     }
 
     if (change) {
@@ -129,12 +154,12 @@ export class QuestionsValt {
       eventName: string;
       languages: { [code: string]: string };
       questions: Record<string, Question>;
-      questionsLocked: boolean;
+      freeze: Freeze;
     };
 
     this.store.eventId = eventId;
     this.store.eventName = response.eventName;
-    this.store.locked = response.questionsLocked;
+    this.store.freeze = response.freeze;
 
     // Convert languages array to object
     this.store.languages = response.languages;
@@ -159,6 +184,28 @@ export class QuestionsValt {
     this.store.initialized = true;
 
     return { ok: true } as const;
+  }
+
+  // Reads again which questions are answered or graded and whether the list is frozen, keeping everything else.
+  async refreshFreeze() {
+    const result = await api<{ freeze: Freeze; questions: Record<string, Pick<Question, 'answered' | 'graded'>> }>(
+      `/api/events/${this.store.eventId}/questions`
+    );
+
+    if (!result.ok) {
+      return;
+    }
+
+    this.store.freeze = result.data.freeze;
+
+    for (const [id, question] of Object.entries(result.data.questions)) {
+      const inStore = this.store.questions[id];
+
+      if (inStore) {
+        inStore.answered = question.answered;
+        inStore.graded = question.graded;
+      }
+    }
   }
 
   changeStoreTranslation(
@@ -232,7 +279,9 @@ export class QuestionsValt {
         maxPoints: response.question.maxPoints,
         seconds: response.question.seconds,
         trueFalseAnswer: response.question.trueFalseAnswer,
-        translations
+        translations,
+        answered: false,
+        graded: false
       };
 
       // Add question to the record

@@ -122,42 +122,11 @@ const send = (c: { ws: WebSocket }, m: object) => c.ws.send(JSON.stringify({ ...
 
 send(host, { type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
 send(host, { type: 'UPDATE_GRACE_PERIOD', gracePeriod: 3 });
-const prompt = {
-  type: 'question',
-  id: q.id,
-  number: q.number,
-  questionType: q.type,
-  maxPoints: q.maxPoints,
-  phase: 'prompt',
-  seconds: q.seconds,
-  locked: false,
-  graded: false,
-  startTime: null,
-  remainingSeconds: q.seconds,
-  isTimeUp: false,
-  translations: q.translations.map((t: any) => ({ languageCode: t.languageCode, prompt: t.prompt })),
-  answers: q.answers
-};
-send(host, { type: 'SET_ACTIVE_ITEM', activeItem: prompt });
+send(host, { type: 'SET_ACTIVE_ITEM', item: { type: 'question', id: q.id, phase: 'prompt' } });
 await sleep(300);
 send(team, { type: 'SUBMIT_ANSWER', answer: 'Smoke answer' });
 await sleep(300);
-// The answer phase as the run page builds it (src/frontend/app/pages/runs/runValt.ts).
-const answerPhase = {
-  type: 'question',
-  id: q.id,
-  number: q.number,
-  phase: 'answer',
-  locked: false,
-  graded: false,
-  translations: q.translations.map((t: any) => ({
-    languageCode: t.languageCode,
-    answer: t.answer,
-    clarification: t.clarification
-  })),
-  answers: q.answers
-};
-send(host, { type: 'SET_ACTIVE_ITEM', activeItem: answerPhase });
+send(host, { type: 'SET_ACTIVE_ITEM', item: { type: 'question', id: q.id, phase: 'answer' } });
 await sleep(200);
 send(team, { type: 'SUBMIT_CHALLENGE', questionId: q.id, challenged: true });
 await sleep(200);
@@ -192,7 +161,7 @@ await api('GET', `/api/events/${ev}/results/raw`);
 
 // Reset back to the start: erases answers and unlocks questions.
 send(host, { type: 'UPDATE_RUN_STATUS', status: 'not_started' });
-send(host, { type: 'SET_ACTIVE_ITEM', activeItem: null });
+send(host, { type: 'SET_ACTIVE_ITEM', item: null });
 await sleep(300);
 const after = await api('GET', `/api/events/${ev}/answers`);
 log('after reset first answer', after.questions[0].answers['seed-team-1']);

@@ -16,7 +16,7 @@ import { eventsRoutes } from '@/server/routes/events';
 import { joinRoutes } from '@/server/routes/join';
 import { languagesRoutes } from '@/server/routes/languages';
 import { permissionRoutes } from '@/server/routes/permissions';
-import { questionsRoutes } from '@/server/routes/questions';
+import { createQuestionsRoutes } from '@/server/routes/questions';
 import { resultsRoutes } from '@/server/routes/results';
 import { createRunsRoutes } from '@/server/routes/runs';
 import { sessionRoutes } from '@/server/routes/session';
@@ -66,7 +66,7 @@ const server = Bun.serve({
     ...joinRoutes,
     ...languagesRoutes,
     ...userRoutes,
-    ...questionsRoutes,
+    ...createQuestionsRoutes(wsServer),
     ...slidesRoutes,
     ...resultsRoutes,
     ...createRunsRoutes(wsServer),

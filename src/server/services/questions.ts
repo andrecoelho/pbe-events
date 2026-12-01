@@ -251,10 +251,10 @@ export async function deleteQuestion(question: Question) {
   });
 }
 
-// The translation with its question's event and type, or null.
+// The translation with its question's event, type and number, or null.
 export async function getTranslationWithQuestion(translationId: string) {
-  const rows: (Translation & { event_id: string; type: QuestionType })[] = await sql`
-    SELECT t.id, t.prompt, t.answer, t.clarification, t.language_id, t.question_id, q.event_id, q.type
+  const rows: (Translation & { event_id: string; type: QuestionType; number: number })[] = await sql`
+    SELECT t.id, t.prompt, t.answer, t.clarification, t.language_id, t.question_id, q.event_id, q.type, q.number
     FROM translations t
     JOIN questions q ON q.id = t.question_id
     WHERE t.id = ${translationId}

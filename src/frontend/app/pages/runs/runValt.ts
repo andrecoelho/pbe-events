@@ -6,7 +6,8 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import type { ActiveItem, HostClientMessage, QuestionType, ServerMessage } from '@/types';
+import { itemRef, QUESTION_PHASES, questionItem, RUN_TITLE, sameItem } from '@/activeItems';
+import type { ActiveItem, HostClientMessage, RunQuestion, ServerMessage } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 
@@ -24,35 +25,7 @@ export interface TeamStatus {
   hasDevice: boolean;
 }
 
-export interface Question {
-  id: string;
-  number: number;
-  type: QuestionType;
-  maxPoints: number;
-  seconds: number;
-  locked: boolean;
-  graded: boolean;
-  translations: {
-    languageCode: string;
-    languageName: string;
-    prompt: string;
-    answer: string;
-    clarification: string;
-  }[];
-  answers: Record<
-    string,
-    {
-      answerId: string | null;
-      answerText: string | null;
-      languageCode: string | null;
-      teamId: string;
-      teamNumber: number;
-      points: number | null;
-      autoPoints: number | null;
-      challenged: boolean | null;
-    }
-  >;
-}
+export type Question = RunQuestion;
 
 export interface Slide {
   id: string;
@@ -138,102 +111,24 @@ export class RunValt {
     this.store.run = response.run;
     this.store.languages = response.languages;
 
-    // Build items array: title, slides, questions
-    const items: ActiveItem[] = [];
+    // Every item the host steps through: the title, the slides, then each question's three steps. The server
+    // builds what's on screen from the database (#95); these are for the list and its counts.
+    const items: ActiveItem[] = [{ type: 'title', title: RUN_TITLE, remarks: response.titleRemarks }];
 
-    // First item: title
-    items.push({
-      type: 'title',
-      title: 'PATHFINDER BIBLE EXPERIENCE',
-      remarks: response.titleRemarks
-    });
-
-    // Add slides
     for (const slide of response.slides) {
-      items.push({
-        type: 'slide',
-        number: slide.number,
-        content: slide.content
-      });
+      items.push({ type: 'slide', number: slide.number, content: slide.content });
     }
 
-    // Add questions
     for (const question of response.questions) {
-      items.push({
-        type: 'question',
-        id: question.id,
-        number: question.number,
-        questionType: question.type,
-        maxPoints: question.maxPoints,
-        phase: 'reading',
-        seconds: question.seconds,
-        translations: question.translations.map((t) => ({ languageCode: t.languageCode, prompt: t.prompt }))
-      });
-
-      items.push({
-        type: 'question',
-        id: question.id,
-        number: question.number,
-        questionType: question.type,
-        maxPoints: question.maxPoints,
-        phase: 'prompt',
-        seconds: question.seconds,
-        endsAt: null,
-        pausedMs: null,
-        isTimeUp: false,
-        locked: question.locked,
-        graded: question.graded,
-        translations: question.translations.map((t) => ({ languageCode: t.languageCode, prompt: t.prompt })),
-        answers: question.answers
-      });
-
-      items.push({
-        type: 'question',
-        id: question.id,
-        number: question.number,
-        phase: 'answer',
-        locked: question.locked,
-        graded: question.graded,
-        translations: question.translations.map((t) => ({
-          languageCode: t.languageCode,
-          answer: t.answer,
-          clarification: t.clarification
-        })),
-        answers: question.answers
-      });
+      items.push(...QUESTION_PHASES.map((phase) => questionItem(question, phase)));
     }
 
     this.store.items = items;
 
-    // Set current index based on activeItem
-    if (response.run.activeItem) {
-      const activeItem = response.run.activeItem;
+    const activeItem = response.run.activeItem;
+    const index = activeItem ? items.findIndex((item) => sameItem(item, activeItem)) : -1;
 
-      const index = items.findIndex((item) => {
-        if (item.type === 'title' && activeItem.type === 'title') {
-          return true;
-        }
-
-        if (item.type === 'slide' && activeItem.type === 'slide' && item.number === activeItem.number) {
-          return true;
-        }
-
-        if (
-          item.type === 'question' &&
-          activeItem.type === 'question' &&
-          item.number === activeItem.number &&
-          item.phase === activeItem.phase
-        ) {
-          return true;
-        }
-
-        return false;
-      });
-
-      this.store.currentIndex = index !== -1 ? index : 0;
-    } else {
-      this.store.currentIndex = 0;
-    }
+    this.store.currentIndex = index !== -1 ? index : 0;
 
     return { ok: true } as const;
   };
@@ -282,6 +177,9 @@ export class RunValt {
       case 'QUESTION_LOCKED':
         this.handleQUESTION_LOCKED(message.questionId, message.locked);
         break;
+      case 'QUESTION_CHANGED':
+        this.handleQUESTION_CHANGED(message.questionId, message.question);
+        break;
     }
   };
 
@@ -316,14 +214,7 @@ export class RunValt {
       // Start at the first item (title)
       this.store.currentIndex = 0;
 
-      const activeItem = this.store.items[0];
-
-      if (activeItem) {
-        await this.send({
-          type: 'SET_ACTIVE_ITEM',
-          activeItem
-        });
-      }
+      await this.send({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
     } else if (status === 'completed') {
       const activeItem = this.store.run.activeItem;
 
@@ -331,10 +222,7 @@ export class RunValt {
         await this.lockQuestion(activeItem.id, true);
       }
 
-      await this.send({
-        type: 'SET_ACTIVE_ITEM',
-        activeItem: null
-      });
+      await this.send({ type: 'SET_ACTIVE_ITEM', item: null });
     }
 
     return { ok: true } as const;
@@ -355,12 +243,7 @@ export class RunValt {
     if (this.store.currentIndex < this.store.items.length - 1) {
       this.store.currentIndex++;
 
-      const nextItem = { ...this.store.items[this.store.currentIndex]! };
-
-      await this.send({
-        type: 'SET_ACTIVE_ITEM',
-        activeItem: nextItem
-      });
+      await this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[this.store.currentIndex]!) });
     }
   };
 
@@ -368,12 +251,7 @@ export class RunValt {
     if (this.store.currentIndex > 0) {
       this.store.currentIndex--;
 
-      const prevItem = { ...this.store.items[this.store.currentIndex]! };
-
-      this.send({
-        type: 'SET_ACTIVE_ITEM',
-        activeItem: prevItem
-      });
+      void this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[this.store.currentIndex]!) });
     }
   };
 
@@ -422,6 +300,29 @@ export class RunValt {
             item.answers = activeItem.answers;
           }
         }
+      }
+    }
+  };
+
+  // A question edited on the Questions page (#95): its three steps are replaced in place. One the list can't place
+  // (added, moved, deleted, or left without translations) reloads the whole list.
+  private handleQUESTION_CHANGED = (questionId: string, question: RunQuestion | null) => {
+    const items = this.store.items;
+    const first = items.findIndex((item) => item.type === 'question' && item.id === questionId);
+    const current = items[first];
+
+    if (!question || !current || current.type !== 'question' || current.number !== question.number) {
+      void this.loadEventData(this.store.eventId);
+      return;
+    }
+
+    for (const phase of QUESTION_PHASES) {
+      const index = items.findIndex(
+        (item) => item.type === 'question' && item.id === questionId && item.phase === phase
+      );
+
+      if (index !== -1) {
+        items[index] = questionItem(question, phase);
       }
     }
   };

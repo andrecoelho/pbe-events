@@ -3,14 +3,13 @@ import { reportFailure } from '@/frontend/utils/api';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { eventImportModal } from '@/frontend/components/EventImportModal';
 import { Icon } from '@/frontend/components/Icon';
-import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
 import { toast } from '@/frontend/components/Toast';
 import { memo, useMemo, useRef } from 'react';
 import { useSnapshot } from 'valtio';
 import './Questions.css';
 import { QuestionsTable } from './QuestionsTable';
 import { copyAllRows, encodeTsv } from './questionsGrid';
-import { QuestionsValt, QuestionsValtContext } from './questionsValt';
+import { isFrozen, QuestionsValt, QuestionsValtContext, type Freeze } from './questionsValt';
 
 const init = () => {
   const valt = new QuestionsValt();
@@ -31,6 +30,7 @@ const init = () => {
 export const Questions = memo(() => {
   const { valt } = useMemo(init, []);
   const snap = useSnapshot(valt.store);
+  const frozen = isFrozen(snap.freeze);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleCopyAll = async () => {
@@ -94,7 +94,7 @@ export const Questions = memo(() => {
     <QuestionsValtContext.Provider value={valt}>
       <div className='Questions bg-base-100/95 flex-1 relative flex flex-col overflow-hidden'>
         <div className='flex-1 overflow-hidden p-8 flex flex-col'>
-          {snap.locked && <QuestionsLockedBanner eventId={snap.eventId} />}
+          {frozen && <FrozenBanner eventId={snap.eventId} freeze={snap.freeze} />}
 
           {valt.store.initialized && Object.keys(snap.languages).length === 0 && (
             <div className='flex-1 flex items-center justify-center'>
@@ -113,7 +113,7 @@ export const Questions = memo(() => {
           {Object.keys(snap.languages).length > 0 && Object.keys(snap.questions).length === 0 && (
             <div className='text-center py-8'>
               <p className='text-neutral mb-4'>
-                No questions yet.{!snap.locked && ' Add your first question to get started.'}
+                No questions yet.{!frozen && ' Add your first question to get started.'}
               </p>
             </div>
           )}
@@ -142,7 +142,7 @@ export const Questions = memo(() => {
             onChange={handleFileChange}
             className='hidden'
           />
-          <button className='btn btn-secondary' disabled={!snap.initialized || snap.locked} onClick={handleImportClick}>
+          <button className='btn btn-secondary' disabled={!snap.initialized || frozen} onClick={handleImportClick}>
             <Icon name='arrow-down-tray' className='size-4' />
             Import
           </button>
@@ -151,14 +151,16 @@ export const Questions = memo(() => {
             Export
           </button>
 
-          <button
-            className='btn btn-primary'
-            onClick={handleAddQuestion}
-            disabled={!snap.initialized || snap.locked || Object.keys(snap.languages).length === 0}
-          >
-            <Icon name='plus' className='size-4' />
-            Add Question
-          </button>
+          {!frozen && (
+            <button
+              className='btn btn-primary'
+              onClick={handleAddQuestion}
+              disabled={!snap.initialized || Object.keys(snap.languages).length === 0}
+            >
+              <Icon name='plus' className='size-4' />
+              Add Question
+            </button>
+          )}
         </footer>
       </div>
     </QuestionsValtContext.Provider>
@@ -166,6 +168,26 @@ export const Questions = memo(() => {
 });
 
 Questions.displayName = 'Questions';
+
+// The question freeze (#95): why the list can't change, what can, and how to reopen it.
+const FrozenBanner = ({ eventId, freeze }: { eventId: string; freeze: Freeze }) => (
+  <div role='alert' className='alert alert-warning mb-6'>
+    <Icon name='lock-closed' className='size-5 shrink-0' />
+    <span>
+      <strong>
+        {freeze.runInProgress
+          ? 'The event is running, so questions can’t be added, deleted or moved.'
+          : 'Teams have answered, so questions can’t be added, deleted or moved.'}
+      </strong>{' '}
+      Answered questions are read-only, except their answer key until they’re graded; questions nobody answered can
+      still be edited. To change the list again, set the run back to the start and erase all answers on the{' '}
+      <a href={eventUrl(eventId, 'run')} className='link'>
+        Run page
+      </a>
+      .
+    </span>
+  </div>
+);
 
 const SaveState = ({ state }: { state: 'idle' | 'saving' | 'saved' | 'failed' }) => {
   if (state === 'idle') {

@@ -75,3 +75,8 @@
 .QuestionsTable td .delete:focus-visible {
   opacity: 1;
 }
+
+/* An answered question (#95): its read-only cells are dimmed; the answer key may still be editable. */
+.QuestionsTable tbody.answered td:not(.editable, .col-number, .language) {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
