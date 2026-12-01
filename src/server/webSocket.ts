@@ -1,6 +1,7 @@
 import { autoGrade } from '@/autoGrade';
 import type { Session } from '@/server/types';
 import { textServerError } from '@/server/utils/responses';
+import type { RunSettings, RunSettingsUpdate } from '@/runSettings';
 import type { ActiveItem, ActiveItemRef, AckMessage, RunStatus, ServerMessage, TeamConnectionStatus } from '@/types';
 import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
 import {
@@ -14,7 +15,7 @@ import { eventExists } from '@/server/services/events';
 import { getLanguagesByCode, type Language } from '@/server/services/languages';
 import { ALL_ROLES, getEventForRoles, MANAGER_ROLES } from '@/server/services/permissions';
 import { getTranslation, setQuestionLocked } from '@/server/services/questions';
-import { getRun, saveActiveItem, setGracePeriod, setRunStatus } from '@/server/services/runs';
+import { getRun, lockAnsweredQuestions, saveActiveItem, saveRunSettings, setRunStatus } from '@/server/services/runs';
 import {
   getTeam,
   getTeamByDeviceToken,
@@ -155,7 +156,8 @@ export interface EventConnection {
 
 export interface Run {
   status: RunStatus;
-  gracePeriod: number;
+  // The run's settings (#23). They apply when a question opens: a running question keeps its timer and grace period.
+  settings: RunSettings;
 }
 
 export class WebSocketServer {
@@ -464,6 +466,7 @@ export class WebSocketServer {
     if (this.isHostWebSocket(ws)) {
       ws.subscribe(`${eventId}:hosts`);
       this.sendTeamStatuses(ws, connection);
+      this.sendSettings(ws, connection);
       this.sendActiveItem(ws, connection);
       console.log('Host connected for event', eventId);
 
@@ -516,7 +519,6 @@ export class WebSocketServer {
         this.sendLanguages(ws, connection);
         this.sendRunStatus(ws, connection);
         this.sendActiveItem(ws, connection);
-        this.sendGracePeriod(ws, connection);
 
         this.markTeamSeen(eventId, id);
         this.clearOfflineTimer(`${eventId}:${id}`);
@@ -688,8 +690,9 @@ export class WebSocketServer {
       switch (msg.type) {
         case 'UPDATE_RUN_STATUS':
           return await this.handleUPDATE_RUN_STATUS(connection, msg.status);
-        case 'UPDATE_GRACE_PERIOD':
-          return await this.handleUPDATE_GRACE_PERIOD(connection, msg.gracePeriod);
+        // #93 will accept this (like the other run controls) only from the controlling host.
+        case 'UPDATE_SETTINGS':
+          return await this.handleUPDATE_SETTINGS(connection, msg.settings);
         case 'SET_ACTIVE_ITEM':
           return await this.handleSET_ACTIVE_ITEM(connection, msg.item);
         case 'SET_QUESTION_LOCKED':
@@ -709,6 +712,8 @@ export class WebSocketServer {
           return await this.handleUPDATE_POINTS(ws, connection, msg.answerId, msg.points);
         case 'MARK_QUESTION_GRADED':
           return await this.handleMARK_QUESTION_GRADED(ws, connection, msg.questionId, msg.answerIds);
+        case 'LOCK_QUESTION':
+          return await this.handleLOCK_QUESTION(connection, msg.questionId);
       }
     }
   }
@@ -790,7 +795,7 @@ export class WebSocketServer {
 
     // Read again from the database (#95): its question may have been edited while no page was connected. An open
     // question keeps its timer (one saved before #47 has none).
-    const activeItem = run.active_item && (await rebuildActiveItem(eventId, run.active_item));
+    const activeItem = run.active_item && (await rebuildActiveItem(eventId, run.active_item, run.settings.gracePeriod));
 
     console.log('Initializing event connection for eventId', eventId);
 
@@ -801,7 +806,7 @@ export class WebSocketServer {
       teams: new Map(),
       run: {
         status: run.status,
-        gracePeriod: run.grace_period
+        settings: run.settings
       },
       activeItem,
       languages
@@ -895,8 +900,8 @@ export class WebSocketServer {
     };
   }
 
-  sendGracePeriod(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
-    ws.send(encode({ type: 'GRACE_PERIOD', gracePeriod: connection.run.gracePeriod }));
+  sendSettings(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
+    ws.send(encode({ type: 'SETTINGS', settings: connection.run.settings }));
   }
 
   broadcastToAll(connection: EventConnection, message: string): void {
@@ -963,7 +968,7 @@ export class WebSocketServer {
       return;
     }
 
-    const delay = Math.max(item.endsAt + connection.run.gracePeriod * 1000 - Date.now(), 0);
+    const delay = Math.max(item.endsAt + item.gracePeriod * 1000 - Date.now(), 0);
 
     // Through the event's queue, so the time-up can't interleave with a message changing the active item.
     connection.timeUpTimer = setTimeout(() => {
@@ -982,8 +987,8 @@ export class WebSocketServer {
       return;
     }
 
-    // A grace period lengthened since this was scheduled moves the time-up later.
-    if (Date.now() < item.endsAt + connection.run.gracePeriod * 1000) {
+    // A timer that fired early (timers aren't exact) waits for the rest.
+    if (Date.now() < item.endsAt + item.gracePeriod * 1000) {
       this.scheduleTimeUp(connection);
       return;
     }
@@ -993,16 +998,29 @@ export class WebSocketServer {
 
     await this.saveActiveItem(connection, item);
     this.broadcastActiveItemToAll(connection);
+
+    // Auto-advance (#23): the answer follows once the grace period has ended. Read when the time is up, so turning it
+    // off stops a running question from advancing.
+    if (connection.run.settings.autoAdvance) {
+      await this.handleSET_ACTIVE_ITEM(connection, { type: 'question', id: item.id, phase: 'answer' });
+    }
   }
 
-  // Starts (or restarts) the prompt's full time. While the run is paused it waits, paused, with its full time.
+  // Starts (or restarts) the prompt's full time, with the run's grace period. While the run is paused it waits,
+  // paused, with its full time.
   private startTimer(connection: EventConnection, item: PromptItem): void {
     const ms = item.seconds * 1000;
     const paused = connection.run.status === 'paused';
 
     item.endsAt = paused ? null : Date.now() + ms;
     item.pausedMs = paused ? ms : null;
+    item.gracePeriod = connection.run.settings.gracePeriod;
     item.isTimeUp = false;
+  }
+
+  // Whether the open question's time (and grace period) is still running.
+  private isTimeRunning(item: PromptItem): boolean {
+    return !item.isTimeUp && (item.endsAt !== null || item.pausedMs !== null);
   }
 
   // Pausing the run keeps the time left; resuming gives every page the same new deadline (#25).
@@ -1047,7 +1065,7 @@ export class WebSocketServer {
 
     if (
       activeItem.isTimeUp ||
-      (activeItem.endsAt !== null && Date.now() >= activeItem.endsAt + connection.run.gracePeriod * 1000)
+      (activeItem.endsAt !== null && Date.now() >= activeItem.endsAt + activeItem.gracePeriod * 1000)
     ) {
       return refused('Time is up: your answer wasn’t saved.');
     }
@@ -1225,21 +1243,35 @@ export class WebSocketServer {
 
     this.broadcastToAll(connection, message);
     await this.pauseOrResumeTimer(connection, status);
+
+    if (status === 'completed') {
+      await this.lockForGrading(connection);
+    }
   }
 
-  private async handleUPDATE_GRACE_PERIOD(connection: EventConnection, gracePeriod: number): Promise<void> {
-    await setGracePeriod(connection.eventId, gracePeriod);
+  // Complete locks the question on screen and every answered question (#23), so judges can grade them all even with
+  // auto-lock off.
+  private async lockForGrading(connection: EventConnection): Promise<void> {
+    const activeItem = connection.activeItem;
 
-    connection.run.gracePeriod = gracePeriod;
-
-    const message = encode({ type: 'GRACE_PERIOD', gracePeriod });
-
-    this.broadcastToAll(connection, message);
-
-    // The running question's time-up moves with the grace period.
-    if (connection.timeUpTimer) {
-      this.scheduleTimeUp(connection);
+    if (activeItem?.type === 'question' && (activeItem.phase === 'reading' || !activeItem.locked)) {
+      await this.handleSET_QUESTION_LOCKED(connection, activeItem.id, true);
     }
+
+    for (const questionId of await lockAnsweredQuestions(connection.eventId)) {
+      this.broadcastToManagers(connection, encode({ type: 'QUESTION_LOCKED', questionId, locked: true }));
+    }
+  }
+
+  // Changes some of the run's settings (#23, validated by RunSettingsUpdateSchema). They apply from the next question
+  // opened: a running question keeps its timer and grace period. Every host screen gets them.
+  private async handleUPDATE_SETTINGS(connection: EventConnection, update: RunSettingsUpdate): Promise<void> {
+    const settings = { ...connection.run.settings, ...update };
+
+    await saveRunSettings(connection.eventId, settings);
+    connection.run.settings = settings;
+
+    this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'SETTINGS', settings }));
   }
 
   // The host says which item; the server builds it from the database (#95), with its answers (#54).
@@ -1254,7 +1286,24 @@ export class WebSocketServer {
       return refused('That item isn’t in this event any more. Reload the page.');
     }
 
+    const { settings } = connection.run;
+
+    // The answer waits for the time to be up, unless the host allows Next before then (#23).
     if (
+      !settings.earlyNext &&
+      currentActiveItem?.type === 'question' &&
+      currentActiveItem.phase === 'prompt' &&
+      this.isTimeRunning(currentActiveItem) &&
+      ref?.type === 'question' &&
+      ref.id === currentActiveItem.id &&
+      ref.phase === 'answer'
+    ) {
+      return refused('Teams still have time to answer. Wait until the time is up, or allow Next before time is up.');
+    }
+
+    // Auto-lock (#23): moving on from a question's answer locks it.
+    if (
+      settings.autoLock &&
       nextActiveItem?.type === 'question' &&
       nextActiveItem.phase === 'reading' &&
       currentActiveItem?.type === 'question' &&
@@ -1263,9 +1312,13 @@ export class WebSocketServer {
       await this.handleSET_QUESTION_LOCKED(connection, currentActiveItem.id, true);
     }
 
-    // Opening a question for answers starts its timer.
-    if (nextActiveItem?.type === 'question' && nextActiveItem.phase === 'prompt' && !nextActiveItem.locked) {
-      this.startTimer(connection, nextActiveItem);
+    // Opening a question for answers starts its timer, unless question timers are off (#23).
+    if (nextActiveItem?.type === 'question' && nextActiveItem.phase === 'prompt') {
+      nextActiveItem.gracePeriod = settings.gracePeriod;
+
+      if (settings.timers && !nextActiveItem.locked) {
+        this.startTimer(connection, nextActiveItem);
+      }
     }
 
     await this.saveActiveItem(connection, nextActiveItem);
@@ -1367,6 +1420,18 @@ export class WebSocketServer {
     item.isTimeUp = false;
     await this.saveActiveItem(connection, item);
     this.broadcastActiveItemToAll(connection);
+  }
+
+  // A judge locks a question so it can be graded (#23: with auto-lock off, questions stay unlocked). Not one that's
+  // open for answers: that's the host's call.
+  private async handleLOCK_QUESTION(connection: EventConnection, questionId: string): Promise<MessageResult | void> {
+    const activeItem = connection.activeItem;
+
+    if (activeItem?.type === 'question' && activeItem.phase === 'prompt' && activeItem.id === questionId) {
+      return refused('Teams are answering this question right now. The host can lock it.');
+    }
+
+    return await this.handleSET_QUESTION_LOCKED(connection, questionId, true);
   }
 
   // Records the judge as the grader of the answers they were shown that have none yet (#106).

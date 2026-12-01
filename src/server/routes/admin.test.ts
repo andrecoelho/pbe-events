@@ -13,6 +13,7 @@ const prompt = {
   locked: false,
   endsAt: null,
   pausedMs: null,
+  gracePeriod: 0,
   isTimeUp: false,
   translations: [],
   answers: {}

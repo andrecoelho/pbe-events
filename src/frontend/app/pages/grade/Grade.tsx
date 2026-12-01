@@ -127,6 +127,18 @@ const init = () => {
     }
   };
 
+  const handleLockQuestion = async () => {
+    const question = gradeValt.store.selectedQuestion;
+
+    if (question) {
+      const result = await gradeValt.lockQuestion(question.id);
+
+      if (!result.ok) {
+        toast.show({ type: 'error', message: result.error });
+      }
+    }
+  };
+
   const handleClearGrades = async () => {
     const question = gradeValt.store.selectedQuestion;
 
@@ -159,6 +171,7 @@ const init = () => {
     handleConfirmAuto,
     handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
+    handleLockQuestion,
     handleClearGrades,
     handleReconnect
   };
@@ -177,6 +190,7 @@ export const Grade = () => {
     handleConfirmAuto,
     handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
+    handleLockQuestion,
     handleClearGrades,
     handleReconnect
   } = useMemo(init, []);
@@ -195,6 +209,16 @@ export const Grade = () => {
   const statusInfo = runStatusConfig[snap.runStatus] || { label: snap.runStatus, color: 'badge-neutral' };
   const readyToGrade = snap.connectionState === 'connected' && selectedQuestion?.locked;
   const editDisabled = !readyToGrade;
+  // An unlocked question with answers that teams aren't answering right now can be locked from here (#23: with
+  // auto-lock off, questions stay unlocked until someone locks them).
+  const activeItem = snap.activeItem;
+  const canLock =
+    snap.connectionState === 'connected' &&
+    selectedQuestion !== null &&
+    selectedQuestion !== undefined &&
+    !selectedQuestion.locked &&
+    Object.values(selectedQuestion.answers).some((answer) => answer.answerId) &&
+    !(activeItem?.type === 'question' && activeItem.phase === 'prompt' && activeItem.id === selectedQuestion.id);
   // Who graded the open question's answers (#106), over the judge's part (every team until #28).
   const selectedGrading = gradingSummary(answersInPart(selectedQuestion?.answers ?? {}));
   const ungraded = selectedGrading.answered - selectedGrading.graded;
@@ -525,6 +549,12 @@ export const Grade = () => {
             >
               <Icon name='arrow-path' className='size-4' />
               Clear Grades
+            </button>
+          )}
+          {canLock && (
+            <button className='btn btn-warning' onClick={handleLockQuestion}>
+              <Icon name='lock-closed' className='size-4' />
+              Lock to Grade
             </button>
           )}
           {pendingAuto > 0 && (

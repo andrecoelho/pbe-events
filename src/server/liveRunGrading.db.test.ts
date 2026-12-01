@@ -189,7 +189,7 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
   });
 
   test('a team challenges while the answer is shown', async () => {
-    run = await openLiveRun(server.url, { teams: 2 });
+    run = await openLiveRun(server.url, { teams: 2, settings: { earlyNext: true } });
     const { host, teams, event, show } = run;
     const q1 = event.questionIds[0]!;
 

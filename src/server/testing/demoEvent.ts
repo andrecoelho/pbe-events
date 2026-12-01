@@ -1,6 +1,7 @@
 // The demo event's content: two languages, one question of each type, three teams and two slides. Used by
 // `bun run db:seed` (the "Demo Event" to try the app with) and by the live-run tests, which insert fresh copies
 // with their own ids (src/server/testing/testEvent.ts).
+import type { RunSettingsUpdate } from '@/runSettings';
 import type { TransactionSQL } from 'bun';
 
 export const DEMO_LANGUAGES = [
@@ -96,7 +97,8 @@ export type DemoEventOptions = {
   name?: string;
   // Overrides every question's time limit (the tests use short timers).
   seconds?: number;
-  gracePeriod?: number;
+  // The run's settings (#23); the rest keep their defaults.
+  settings?: RunSettingsUpdate;
 };
 
 // Inserts the demo event (its run, languages, questions, teams and slides) owned by `ownerId`, an existing user.
@@ -108,7 +110,7 @@ export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOpti
     VALUES (${eventId}, ${options.name ?? 'Demo Event'}, 'Daniel 1–6 · Practice round')
   `;
   await tx`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${ownerId}, ${eventId}, 'owner')`;
-  await tx`INSERT INTO runs (event_id, status, grace_period) VALUES (${eventId}, 'not_started', ${options.gracePeriod ?? 2})`;
+  await tx`INSERT INTO runs (event_id, status, settings) VALUES (${eventId}, 'not_started', ${options.settings ?? {}}::jsonb)`;
 
   for (const language of DEMO_LANGUAGES) {
     await tx`

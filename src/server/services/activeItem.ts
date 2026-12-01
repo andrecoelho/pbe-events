@@ -29,8 +29,12 @@ export async function buildActiveItem(eventId: string, ref: ActiveItemRef): Prom
 }
 
 // The same item read again (after its question was edited, or when the server loads the run), keeping an open
-// question's timer. Null when it's gone.
-export async function rebuildActiveItem(eventId: string, item: ActiveItem): Promise<ActiveItem | null> {
+// question's timer and grace period (`gracePeriod` for one saved before #23 had it). Null when it's gone.
+export async function rebuildActiveItem(
+  eventId: string,
+  item: ActiveItem,
+  gracePeriod = 0
+): Promise<ActiveItem | null> {
   const rebuilt = await buildActiveItem(eventId, itemRef(item));
 
   if (
@@ -42,6 +46,7 @@ export async function rebuildActiveItem(eventId: string, item: ActiveItem): Prom
     // Saved before #47 an open question may have no timer fields: no timer then.
     rebuilt.endsAt = item.endsAt ?? null;
     rebuilt.pausedMs = item.pausedMs ?? null;
+    rebuilt.gracePeriod = item.gracePeriod ?? gracePeriod;
     rebuilt.isTimeUp = item.isTimeUp;
   }
 

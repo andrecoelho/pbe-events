@@ -33,6 +33,7 @@ export function questionItem(question: RunQuestion, phase: QuestionPhase): Activ
       seconds: question.seconds,
       endsAt: null,
       pausedMs: null,
+      gracePeriod: 0,
       isTimeUp: false,
       locked: question.locked,
       translations: question.translations.map((t) => ({ languageCode: t.languageCode, prompt: t.prompt })),

@@ -7,6 +7,7 @@ import type {
   PresenterClientMessage,
   TeamClientMessage
 } from '@/types';
+import { RunSettingsUpdateSchema } from '@/runSettings';
 import { z } from 'zod';
 
 // Largest frame the server accepts; Bun closes the socket (code 1009) on anything bigger.
@@ -43,7 +44,7 @@ export const TeamMessage = z.discriminatedUnion('type', [
 export const HostMessage = z.discriminatedUnion('type', [
   Ping,
   z.object({ type: z.literal('UPDATE_RUN_STATUS'), status: z.enum(RUN_STATUSES), __ACK__: ack }),
-  z.object({ type: z.literal('UPDATE_GRACE_PERIOD'), gracePeriod: z.number().int().min(0).max(600), __ACK__: ack }),
+  z.object({ type: z.literal('UPDATE_SETTINGS'), settings: RunSettingsUpdateSchema, __ACK__: ack }),
   z.object({ type: z.literal('SET_ACTIVE_ITEM'), item: ActiveItemRefSchema.nullable(), __ACK__: ack }),
   z.object({ type: z.literal('SET_QUESTION_LOCKED'), questionId: id, locked: z.boolean(), __ACK__: ack }),
   z.object({ type: z.literal('START_TIMER'), __ACK__: ack }),
@@ -65,7 +66,8 @@ export const JudgeMessage = z.discriminatedUnion('type', [
     questionId: id,
     answerIds: z.array(id).max(1000),
     __ACK__: ack
-  })
+  }),
+  z.object({ type: z.literal('LOCK_QUESTION'), questionId: id, __ACK__: ack })
 ]);
 
 export const PresenterMessage = z.discriminatedUnion('type', [Ping]);

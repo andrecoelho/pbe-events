@@ -47,7 +47,7 @@ export async function createEvent(userId: string, name: string) {
 export async function insertEvent(tx: Bun.TransactionSQL, id: string, userId: string, name: string) {
   await tx`INSERT INTO events (id, name) VALUES (${id}, ${name})`;
   await tx`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${userId}, ${id}, ${'owner'})`;
-  await tx`INSERT INTO runs (event_id, status, grace_period) VALUES (${id}, 'not_started', 2)`;
+  await tx`INSERT INTO runs (event_id, status) VALUES (${id}, 'not_started')`;
 }
 
 export async function renameEvent(eventId: string, name: string) {
@@ -140,8 +140,8 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
     }
 
     // 6. Create run record with remapped active_item
-    const sourceRun: Array<{ status: string; grace_period: number; active_item: any }> =
-      await tx`SELECT status, grace_period, active_item FROM runs WHERE event_id = ${sourceEventId}`;
+    const sourceRun: Array<{ status: string; settings: unknown; active_item: any }> =
+      await tx`SELECT status, settings, active_item FROM runs WHERE event_id = ${sourceEventId}`;
 
     let activeItem = sourceRun[0]?.active_item;
 
@@ -160,9 +160,9 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
       }
     }
 
-    await tx`INSERT INTO runs (event_id, status, grace_period, active_item)
+    await tx`INSERT INTO runs (event_id, status, settings, active_item)
         VALUES (${newEventId}, ${sourceRun[0]?.status || 'not_started'},
-          ${sourceRun[0]?.grace_period || 2}, ${activeItem}::jsonb)`;
+          ${sourceRun[0]?.settings ?? {}}::jsonb, ${activeItem}::jsonb)`;
 
     // 7. Duplicate translations and build ID mapping
     const sourceTranslations: Array<{

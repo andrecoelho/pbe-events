@@ -60,6 +60,20 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
         m.teams.some((t) => t.id === event.teams[2]!.id && t.status === 'connected')
       );
       expect(host.latest('ACTIVE_ITEM')!.activeItem).toBeNull();
+      // Only hosts get the run's settings (#23): the defaults, with the test event's grace period of 0.
+      expect(host.latest('SETTINGS')!.settings).toEqual({
+        autoLock: true,
+        timers: true,
+        earlyNext: false,
+        gracePeriod: 0,
+        autoAdvance: false,
+        awayDetection: false,
+        awayGracePeriod: 5
+      });
+
+      for (const client of [presenter, judge, ...teams]) {
+        expect(client.latest('SETTINGS')).toBeUndefined();
+      }
 
       for (const client of [presenter, judge]) {
         expect(
@@ -77,7 +91,6 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
         name: 'Águilas',
         languageCode: 'es'
       });
-      expect(team3.latest('GRACE_PERIOD')!.gracePeriod).toBe(0);
       expect(team3.latest('RUN_STATUS')!.status).toBe('not_started');
     });
 
@@ -144,17 +157,20 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       const fromJudge = await judge.send({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
       const fromTeam = await teams[0]!.send({ type: 'UPDATE_POINTS', answerId: 'x', points: 1 });
       const fromHost = await host.send({ type: 'SUBMIT_ANSWER', answer: 'x' });
-      const badShape = await host.send({ type: 'UPDATE_GRACE_PERIOD', gracePeriod: 'soon' });
+      const badShape = await host.send({ type: 'UPDATE_SETTINGS', settings: { gracePeriod: 'soon' } });
+      const outOfRange = await host.send({ type: 'UPDATE_SETTINGS', settings: { gracePeriod: 601 } });
+      const unknownSetting = await host.send({ type: 'UPDATE_SETTINGS', settings: { teleport: true } });
+      const fromJudgeSettings = await judge.send({ type: 'UPDATE_SETTINGS', settings: { timers: false } });
 
-      for (const ack of [fromJudge, fromTeam, fromHost, badShape]) {
+      for (const ack of [fromJudge, fromTeam, fromHost, badShape, outOfRange, unknownSetting, fromJudgeSettings]) {
         expect(ack.ok).toBe(false);
       }
 
       // Nothing changed.
       await host.sync();
       expect(host.latest('ACTIVE_ITEM')!.activeItem).toBeNull();
-      const [runRow] = await sql`SELECT active_item, grace_period FROM runs WHERE event_id = ${event.id}`;
-      expect(runRow).toMatchObject({ active_item: null, grace_period: 0 });
+      const [runRow] = await sql`SELECT active_item, settings FROM runs WHERE event_id = ${event.id}`;
+      expect(runRow).toMatchObject({ active_item: null, settings: { gracePeriod: 0 } });
     });
   });
 
@@ -208,7 +224,7 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
 
   describe('items built by the server (#95)', () => {
     test('title, slides and each step of a question come from the database', async () => {
-      const { host, presenter, teams, event, show } = await open({ teams: 1 });
+      const { host, presenter, teams, event, show } = await open({ teams: 1, settings: { earlyNext: true } });
       const [, , q3] = event.questionIds;
 
       await show({ type: 'title' });
@@ -372,7 +388,7 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
     });
 
     test('answers are refused unless the question is open, current and unlocked', async () => {
-      const { host, teams, event, show, openQuestion } = await open({ teams: 1 });
+      const { host, teams, event, show, openQuestion } = await open({ teams: 1, settings: { earlyNext: true } });
       const [q1, q2] = event.questionIds;
       const team = teams[0]!;
 
@@ -537,6 +553,172 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Still ten days' })).ok).toBe(true);
 
       await show(null);
+    });
+  });
+
+  describe('settings (#23)', () => {
+    test('a host changes settings: every host screen gets them, and they’re saved', async () => {
+      const { host, presenter, judge, teams, owner, event, baseUrl } = await open({ teams: 1 });
+      const otherHost = await LiveClient.connect(baseUrl, 'host', { eventId: event.id, cookie: owner.cookie });
+
+      try {
+        await otherHost.waitFor('SETTINGS');
+        otherHost.mark();
+        await host.ok({ type: 'UPDATE_SETTINGS', settings: { autoLock: false, awayDetection: true } });
+
+        const expected = { autoLock: false, awayDetection: true, timers: true, gracePeriod: 0, awayGracePeriod: 5 };
+        expect(host.latest('SETTINGS')!.settings).toMatchObject(expected);
+        expect((await otherHost.waitFor('SETTINGS')).settings).toMatchObject(expected);
+
+        // Only hosts get them.
+        for (const client of [presenter, judge, teams[0]!]) {
+          await client.sync();
+          expect(client.latest('SETTINGS')).toBeUndefined();
+        }
+
+        const [row] = await sql`SELECT settings FROM runs WHERE event_id = ${event.id}`;
+        expect(row.settings).toMatchObject(expected);
+
+        // The Run page loads them too.
+        const { data } = await owner.get<{ run: { settings: object } }>(`/api/events/${event.id}/run`);
+        expect(data.run.settings).toMatchObject(expected);
+      } finally {
+        otherHost.close();
+      }
+    });
+
+    test('auto-lock off: moving on leaves a question unlocked; Complete locks every answered question', async () => {
+      const { host, judge, teams, event, show, openQuestion } = await open({
+        teams: 1,
+        settings: { autoLock: false, earlyNext: true }
+      });
+      const [q1, q2, q3] = event.questionIds;
+      const locked = async () =>
+        (await sql`SELECT id FROM questions WHERE event_id = ${event.id} AND locked ORDER BY number`).map(
+          (row: { id: string }) => row.id
+        );
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      await openQuestion(1);
+      await teams[0]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Ten days' });
+      await show({ type: 'question', id: q1!, phase: 'answer' });
+      await show({ type: 'question', id: q2!, phase: 'reading' });
+      await show({ type: 'question', id: q3!, phase: 'reading' });
+
+      await host.sync();
+      expect(host.all('QUESTION_LOCKED')).toHaveLength(0);
+      expect(await locked()).toEqual([]);
+
+      // Question 2 has no answers and isn't on screen; question 3 is on screen.
+      judge.mark();
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'completed' });
+      await judge.waitFor('QUESTION_LOCKED', (m) => m.questionId === q1 && m.locked);
+      await judge.waitFor('QUESTION_LOCKED', (m) => m.questionId === q3 && m.locked);
+      expect(await locked()).toEqual([q1, q3]);
+    });
+
+    test('a judge can lock a question that isn’t open for answers', async () => {
+      const { host, judge, event, openQuestion } = await open({ teams: 0, settings: { autoLock: false } });
+      const [q1, q2] = event.questionIds;
+
+      await openQuestion(2);
+      expect(await judge.send({ type: 'LOCK_QUESTION', questionId: q2 })).toMatchObject({
+        ok: false,
+        error: 'Teams are answering this question right now. The host can lock it.'
+      });
+
+      await judge.ok({ type: 'LOCK_QUESTION', questionId: q1 });
+      await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q1 && m.locked);
+      expect((await sql`SELECT locked FROM questions WHERE id = ${q1}`)[0].locked).toBe(true);
+
+      expect((await judge.send({ type: 'LOCK_QUESTION', questionId: 'nope' })).ok).toBe(false);
+    });
+
+    test('question timers off: questions open with no time limit, and Restart Timer still starts one', async () => {
+      const { host, teams, event, openQuestion, show } = await open({
+        teams: 1,
+        seconds: 1,
+        settings: { timers: false }
+      });
+      const [q1] = event.questionIds;
+
+      await openQuestion(1);
+      expect(promptItem(host)).toMatchObject({ endsAt: null, pausedMs: null, isTimeUp: false });
+      await Bun.sleep(1200);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+
+      // No time running, so the answer can follow at once.
+      await show({ type: 'question', id: q1!, phase: 'answer' });
+
+      await openQuestion(1);
+      await host.ok({ type: 'START_TIMER' });
+      expect(promptItem(host).endsAt).not.toBeNull();
+    });
+
+    test('Next before time is up: refused by default, allowed once the host allows it', async () => {
+      const { host, event, openQuestion, show } = await open({ teams: 0 });
+      const [q1] = event.questionIds;
+      const answer = { type: 'question', id: q1!, phase: 'answer' } as const;
+
+      await openQuestion(1);
+      expect(await host.send({ type: 'SET_ACTIVE_ITEM', item: answer })).toMatchObject({
+        ok: false,
+        error: 'Teams still have time to answer. Wait until the time is up, or allow Next before time is up.'
+      });
+      expect(promptItem(host).id).toBe(q1!);
+
+      // Going back is fine.
+      await show({ type: 'question', id: q1!, phase: 'reading' });
+      await openQuestion(1);
+
+      await host.ok({ type: 'UPDATE_SETTINGS', settings: { earlyNext: true } });
+      await show(answer);
+      await host.waitFor('ACTIVE_ITEM', isItem(q1!, 'answer'));
+    });
+
+    test('the grace period applies from the next question opened, not a running one', async () => {
+      const { host, teams, event, openQuestion } = await open({ teams: 1, seconds: 1, gracePeriod: 0 });
+      const [q1, q2] = event.questionIds;
+
+      await openQuestion(1);
+      expect(promptItem(host).gracePeriod).toBe(0);
+
+      // Lengthened while question 1 runs: its time-up stays where it was.
+      await host.ok({ type: 'UPDATE_SETTINGS', settings: { gracePeriod: 3 } });
+      await host.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'isTimeUp' in i && i.isTimeUp),
+        2500
+      );
+
+      // Question 2 gets it: still taking answers just after its time is up.
+      await openQuestion(2);
+      const { endsAt, gracePeriod } = promptItem(teams[0]!);
+      expect(gracePeriod).toBe(3);
+      await Bun.sleep(endsAt! - Date.now() + 300);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Seven' })).ok).toBe(true);
+      expect(promptItem(host)).toMatchObject({ id: q2, isTimeUp: false });
+    });
+
+    test('auto-advance shows the answer once the grace period ends', async () => {
+      const { presenter, teams, event, openQuestion } = await open({
+        teams: 1,
+        seconds: 1,
+        gracePeriod: 1,
+        settings: { autoAdvance: true }
+      });
+      const [q1] = event.questionIds;
+
+      await openQuestion(1);
+      const opened = Date.now();
+
+      for (const c of [presenter, teams[0]!]) {
+        await c.waitFor('ACTIVE_ITEM', isItem(q1!, 'answer'), 4000);
+      }
+
+      expect(Date.now() - opened).toBeGreaterThanOrEqual(1900);
+      const [row] = await sql`SELECT active_item FROM runs WHERE event_id = ${event.id}`;
+      expect(row.active_item).toMatchObject({ id: q1, phase: 'answer' });
     });
   });
 });

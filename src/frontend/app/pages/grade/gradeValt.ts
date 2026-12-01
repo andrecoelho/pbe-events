@@ -257,6 +257,12 @@ export class GradeValt {
     return (await this.ws?.sendMessage({ type: 'MARK_QUESTION_GRADED', questionId, answerIds })) ?? NOT_CONNECTED;
   };
 
+  // Locks a question so it can be graded (#23: with auto-lock off, questions stay unlocked until someone locks them).
+  // The server refuses one that's open for answers.
+  lockQuestion = async (questionId: string): Promise<MessageResult> => {
+    return (await this.ws?.sendMessage({ type: 'LOCK_QUESTION', questionId })) ?? NOT_CONNECTED;
+  };
+
   private handleSET_ACTIVE_ITEM = (activeItem: ActiveItem | null) => {
     this.store.activeItem = activeItem;
 

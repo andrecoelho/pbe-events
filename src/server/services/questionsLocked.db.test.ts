@@ -19,7 +19,7 @@ describe.skipIf(!hasLocalDatabase)('questionsLocked', () => {
     events.push(eventId);
 
     await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Locked questions test')`;
-    await sql`INSERT INTO runs (event_id, status, grace_period) VALUES (${eventId}, 'not_started', 2)`;
+    await sql`INSERT INTO runs (event_id, status) VALUES (${eventId}, 'not_started')`;
 
     const lockedBy: Partial<Record<RunStatus, boolean>> = {};
 

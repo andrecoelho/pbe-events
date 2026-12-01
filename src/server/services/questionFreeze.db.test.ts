@@ -29,7 +29,7 @@ async function makeEvent() {
     INSERT INTO users (id, email, password, first_name, last_name)
     VALUES (${id('judge')}, ${`${id('judge')}@example.com`}, 'x', 'Maria', 'Silva')
   `;
-  await sql`INSERT INTO runs (event_id, status, grace_period) VALUES (${eventId}, 'not_started', 2)`;
+  await sql`INSERT INTO runs (event_id, status) VALUES (${eventId}, 'not_started')`;
   await sql`INSERT INTO slides (id, event_id, number, content) VALUES (${id('s')}, ${eventId}, 1, 'Welcome')`;
   await sql`INSERT INTO languages (id, code, name, event_id) VALUES (${id('en')}, 'en', 'English', ${eventId})`;
   await sql`INSERT INTO teams (id, number, name, event_id, language_id) VALUES (${id('t')}, 1, 'T', ${eventId}, ${id('en')})`;

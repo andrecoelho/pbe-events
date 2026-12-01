@@ -12,7 +12,8 @@
 //
 // `event` is a fresh copy of the demo event (src/server/testing/testEvent.ts: 5 questions — 1 and 2 Points,
 // 3 True/False, 4 and 5 Fill in the blank — 3 teams, 2 slides, an owner, an admin and a judge), deleted after the
-// test. Set its timers with `test.use({ eventOptions: { seconds: 3 } })`. Wait on what the page shows
+// test. Set its timers with `test.use({ eventOptions: { seconds: 3 } })`, its run settings (#23) with
+// `eventOptions: { settings: { autoLock: false } }`. Wait on what the page shows
 // (expect(...).toBeVisible()), never on fixed sleeps.
 import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -28,7 +29,8 @@ function bun(...args: string[]) {
 export function createEvent(options: TestEventOptions = {}): TestEvent {
   const args = [
     ...(options.seconds === undefined ? [] : ['--seconds', String(options.seconds)]),
-    ...(options.gracePeriod === undefined ? [] : ['--grace', String(options.gracePeriod)])
+    ...(options.gracePeriod === undefined ? [] : ['--grace', String(options.gracePeriod)]),
+    ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)])
   ];
 
   return JSON.parse(

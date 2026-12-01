@@ -23,7 +23,6 @@ interface TeamStore {
   // RELEASED when the host released this device from the team.
   errorCode?: string;
   activeItem: ActiveItem | null;
-  gracePeriod: number;
   answer: string | null;
   // Goes up when the open question's saved answer is gone (the host cleared its answers, #96), so the answer inputs
   // start empty again.
@@ -55,7 +54,6 @@ export class TeamValt {
       activeItem: null,
       answer: null,
       answerResets: 0,
-      gracePeriod: 0,
       runStatus: 'not_started',
       connectionState: 'init'
     });
@@ -139,9 +137,6 @@ export class TeamValt {
         break;
       case 'LANGUAGES':
         this.store.languages = message.languages;
-        break;
-      case 'GRACE_PERIOD':
-        this.store.gracePeriod = message.gracePeriod;
         break;
     }
   };

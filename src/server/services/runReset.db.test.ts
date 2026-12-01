@@ -20,7 +20,7 @@ async function makeCompletedEvent() {
   events.push(eventId);
 
   await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Run reset test')`;
-  await sql`INSERT INTO runs (event_id, status, grace_period) VALUES (${eventId}, 'completed', 2)`;
+  await sql`INSERT INTO runs (event_id, status) VALUES (${eventId}, 'completed')`;
   await sql`INSERT INTO languages (id, code, name, event_id) VALUES (${id('en')}, 'en', 'English', ${eventId})`;
   await sql`INSERT INTO teams (id, number, name, event_id, language_id) VALUES (${id('t')}, 1, 'T', ${eventId}, ${id('en')})`;
   await sql`

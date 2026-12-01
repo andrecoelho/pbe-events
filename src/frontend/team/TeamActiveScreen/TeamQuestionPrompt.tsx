@@ -37,7 +37,8 @@ function parsePromptWithBlanks(prompt: string): Array<{ type: 'text' | 'blank'; 
 function useAnswersClosed() {
   const snap = useSnapshot(useTeamValt().store);
   const item = snap.activeItem as Snapshot<Extract<ActiveItem, { type: 'question'; phase: 'prompt' }>>;
-  const closesAt = item.endsAt === null ? null : item.endsAt + snap.gracePeriod * 1000;
+  // The grace period the question opened with (#23).
+  const closesAt = item.endsAt === null ? null : item.endsAt + (item.gracePeriod ?? 0) * 1000;
   const now = useServerNow(closesAt !== null && !item.isTimeUp && !item.locked);
 
   return item.isTimeUp || item.locked || (closesAt !== null && now >= closesAt);

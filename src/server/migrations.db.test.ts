@@ -95,3 +95,37 @@ describe.skipIf(!hasLocalDatabase)('0013_answer_graders (#106)', () => {
     );
   });
 });
+
+describe.skipIf(!hasLocalDatabase)('0014_run_settings (#23)', () => {
+  test('moves each run’s grace period into its settings, and new runs start with none set', async () => {
+    await withMigration(
+      '0014_run_settings.sql',
+      async (db) => {
+        await db`INSERT INTO events (id, name) VALUES ('e1', 'E1'), ('e2', 'E2'), ('e3', 'E3')`;
+        await db`
+          INSERT INTO runs (event_id, status, grace_period)
+          VALUES ('e1', 'not_started', 7), ('e2', 'completed', 0)
+        `;
+      },
+      async (db) => {
+        const rows: { event_id: string; settings: unknown }[] = await db`
+          SELECT event_id, settings FROM runs ORDER BY event_id
+        `;
+
+        expect(rows).toEqual([
+          { event_id: 'e1', settings: { gracePeriod: 7 } },
+          { event_id: 'e2', settings: { gracePeriod: 0 } }
+        ]);
+
+        const columns = await db`
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema() AND table_name = 'runs' AND column_name = 'grace_period'
+        `;
+        expect(columns).toHaveLength(0);
+
+        await db`INSERT INTO runs (event_id, status) VALUES ('e3', 'not_started')`;
+        expect((await db`SELECT settings FROM runs WHERE event_id = 'e3'`)[0].settings).toEqual({});
+      }
+    );
+  });
+});

@@ -1,4 +1,5 @@
-// An event's run: status, grace period and the item on screen.
+// An event's run: status, settings (#23) and the item on screen.
+import { readRunSettings, type RunSettings } from '@/runSettings';
 import type { ActiveItem } from '@/types';
 import { withAnswers } from '@/server/services/answers';
 import { sql } from 'bun';
@@ -12,13 +13,13 @@ export interface Run {
   event_name: string;
   title_remarks: string | null;
   status: RunStatus;
-  grace_period: number;
+  settings: RunSettings;
   active_item: ActiveItem | null;
 }
 
 export async function getRun(eventId: string): Promise<Run | null> {
   const rows: Run[] = await sql`
-    SELECT runs.event_id, events.name AS event_name, events.title_remarks, runs.status, runs.grace_period,
+    SELECT runs.event_id, events.name AS event_name, events.title_remarks, runs.status, runs.settings,
       runs.active_item
     FROM runs
     JOIN events ON events.id = runs.event_id
@@ -32,7 +33,11 @@ export async function getRun(eventId: string): Promise<Run | null> {
   }
 
   // Answers aren't stored in the active item (#54): they come from the answers table.
-  return { ...run, active_item: await withAnswers(eventId, run.active_item) };
+  return {
+    ...run,
+    settings: readRunSettings(run.settings),
+    active_item: await withAnswers(eventId, run.active_item)
+  };
 }
 
 // Saves the item on screen without its answers, which live in the answers table (#54).
@@ -48,8 +53,21 @@ export async function setRunStatus(eventId: string, status: RunStatus) {
   await sql`UPDATE runs SET status = ${status} WHERE event_id = ${eventId}`;
 }
 
-export async function setGracePeriod(eventId: string, gracePeriod: number) {
-  await sql`UPDATE runs SET grace_period = ${gracePeriod} WHERE event_id = ${eventId}`;
+// Saves the run's settings (#23), already validated, whole.
+export async function saveRunSettings(eventId: string, settings: RunSettings) {
+  await sql`UPDATE runs SET settings = ${settings}::jsonb WHERE event_id = ${eventId}`;
+}
+
+// Locks every question of the event that has answers (Complete, #23: with auto-lock off, judges would otherwise have
+// nothing to grade). Returns the ids it locked.
+export async function lockAnsweredQuestions(eventId: string): Promise<string[]> {
+  const rows: { id: string }[] = await sql`
+    UPDATE questions SET locked = true
+    WHERE event_id = ${eventId} AND NOT locked AND EXISTS (SELECT 1 FROM answers WHERE question_id = questions.id)
+    RETURNING id
+  `;
+
+  return rows.map((row) => row.id);
 }
 
 // Languages are locked while teams are answering (#12): from the run's start until it's completed or reset. Paused

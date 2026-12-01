@@ -19,7 +19,7 @@ describe('parseMessage', () => {
       [TeamMessage, { type: 'SUBMIT_ANSWER', answer: true, __ACK__: 'a' }],
       [TeamMessage, { type: 'SUBMIT_CHALLENGE', questionId: 'q1', challenged: true, __ACK__: 'a' }],
       [HostMessage, { type: 'UPDATE_RUN_STATUS', status: 'in_progress', __ACK__: 'a' }],
-      [HostMessage, { type: 'UPDATE_GRACE_PERIOD', gracePeriod: 3, __ACK__: 'a' }],
+      [HostMessage, { type: 'UPDATE_SETTINGS', settings: { gracePeriod: 3, autoLock: false }, __ACK__: 'a' }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: null, __ACK__: 'a' }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'title' } }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'slide', number: 1 } }],
@@ -31,6 +31,7 @@ describe('parseMessage', () => {
       [JudgeMessage, { type: 'UPDATE_POINTS', questionId: 'q1', answerId: 'a1', points: 2, __ACK__: 'a' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', answerId: 'a1', points: null }],
       [JudgeMessage, { type: 'MARK_QUESTION_GRADED', questionId: 'q1', answerIds: ['a1', 'a2'] }],
+      [JudgeMessage, { type: 'LOCK_QUESTION', questionId: 'q1', __ACK__: 'a' }],
       [JudgeMessage, { type: 'MARK_QUESTION_GRADED', questionId: 'q1', answerIds: [] }],
       [PresenterMessage, { type: 'PING', __ACK__: 'a' }]
     ] as const;
@@ -46,7 +47,8 @@ describe('parseMessage', () => {
       [TeamMessage, { type: 'SUBMIT_ANSWER', answer: 42, __ACK__: 'x' }],
       [TeamMessage, { type: 'SUBMIT_ANSWER', answer: 'a'.repeat(2001), __ACK__: 'x' }],
       [HostMessage, { type: 'UPDATE_RUN_STATUS', status: 'deleted', __ACK__: 'x' }],
-      [HostMessage, { type: 'UPDATE_GRACE_PERIOD', gracePeriod: -1, __ACK__: 'x' }],
+      [HostMessage, { type: 'UPDATE_SETTINGS', settings: { gracePeriod: -1 }, __ACK__: 'x' }],
+      [JudgeMessage, { type: 'LOCK_QUESTION', __ACK__: 'x' }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'question', id: 'q1' }, __ACK__: 'x' }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'question', id: 'q1', phase: 'graded' }, __ACK__: 'x' }],
       // Pages no longer send the item itself (#95).

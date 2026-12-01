@@ -1,4 +1,7 @@
 // Shared types used across server and frontend
+import type { RunSettings, RunSettingsUpdate } from '@/runSettings';
+
+export type { RunSettings, RunSettingsUpdate };
 
 // P = Points, TF = True/False, FB = Fill in the Blank
 export type QuestionType = 'P' | 'TF' | 'FB';
@@ -75,6 +78,9 @@ export type ActiveItem =
       // using their offset from the server clock (src/frontend/utils/serverClock.ts).
       endsAt: number | null;
       pausedMs: number | null;
+      // The grace period (seconds) after `endsAt` during which answers are still taken: the run's setting when the
+      // question opened (#23), so changing the setting doesn't move a running question's time-up.
+      gracePeriod: number;
       // Set by the server once the time and the grace period have passed; answers are refused from then on.
       isTimeUp: boolean;
       translations: Array<{ languageCode: string; prompt: string }>;
@@ -133,7 +139,8 @@ export type ServerMessage =
   | { type: 'EVENT_INFO'; event: { id: string; name: string } }
   | { type: 'TEAM_INFO'; team: { id: string; name: string; languageId: string; languageCode: string | null } }
   | { type: 'RUN_STATUS'; status: RunStatus }
-  | { type: 'GRACE_PERIOD'; gracePeriod: number }
+  // Hosts only (#23): the run's settings, on connect and whenever a host changes them.
+  | { type: 'SETTINGS'; settings: RunSettings }
   | { type: 'LANGUAGES'; languages: Record<string, LanguageInfo> }
   // Teams get only their own answer in `answers`.
   | { type: 'ACTIVE_ITEM'; activeItem: ActiveItem | null }
@@ -167,7 +174,8 @@ export type TeamClientMessage =
 export type HostClientMessage =
   | Ping
   | { type: 'UPDATE_RUN_STATUS'; status: RunStatus }
-  | { type: 'UPDATE_GRACE_PERIOD'; gracePeriod: number }
+  // Changes some of the run's settings (#23); they apply from the next question opened.
+  | { type: 'UPDATE_SETTINGS'; settings: RunSettingsUpdate }
   // Which item to show (#95); the server builds it from the database, with its timer (#47) and answers (#54).
   | { type: 'SET_ACTIVE_ITEM'; item: ActiveItemRef | null }
   | { type: 'SET_QUESTION_LOCKED'; questionId: string; locked: boolean }
@@ -180,7 +188,9 @@ export type JudgeClientMessage =
   | Ping
   | { type: 'UPDATE_POINTS'; answerId: string; points: number | null; questionId?: string }
   // Records the judge as the grader of these answers to the question (the ones they were shown) that have none yet.
-  | { type: 'MARK_QUESTION_GRADED'; questionId: string; answerIds: string[] };
+  | { type: 'MARK_QUESTION_GRADED'; questionId: string; answerIds: string[] }
+  // Locks a question so it can be graded (#23: with auto-lock off). Refused while it's open for answers.
+  | { type: 'LOCK_QUESTION'; questionId: string };
 
 export type PresenterClientMessage = Ping;
 

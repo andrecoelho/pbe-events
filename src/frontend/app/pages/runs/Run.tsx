@@ -3,6 +3,7 @@ import { clearAnswersQuestion } from '@/frontend/app/clearQuestion';
 import { isQuestionGraded } from '@/grading';
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
 import { RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
+import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
 import { TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
 import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/ActiveItemScreen';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
@@ -167,14 +168,6 @@ const init = () => {
     valt.startTimer();
   };
 
-  const handleUpdateGracePeriod = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const gracePeriod = Number(event.target.value);
-
-    if (gracePeriod >= 0) {
-      await valt.updateGracePeriod(gracePeriod);
-    }
-  };
-
   const handleOpenPresenter = () => {
     window.open(`/event-run/presenter?eventId=${eventId}`, '_blank', 'width=800,height=600,popup=yes');
   };
@@ -200,7 +193,6 @@ const init = () => {
     handleRemoveTimer,
     handleRestartTimer,
     handleOpenPresenter,
-    handleUpdateGracePeriod,
     handleReconnect
   };
 };
@@ -223,7 +215,6 @@ export const Run = () => {
     handleRemoveTimer,
     handleRestartTimer,
     handleOpenPresenter,
-    handleUpdateGracePeriod,
     handleReconnect
   } = useMemo(init, []);
 
@@ -277,185 +268,184 @@ export const Run = () => {
   const isFirstItem = snap.currentIndex === 0;
   const isLastItem = snap.currentIndex === snap.items.length - 1;
   const isPrompting = snap.run.activeItem?.type === 'question' && snap.run.activeItem.phase === 'prompt';
-  // Next is allowed once the time is up, or straight away when the question has no timer.
+  // Next is allowed once the time is up, straight away when the question has no timer, or any time when the host
+  // allows Next before time is up (#23; the server checks it too).
   const isTimeUp =
     isPrompting &&
-    (snap.run.activeItem.isTimeUp || (snap.run.activeItem.endsAt === null && snap.run.activeItem.pausedMs === null));
+    (snap.settings.earlyNext ||
+      snap.run.activeItem.isTimeUp ||
+      (snap.run.activeItem.endsAt === null && snap.run.activeItem.pausedMs === null));
 
   return (
     <RunValtContext.Provider value={valt}>
       <div className='Run bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
-        <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
-          {/* Nothing to run yet (#52): say what's missing instead of showing a run with no controls. */}
-          {snap.initialized && !hasQuestions && (
-            <div role='alert' className='alert alert-info w-200 mb-4'>
-              <Icon name='information-circle' className='size-6' />
-              {Object.keys(snap.languages).length === 0 ? (
-                <span>
-                  This event has no languages or questions yet, so there’s nothing to run. Start by{' '}
-                  <a className='link' href={eventUrl(snap.eventId, 'languages')}>
-                    adding a language
-                  </a>
-                  .
-                </span>
-              ) : (
-                <span>
-                  This event has no questions yet, so there’s nothing to run.{' '}
-                  <a className='link' href={eventUrl(snap.eventId, 'questions')}>
-                    Add questions
-                  </a>{' '}
-                  first.
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Current Slide */}
-          <div className='card shadow-md w-200 h-150 bg-primary relative flex items-center justify-center'>
-            <img src={logo} className='opacity-10' />
-            <ActiveItemScreen activeItem={snap.run.activeItem} languages={snap.languages} runStatus={snap.run.status} />
-          </div>
-
-          {/* Team connection status */}
-          <div
-            className={`card shadow-xl w-200 mt-4 overflow-hidden ${
-              snap.connectionState !== 'connected' ? 'opacity-50 pointer-events-none' : ''
-            }`}
-          >
-            {/* Header with accent gradient effect */}
-            <div className='relative bg-gradient-to-r from-accent via-amber-400 to-orange-400 p-4'>
-              <div className='absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-white/25 via-transparent to-transparent' />
-              <div className='relative flex items-center justify-between text-accent-content'>
-                <div className='flex items-baseline gap-2'>
-                  <span className='text-sm uppercase tracking-wide opacity-70'>Teams</span>
-                  <span className='text-sm font-semibold'>CONNECTION STATUS</span>
-                </div>
-                <div className='text-sm tracking-wide'>
-                  <span>GRACE PERIOD: </span>
+        <div className='flex-1 overflow-auto p-8 pt-4 flex flex-wrap justify-center items-start gap-4'>
+          <div className='w-200'>
+            {/* Nothing to run yet (#52): say what's missing instead of showing a run with no controls. */}
+            {snap.initialized && !hasQuestions && (
+              <div role='alert' className='alert alert-info w-200 mb-4'>
+                <Icon name='information-circle' className='size-6' />
+                {Object.keys(snap.languages).length === 0 ? (
                   <span>
-                    <input
-                      type='number'
-                      disabled={snap.connectionState !== 'connected'}
-                      value={snap.run.gracePeriod}
-                      className='w-10 pl-3 bg-base-100/50 rounded-md text-center'
-                      onChange={handleUpdateGracePeriod}
-                    />
-                    &nbsp;seconds
+                    This event has no languages or questions yet, so there’s nothing to run. Start by{' '}
+                    <a className='link' href={eventUrl(snap.eventId, 'languages')}>
+                      adding a language
+                    </a>
+                    .
                   </span>
-                </div>
-                <div className='flex gap-2'>
-                  {answeredCount !== null && (
+                ) : (
+                  <span>
+                    This event has no questions yet, so there’s nothing to run.{' '}
+                    <a className='link' href={eventUrl(snap.eventId, 'questions')}>
+                      Add questions
+                    </a>{' '}
+                    first.
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Current Slide */}
+            <div className='card shadow-md w-200 h-150 bg-primary relative flex items-center justify-center'>
+              <img src={logo} className='opacity-10' />
+              <ActiveItemScreen
+                activeItem={snap.run.activeItem}
+                languages={snap.languages}
+                runStatus={snap.run.status}
+              />
+            </div>
+
+            {/* Team connection status */}
+            <div
+              className={`card shadow-xl w-200 mt-4 overflow-hidden ${
+                snap.connectionState !== 'connected' ? 'opacity-50 pointer-events-none' : ''
+              }`}
+            >
+              {/* Header with accent gradient effect */}
+              <div className='relative bg-gradient-to-r from-accent via-amber-400 to-orange-400 p-4'>
+                <div className='absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-white/25 via-transparent to-transparent' />
+                <div className='relative flex items-center justify-between text-accent-content'>
+                  <div className='flex items-baseline gap-2'>
+                    <span className='text-sm uppercase tracking-wide opacity-70'>Teams</span>
+                    <span className='text-sm font-semibold'>CONNECTION STATUS</span>
+                  </div>
+                  <div className='flex gap-2'>
+                    {answeredCount !== null && (
+                      <div className='badge bg-black/10 border-black/20 text-accent-content font-semibold px-3 py-2'>
+                        {answeredCount} answered
+                      </div>
+                    )}
                     <div className='badge bg-black/10 border-black/20 text-accent-content font-semibold px-3 py-2'>
-                      {answeredCount} answered
+                      {activeTeamsCount} active
                     </div>
-                  )}
-                  <div className='badge bg-black/10 border-black/20 text-accent-content font-semibold px-3 py-2'>
-                    {activeTeamsCount} active
                   </div>
                 </div>
               </div>
+              {/* White body for team badges */}
+              <div className={`bg-base-100 p-5 ${snap.connectionState !== 'connected' ? 'opacity-50' : ''}`}>
+                <div className='flex flex-wrap gap-3'>
+                  {sortedTeams.map((teamId) => {
+                    const team = snap.teams[teamId]!;
+                    const activeItem = snap.run.activeItem;
+                    const isQuestion = activeItem?.type === 'question';
+
+                    const teamHasAnswer =
+                      isQuestion && activeItem.phase !== 'reading' && activeItem.answers[teamId]?.answerId != null;
+
+                    const isBadgeAllowed =
+                      activeItem?.type === 'question' &&
+                      (activeItem.phase === 'answer' || (activeItem.phase === 'prompt' && teamHasAnswer));
+
+                    const teamChallenged =
+                      isQuestion && activeItem.phase === 'answer' && activeItem.answers[teamId]?.challenged === true;
+
+                    const stateClass = TEAM_STATE_CLASSES[team.status] ?? TEAM_STATE_CLASSES.offline;
+
+                    return (
+                      <TeamMenu key={teamId} team={team}>
+                        <span className={`team-badge ${stateClass}`}>{formatTeamNumber(team.number)}</span>
+                        {isBadgeAllowed && teamHasAnswer && (
+                          <span className='team-badge-check'>
+                            <Icon name='check' className='size-3' />
+                          </span>
+                        )}
+                        {isBadgeAllowed && !teamHasAnswer && (
+                          <span className='team-badge-no-answer'>
+                            <Icon name='x-mark' className='size-3' />
+                          </span>
+                        )}
+                        {teamChallenged && (
+                          <span className='team-badge-challenged'>
+                            <Icon name='face-frown' variant='solid' className='size-4' />
+                          </span>
+                        )}
+                      </TeamMenu>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-            {/* White body for team badges */}
-            <div className={`bg-base-100 p-5 ${snap.connectionState !== 'connected' ? 'opacity-50' : ''}`}>
-              <div className='flex flex-wrap gap-3'>
-                {sortedTeams.map((teamId) => {
-                  const team = snap.teams[teamId]!;
-                  const activeItem = snap.run.activeItem;
-                  const isQuestion = activeItem?.type === 'question';
 
-                  const teamHasAnswer =
-                    isQuestion && activeItem.phase !== 'reading' && activeItem.answers[teamId]?.answerId != null;
-
-                  const isBadgeAllowed =
-                    activeItem?.type === 'question' &&
-                    (activeItem.phase === 'answer' || (activeItem.phase === 'prompt' && teamHasAnswer));
-
-                  const teamChallenged =
-                    isQuestion && activeItem.phase === 'answer' && activeItem.answers[teamId]?.challenged === true;
-
-                  const stateClass = TEAM_STATE_CLASSES[team.status] ?? TEAM_STATE_CLASSES.offline;
-
-                  return (
-                    <TeamMenu key={teamId} team={team}>
-                      <span className={`team-badge ${stateClass}`}>{formatTeamNumber(team.number)}</span>
-                      {isBadgeAllowed && teamHasAnswer && (
-                        <span className='team-badge-check'>
-                          <Icon name='check' className='size-3' />
-                        </span>
-                      )}
-                      {isBadgeAllowed && !teamHasAnswer && (
-                        <span className='team-badge-no-answer'>
-                          <Icon name='x-mark' className='size-3' />
-                        </span>
-                      )}
-                      {teamChallenged && (
-                        <span className='team-badge-challenged'>
-                          <Icon name='face-frown' variant='solid' className='size-4' />
-                        </span>
-                      )}
-                    </TeamMenu>
-                  );
-                })}
+            {/* Team connection status legend */}
+            <div
+              className={`mt-3 text-xs text-neutral flex gap-6 flex-wrap ${
+                snap.connectionState !== 'connected' ? 'opacity-50' : ''
+              }`}
+            >
+              <div className='flex items-center gap-2'>
+                <span className='relative inline-flex'>
+                  <span className='team-badge team-badge--sm team-badge--offline'>04</span>
+                </span>
+                <span>Offline</span>
+              </div>
+              <div className='flex items-center gap-2'>
+                <span className='relative inline-flex'>
+                  <span className='team-badge team-badge--sm team-badge--offline'>04</span>
+                  <span className='team-badge-no-answer'>
+                    <Icon name='x-mark' />
+                  </span>
+                </span>
+                <span>Offline + No Answer</span>
+              </div>
+              <div className='flex items-center gap-2'>
+                <span className='relative inline-flex'>
+                  <span className='team-badge team-badge--sm team-badge--connected'>23</span>
+                </span>
+                <span>Connected</span>
+              </div>
+              <div className='flex items-center gap-2'>
+                <span className='relative inline-flex'>
+                  <span className='team-badge team-badge--sm team-badge--connected'>23</span>
+                  <span className='team-badge-check'>
+                    <Icon name='check' />
+                  </span>
+                </span>
+                <span>Connected + Answer</span>
+              </div>
+              <div className='flex items-center gap-2'>
+                <span className='relative inline-flex'>
+                  <span className='team-badge team-badge--sm team-badge--connected'>23</span>
+                  <span className='team-badge-no-answer'>
+                    <Icon name='x-mark' />
+                  </span>
+                </span>
+                <span>Connected + No Answer</span>
+              </div>
+              <div className='flex items-center gap-2'>
+                <span className='relative inline-flex'>
+                  <span className='team-badge team-badge--sm team-badge--reconnecting'>12</span>
+                </span>
+                <span>Reconnecting</span>
+              </div>
+              <div className='flex items-center gap-2'>
+                <Icon name='key' className='size-4' />
+                <span>Click a team for its join code, or to release its device</span>
               </div>
             </div>
           </div>
 
-          {/* Team connection status legend */}
-          <div
-            className={`mt-3 text-xs text-neutral flex gap-6 flex-wrap ${
-              snap.connectionState !== 'connected' ? 'opacity-50' : ''
-            }`}
-          >
-            <div className='flex items-center gap-2'>
-              <span className='relative inline-flex'>
-                <span className='team-badge team-badge--sm team-badge--offline'>04</span>
-              </span>
-              <span>Offline</span>
-            </div>
-            <div className='flex items-center gap-2'>
-              <span className='relative inline-flex'>
-                <span className='team-badge team-badge--sm team-badge--offline'>04</span>
-                <span className='team-badge-no-answer'>
-                  <Icon name='x-mark' />
-                </span>
-              </span>
-              <span>Offline + No Answer</span>
-            </div>
-            <div className='flex items-center gap-2'>
-              <span className='relative inline-flex'>
-                <span className='team-badge team-badge--sm team-badge--connected'>23</span>
-              </span>
-              <span>Connected</span>
-            </div>
-            <div className='flex items-center gap-2'>
-              <span className='relative inline-flex'>
-                <span className='team-badge team-badge--sm team-badge--connected'>23</span>
-                <span className='team-badge-check'>
-                  <Icon name='check' />
-                </span>
-              </span>
-              <span>Connected + Answer</span>
-            </div>
-            <div className='flex items-center gap-2'>
-              <span className='relative inline-flex'>
-                <span className='team-badge team-badge--sm team-badge--connected'>23</span>
-                <span className='team-badge-no-answer'>
-                  <Icon name='x-mark' />
-                </span>
-              </span>
-              <span>Connected + No Answer</span>
-            </div>
-            <div className='flex items-center gap-2'>
-              <span className='relative inline-flex'>
-                <span className='team-badge team-badge--sm team-badge--reconnecting'>12</span>
-              </span>
-              <span>Reconnecting</span>
-            </div>
-            <div className='flex items-center gap-2'>
-              <Icon name='key' className='size-4' />
-              <span>Click a team for its join code, or to release its device</span>
-            </div>
-          </div>
+          {/* The run's settings (#23), next to the live state. */}
+          {snap.initialized && hasQuestions && <RunSettingsPanel readOnly={!isConnected} />}
         </div>
 
         <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-between items-center shadow-md-top'>

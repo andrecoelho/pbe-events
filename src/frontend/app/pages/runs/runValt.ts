@@ -7,6 +7,7 @@ import {
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
 import { itemRef, QUESTION_PHASES, questionItem, RUN_TITLE, sameItem } from '@/activeItems';
+import { DEFAULT_RUN_SETTINGS, type RunSettings, type RunSettingsUpdate } from '@/runSettings';
 import type { ActiveItem, Grader, HostClientMessage, RunQuestion, ServerMessage } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
@@ -35,7 +36,6 @@ export interface Slide {
 
 interface Run {
   status: 'not_started' | 'in_progress' | 'paused' | 'completed';
-  gracePeriod: number;
   activeItem: ActiveItem | null;
 }
 
@@ -44,6 +44,8 @@ interface RunStore {
   eventId: string;
   eventName: string;
   run: Run;
+  // The run's settings (#23), as the server last sent them.
+  settings: RunSettings;
   connectionState: WebSocketStatus;
   items: ActiveItem[];
   currentIndex: number;
@@ -63,9 +65,9 @@ export class RunValt {
       eventName: '',
       run: {
         status: 'not_started',
-        gracePeriod: 0,
         activeItem: null
       },
+      settings: { ...DEFAULT_RUN_SETTINGS },
       connectionState: 'init',
       items: [],
       currentIndex: -1,
@@ -100,7 +102,7 @@ export class RunValt {
     const response = result.data as {
       eventName: string;
       titleRemarks: string | null;
-      run: Run;
+      run: Run & { settings: RunSettings };
       questions: Question[];
       slides: Slide[];
       languages: Record<string, { id: string; code: string; name: string }>;
@@ -108,7 +110,8 @@ export class RunValt {
 
     this.store.eventId = eventId;
     this.store.eventName = response.eventName;
-    this.store.run = response.run;
+    this.store.run = { status: response.run.status, activeItem: response.run.activeItem };
+    this.store.settings = response.run.settings;
     this.store.languages = response.languages;
 
     // Every item the host steps through: the title, the slides, then each question's three steps. The server
@@ -161,6 +164,9 @@ export class RunValt {
     switch (message.type) {
       case 'RUN_STATUS':
         this.store.run.status = message.status;
+        break;
+      case 'SETTINGS':
+        this.store.settings = message.settings;
         break;
       case 'ACTIVE_ITEM':
         this.handleSET_ACTIVE_ITEM(message.activeItem);
@@ -223,42 +229,40 @@ export class RunValt {
 
       await this.send({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
     } else if (status === 'completed') {
-      const activeItem = this.store.run.activeItem;
-
-      if (activeItem && activeItem.type === 'question') {
-        await this.lockQuestion(activeItem.id, true);
-      }
-
+      // The server locks the question on screen and every answered question (#23).
       await this.send({ type: 'SET_ACTIVE_ITEM', item: null });
     }
 
     return { ok: true } as const;
   };
 
-  updateGracePeriod = async (gracePeriod: number) => {
-    await this.send({
-      type: 'UPDATE_GRACE_PERIOD',
-      gracePeriod
-    });
-
-    this.store.run.gracePeriod = gracePeriod;
-
-    return { ok: true } as const;
+  // Changes some of the run's settings (#23). Every host screen gets them back (SETTINGS), this one included.
+  updateSettings = async (settings: RunSettingsUpdate) => {
+    return await this.send({ type: 'UPDATE_SETTINGS', settings });
   };
 
   next = async () => {
     if (this.store.currentIndex < this.store.items.length - 1) {
-      this.store.currentIndex++;
-
-      await this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[this.store.currentIndex]!) });
+      await this.step(this.store.currentIndex + 1);
     }
   };
 
   previous = () => {
     if (this.store.currentIndex > 0) {
-      this.store.currentIndex--;
+      void this.step(this.store.currentIndex - 1);
+    }
+  };
 
-      void this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[this.store.currentIndex]!) });
+  // Shows item `index`; when the server refuses (the time isn't up yet, #23), the list stays where it was.
+  private step = async (index: number) => {
+    const from = this.store.currentIndex;
+
+    this.store.currentIndex = index;
+
+    const result = await this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[index]!) });
+
+    if (!result.ok && this.store.currentIndex === index) {
+      this.store.currentIndex = from;
     }
   };
 
@@ -299,6 +303,13 @@ export class RunValt {
     this.store.run.activeItem = activeItem;
 
     if (activeItem) {
+      // The server may move on by itself (auto-advance, #23): Next and Previous step from what's on screen.
+      const index = this.store.items.findIndex((item) => sameItem(item, activeItem));
+
+      if (index !== -1) {
+        this.store.currentIndex = index;
+      }
+
       if (activeItem.type === 'question' && activeItem.phase !== 'reading') {
         for (const item of this.store.items) {
           if (item.type === 'question' && item.id === activeItem.id && item.phase !== 'reading') {

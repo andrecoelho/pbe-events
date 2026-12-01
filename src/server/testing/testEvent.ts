@@ -1,10 +1,11 @@
 // A fresh copy of the demo event for one test (src/server/testing/demoEvent.ts), with an owner, an admin and a
 // judge, each a new user. Every id is new, so tests don't share data and can run on a database in use (your local
 // one) or an empty one (CI). Run as a script it prints the event as JSON, for the browser tests (Playwright runs
-// in Node, which has no `bun` module): `bun src/server/testing/testEvent.ts [--seconds 3] [--grace 0]`, and
-// `--delete <event id>` deletes one.
+// in Node, which has no `bun` module): `bun src/server/testing/testEvent.ts [--seconds 3] [--grace 0]
+// [--settings '{"autoLock":false}']`, and `--delete <event id>` deletes one.
 //
 // Local test values only: every test user's password is TEST_PASSWORD.
+import type { RunSettingsUpdate } from '@/runSettings';
 import { insertDemoEvent, DEMO_TEAMS } from '@/server/testing/demoEvent';
 import { isLocalDatabase } from '@/server/testing/localDatabase';
 import { sql } from 'bun';
@@ -30,6 +31,8 @@ export type TestEventOptions = {
   seconds?: number;
   // The run's grace period in seconds (default 0).
   gracePeriod?: number;
+  // Other run settings (#23); the rest keep their defaults.
+  settings?: RunSettingsUpdate;
 };
 
 let passwordHash: Promise<string> | undefined;
@@ -68,7 +71,7 @@ export async function createTestEvent(options: TestEventOptions = {}): Promise<T
       ownerId: users[0]!.id,
       name,
       seconds: options.seconds,
-      gracePeriod: options.gracePeriod ?? 0
+      settings: { ...options.settings, gracePeriod: options.gracePeriod ?? options.settings?.gracePeriod ?? 0 }
     });
 
     for (const user of users.slice(1)) {
@@ -120,7 +123,13 @@ if (import.meta.main) {
     await deleteTestEvent(toDelete);
   } else {
     console.log(
-      JSON.stringify(await createTestEvent({ seconds: number('--seconds'), gracePeriod: number('--grace') }))
+      JSON.stringify(
+        await createTestEvent({
+          seconds: number('--seconds'),
+          gracePeriod: number('--grace'),
+          settings: arg('--settings') === undefined ? undefined : JSON.parse(arg('--settings')!)
+        })
+      )
     );
   }
 

@@ -48,7 +48,7 @@ async function makeEvent() {
   const owner = await makeUser('owner');
 
   await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Event file test')`;
-  await sql`INSERT INTO runs (event_id, status, grace_period) VALUES (${eventId}, 'not_started', 2)`;
+  await sql`INSERT INTO runs (event_id, status) VALUES (${eventId}, 'not_started')`;
   await sql`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${owner.id}, ${eventId}, 'owner')`;
   await importEventFile(
     eventId,
