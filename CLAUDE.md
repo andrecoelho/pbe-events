@@ -12,6 +12,7 @@ bun run lint           # oxlint; must have 0 errors (warnings are known issues)
 bun run format         # oxfmt; `format:check` is what CI runs
 bun test               # bun:test, files named *.test.ts next to the code
 bun run test:e2e       # browser tests for running an event (Playwright; see Testing a live run)
+bun run test:e2e:webkit # the team-page browser tests on WebKit (iPads); not in CI, run before each release
 bun run smoke [ref]    # local only: API write-path smoke test here vs. a git ref (default origin/staging), diffed
 bun run migrate        # apply pending migrations to POSTGRES_URL
 bun run db:reset       # local only: rebuild the database from migrations (asks first)
@@ -27,7 +28,7 @@ Tests: running an event, answering and grading must not break, so a change to th
 Running an event, answering and grading are covered on two levels (#78); a change to them updates both:
 
 - **WebSocket protocol tests** (`src/server/liveRun.db.test.ts`, `liveRunTeams.db.test.ts`, `liveRunGrading.db.test.ts`; part of `bun test`): most of the coverage. Each file starts the real server in its own process (`testing/testServer.ts`) and each test drives a fresh demo event as host, presenter, judge and teams. Run one with `bun test src/server/liveRun`.
-- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium only (the team-page tests are tagged `@team` for a later WebKit run). One test: `bun run test:e2e -g "offline"`; watch it: `--headed`. First time: `bunx playwright install chromium`. A failure leaves screenshots and a trace in `test-results/` (`bunx playwright show-trace <trace.zip>`).
+- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium runs every test; `bun run test:e2e:webkit` runs the team-page ones (tagged `@team`) on WebKit, by hand before each release, since WebKit on CI's Linux runners is several times slower. One test: `bun run test:e2e -g "offline"`; watch it: `--headed`. First time: `bunx playwright install chromium webkit`. A failure leaves screenshots (and, on Chromium, a trace) in `test-results/` (`bunx playwright show-trace <trace.zip>`).
 
 Helpers, also for throwaway checks while building a ticket:
 
@@ -75,7 +76,7 @@ Helpers, also for throwaway checks while building a ticket:
 
 ## Environments and deploys
 
-- Railway deploys the `staging` branch to staging (https://runpbe-staging.up.railway.app) and `main` to production, each only after CI passes. Work reaches production by merging `staging` into `main`.
+- Railway deploys the `staging` branch to staging (https://runpbe-staging.up.railway.app) and `main` to production, each only after CI passes. Work reaches production by merging `staging` into `main`; before that, run `bun run test:e2e:webkit` locally on the `staging` code (CI doesn't run WebKit).
 - `.railway/railway.ts` describes the Railway project. It is not applied on deploy: preview with `railway config plan --environment <env>` and apply by hand. Anything removed from the file can be deleted on apply. Apply a change to production only once `main` has the code it depends on.
 - Secrets live in Railway variables and in the git-ignored `.env`; never commit them. The repo is public.
 - `GET /api/health` (checks the database) is Railway's deploy health check.
