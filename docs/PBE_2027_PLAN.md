@@ -137,18 +137,28 @@ Same app, at `/app/admin` (`/admin` until the app moves under `/app` in Phase 8)
 - [ ] System health: uptime, memory, DB latency, version, recent errors.
 - [ ] Audit log of admin actions.
 - [ ] Announcement banner (one DB row, shown in the app; no extra service).
+- [ ] #98 The sessions a user is signed in on (device, IP, location, last active), with sign out per session. _(Added in the Phase 4 replan, Nov 30.)_
+- [ ] #99 City-level location of sessions and live connections, from a geolocation service (tentatively IPLocate; terms checked first), cached by IP.
+- [ ] #100 Connections page: **Disconnect everyone** replaces Reset in memory (pauses the run, closes every screen, and screens wait for a click on Reconnect); remove the Roles section; a Not open badge instead of the banner.
 
 ## Phase 4 — Running an event
 
 - [x] #26 Keep one run per event; split the reset into Unlock all questions / Erase all answers / Back to start. A second group = more teams on the same event, graded together.
-- [ ] #23 Run settings: auto-lock on/off, question timers on/off, allow Next before time is up. With auto-lock off, Complete (or the Grade page) locks questions so judges aren't stuck.
+
+Replanned Nov 30 (details in the issues). In order:
+
+- [ ] #95 Freeze questions once a run starts: no adding, deleting or moving questions while the run has started or any answers exist; unanswered questions stay editable in every status; an answered question's key can be corrected until it's graded. The server builds live items from the database, so screens always show the saved question. Replaces #12's rule.
+- [ ] #106 Record who graded each answer (`graded_by`, `graded_at`); a question is fully graded when every answer has a grader; "My grading" progress for each judge; results say when they're not final.
+- [ ] #96 Clear one question's answers (Run and Questions pages), or its grades (owners and admins), e.g. to correct a graded question's key.
+- [ ] #23 The Run page shows every setting and changes it in place (auto-lock, timers, Next before time is up, grace period, auto-advance, away detection), stored in `runs.settings`.
+- [ ] #97 Away detection: the host sees a team leave its tab at once; time beyond the grace period, for every absence, adds to the team's total, shown to the host and the team; the host can reset a team's counter. On/off and grace period in #23.
 - [ ] #24 Navigator (an outline list, "Go to question n") and detach: browse any question or step without changing the presenter or teams, then Show this or Back to live. Jumps land on reading, never unlock, and the host keeps control.
-- [ ] #93 One controlling host; other host devices observe (follow live or browse detached) and can Take control.
-- [ ] #94 Results: a live screen to project (or a Results item on the presenter), reveal/freeze, and a clearer chart.
-- [ ] #21 Grace period countdown, optional auto-advance, restart the timer at a custom value.
+- [ ] #93 One controlling host; other host devices observe (follow live or browse detached) and can Take control. Settings and away resets are controller-only.
+- [ ] #21 Grace period countdown, restart the timer at a custom value (auto-advance moved to #23).
 - [ ] #25 Pause also pauses the timer, with a synchronized resume; pause slide with editable text.
+- [ ] #94 Results: a live screen to project (or a Results item on the presenter), reveal/freeze, and a clearer chart.
+- [ ] #28 Judge grouping: assignments by questions (ranges and singles), teams and languages, edited under each judge on the Permissions page; judges see only their part (never team names); admin views (All, per judge, judges popover); coverage gaps. After #101 and #106.
 - [ ] #17 Keyboard shortcuts with a `?` overlay.
-- [ ] #28 Judge grouping (works for judges added on the day of the event).
 - [ ] #8 Language-code colors in the grade table.
 
 ## Phase 5 — Questions & data entry
@@ -179,13 +189,16 @@ Same app, at `/app/admin` (`/admin` until the app moves under `/app` in Phase 8)
 - [ ] Teams: paste names in bulk, rename inline, copy or print join codes.
 - [ ] Languages: one-click English / Spanish / French.
 - [ ] #88 Import: map each team to a language when the file drops theirs (today the import dialog moves them all to one language).
-- [ ] #12 Lock question editing during an event, with a banner.
+- [x] #12 Lock question editing during an event, with a banner. _(Superseded by #95's rule in Phase 4.)_
 - [ ] #10 One `api()` helper with clear failure messages.
 
 **Event file (replaces YAML, decided Nov 29):** one CSV/TSV file in sections (`[PBE Event]` version row, then Event, Languages, Teams, Slides, Questions, Permissions), the same layout the questions table copies and pastes. Join codes, device tokens, answers and results stay out. Import adds by default, with a "Replace all" option that applies only to the checked sections. Import is blocked while a run is in progress or the event has answers, unless the user resets the answers.
 
 - [ ] #91 The event file: parser and exporter, section checkboxes with a preview, add by default (languages by code, teams by name, questions and slides appended, permissions by email for existing accounts only), the lock and reset rule on the server, the questions page switched over, and YAML removed.
 - [ ] #92 Events list: an Import button that creates a new event (the importer is its owner), and an import icon on each event row to import into that event.
+- [ ] #101 Dropdowns in grid tables (question type, role): the list opens when the cell gets focus, arrows and typing pick; reusable as a multi-select for #28. _(Added in the Phase 4 replan.)_
+- [ ] #102 Insert a question in between (only before a run starts, with no answers).
+- [ ] #105 Reorder teams (not while the run is in progress or paused).
 
 ## Phase 6 — Dashboard & navigation
 
@@ -194,6 +207,8 @@ Same app, at `/app/admin` (`/admin` until the app moves under `/app` in Phase 8)
 - [ ] "Events" navbar link and breadcrumbs.
 - [ ] A single clean event list (no cards) with search.
 - [ ] Event tags (`events.tags text[]`) with filter and sort, plus an Archived filter.
+- [ ] #103 Remove footers except on Run and Grade; their buttons move next to Copy all, small, keeping their colors. _(Added in the Phase 4 replan.)_
+- [ ] #104 Top navigation that can auto-hide: an icon hides it, a handle brings it back on hover or tap, and clicking in it hides it again.
 
 ## Phase 7 — Accounts & browsers
 
