@@ -100,11 +100,11 @@ jobs:
 
       - name: Install browsers
         if: steps.browsers.outputs.cache-hit != 'true'
-        run: bunx playwright install --with-deps chromium webkit
+        run: bunx playwright install --with-deps chromium
 
       - name: Install browser system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: bunx playwright install-deps chromium webkit
+        run: bunx playwright install-deps chromium
 
       - name: Migrate
         run: bun run migrate
@@ -112,7 +112,7 @@ jobs:
       - name: Browser tests
         run: bun run test:e2e
 
-      # Screenshots and Chromium traces of failed tests (npx playwright show-trace <trace.zip>).
+      # Screenshots and traces of failed tests (npx playwright show-trace <trace.zip>).
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -27,7 +27,7 @@ Tests: running an event, answering and grading must not break, so a change to th
 Running an event, answering and grading are covered on two levels (#78); a change to them updates both:
 
 - **WebSocket protocol tests** (`src/server/liveRun.db.test.ts`, `liveRunTeams.db.test.ts`, `liveRunGrading.db.test.ts`; part of `bun test`): most of the coverage. Each file starts the real server in its own process (`testing/testServer.ts`) and each test drives a fresh demo event as host, presenter, judge and teams. Run one with `bun test src/server/liveRun`.
-- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium runs all, WebKit the ones tagged `@team`. One test: `bun run test:e2e -g "offline"`; one engine: `--project chromium`; watch it: `--headed`. First time: `bunx playwright install chromium webkit`. A failure leaves screenshots and a Chromium trace in `test-results/` (`bunx playwright show-trace <trace.zip>`).
+- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium only (the team-page tests are tagged `@team` for a later WebKit run). One test: `bun run test:e2e -g "offline"`; watch it: `--headed`. First time: `bunx playwright install chromium`. A failure leaves screenshots and a trace in `test-results/` (`bunx playwright show-trace <trace.zip>`).
 
 Helpers, also for throwaway checks while building a ticket:
 
