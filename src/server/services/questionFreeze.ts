@@ -5,7 +5,7 @@
 //   points, timer, clarifications and translations are locked.
 // - Its answer key (the True/False answer, Fill in the blank parts, a Points question's answer text) can still be
 //   corrected, in any run status, until it's graded; the correction regrades the automatic points (#64).
-// - Graded: the question is marked graded or a judge gave any of its answers points (#106 will record who).
+// - Graded: a person graded any of its answers (#106: `answers.graded_at`, set by giving points or Mark graded).
 // - Questions nobody answered stay editable in every run status.
 // - Adding, deleting and moving questions follow the event file import's rule (`importLock`): not while the run
 //   is in progress or paused, and not once the event has any answers.
@@ -72,7 +72,7 @@ export function structureLock(eventId: string): Promise<StructureLock> {
 export async function answerState(questionId: string): Promise<AnswerState> {
   const rows: AnswerState[] = await sql`
     SELECT EXISTS (SELECT 1 FROM answers WHERE question_id = q.id) AS answered,
-      q.graded OR EXISTS (SELECT 1 FROM answers WHERE question_id = q.id AND points_awarded IS NOT NULL) AS graded
+      EXISTS (SELECT 1 FROM answers WHERE question_id = q.id AND graded_at IS NOT NULL) AS graded
     FROM questions q
     WHERE q.id = ${questionId}
   `;
@@ -80,14 +80,58 @@ export async function answerState(questionId: string): Promise<AnswerState> {
   return rows[0] ?? { answered: false, graded: false };
 }
 
+// The Questions page's view of a question (#106): its answer state, whether every answer is graded, who graded
+// them (in the order they started; null for unknown) and when the last one was.
+export interface QuestionGrading extends AnswerState {
+  fullyGraded: boolean;
+  graders: (string | null)[];
+  lastGradedAt: Date | null;
+}
+
+export const NOT_ANSWERED: QuestionGrading = {
+  answered: false,
+  graded: false,
+  fullyGraded: false,
+  graders: [],
+  lastGradedAt: null
+};
+
 // The same for every question of the event, by question id (the Questions page).
-export async function answerStates(eventId: string): Promise<Record<string, AnswerState>> {
-  const rows: (AnswerState & { id: string })[] = await sql`
-    SELECT q.id, EXISTS (SELECT 1 FROM answers WHERE question_id = q.id) AS answered,
-      q.graded OR EXISTS (SELECT 1 FROM answers WHERE question_id = q.id AND points_awarded IS NOT NULL) AS graded
+export async function answerStates(eventId: string): Promise<Record<string, QuestionGrading>> {
+  const rows: {
+    id: string;
+    answers: number;
+    graded_answers: number;
+    graders: (string | null)[] | null;
+    last_graded_at: Date | null;
+  }[] = await sql`
+    SELECT q.id,
+      (SELECT count(*)::int FROM answers WHERE question_id = q.id) AS answers,
+      (SELECT count(*)::int FROM answers WHERE question_id = q.id AND graded_at IS NOT NULL) AS graded_answers,
+      (SELECT max(graded_at) FROM answers WHERE question_id = q.id) AS last_graded_at,
+      (
+        SELECT array_agg(name ORDER BY first_at) FROM (
+          SELECT NULLIF(trim(g.first_name || ' ' || g.last_name), '') AS name, min(a.graded_at) AS first_at
+          FROM answers a
+          LEFT JOIN users g ON g.id = a.graded_by
+          WHERE a.question_id = q.id AND a.graded_at IS NOT NULL
+          GROUP BY a.graded_by, g.first_name, g.last_name
+        ) graders
+      ) AS graders
     FROM questions q
     WHERE q.event_id = ${eventId}
   `;
 
-  return Object.fromEntries(rows.map(({ id, ...state }) => [id, state]));
+  return Object.fromEntries(
+    rows.map((row) => [
+      row.id,
+      {
+        answered: row.answers > 0,
+        graded: row.graded_answers > 0,
+        fullyGraded: row.answers > 0 && row.graded_answers === row.answers,
+        graders: row.graders ?? [],
+        lastGradedAt: row.last_graded_at
+      }
+    ])
+  );
 }

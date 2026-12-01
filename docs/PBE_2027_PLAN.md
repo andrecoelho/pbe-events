@@ -56,7 +56,7 @@ Status: **draft 2**, updated with review comments. Once agreed, each `- [ ]` ite
 - [ ] Scripts: `typecheck`, `format`, `format:check`, `test`.
 - [ ] Switch formatting from Prettier to oxfmt and add oxlint (`lint`, `lint:fix`).
 - [ ] CI (GitHub Actions): mise install, then typecheck, lint, format check and tests on PRs.
-- [ ] #107 Run the database tests in CI: a Postgres service, migrations applied first. _(Added Nov 30: the `*.db.test.ts` files were skipping in CI.)_
+- [x] #107 Run the database tests in CI: a Postgres service, migrations applied first. _(Added Nov 30: the `*.db.test.ts` files were skipping in CI.)_
 - [ ] **Bring the Railway deploy setup into the repo** (Railway keeps deploying):
   - Read the current settings with the Railway CLI (`brew install railway`, then `railway login`, which you run yourself).
   - Move build/start commands, branches, health check and volume settings into `railway.json`. Secrets stay in Railway.
@@ -155,8 +155,8 @@ Same app, at `/app/admin` (`/admin` until the app moves under `/app` in Phase 8)
 Replanned Nov 30 (details in the issues). In order:
 
 - [x] #95 Freeze questions once a run starts: no adding, deleting or moving questions while the run has started or any answers exist; unanswered questions stay editable in every status; an answered question's key can be corrected until it's graded. The server builds live items from the database, so screens always show the saved question. Replaces #12's rule.
-- [ ] #78 Tests for running an event: WebSocket protocol tests (`bun test`, no browser) for the run, answers, timer, teams and grading, plus 5–8 Playwright scenarios with host, presenter, teams and a judge (Chromium every push; team page also on WebKit). After #107. _(Moved from Phase 7, Nov 30.)_
-- [ ] #106 Record who graded each answer (`graded_by`, `graded_at`); a question is fully graded when every answer has a grader; "My grading" progress for each judge; results say when they're not final.
+- [x] #78 Tests for running an event: WebSocket protocol tests (`bun test`, no browser) for the run, answers, timer, teams and grading, plus 5–8 Playwright scenarios with host, presenter, teams and a judge (Chromium every push; team page also on WebKit). After #107. _(Moved from Phase 7, Nov 30.)_
+- [x] #106 Record who graded each answer (`graded_by`, `graded_at`); a question is fully graded when every answer has a grader; "My grading" progress for each judge; results say when they're not final.
 - [ ] #96 Clear one question's answers (Run and Questions pages), or its grades (owners and admins), e.g. to correct a graded question's key.
 - [ ] #23 The Run page shows every setting and changes it in place (auto-lock, timers, Next before time is up, grace period, auto-advance, away detection), stored in `runs.settings`.
 - [ ] #97 Away detection: the host sees a team leave its tab at once; time beyond the grace period, for every absence, adds to the team's total, shown to the host and the team; the host can reset a team's counter. Network drops never count: only a hidden or unfocused page is away. On/off and grace period in #23.

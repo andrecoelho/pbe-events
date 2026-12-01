@@ -5,6 +5,7 @@ import { MANAGER_ROLES } from '@/server/services/permissions';
 import {
   answerState,
   answerStates,
+  NOT_ANSWERED,
   editRefusal,
   structureLock,
   structureRefusal,
@@ -131,7 +132,7 @@ export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
         ]);
 
         for (const [id, question] of Object.entries(questions)) {
-          Object.assign(question, states[id] ?? { answered: false, graded: false });
+          Object.assign(question, states[id] ?? NOT_ANSWERED);
         }
 
         return {

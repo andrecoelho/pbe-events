@@ -1,6 +1,16 @@
 import { autoGrade } from '@/autoGrade';
-import type { ActiveItem, QuestionType, RunQuestion } from '@/types';
+import type { ActiveItem, Grader, QuestionType, RunQuestion } from '@/types';
 import { sql } from 'bun';
+
+// A grader's name, from `users g`.
+const GRADER_NAME = sql`NULLIF(trim(g.first_name || ' ' || g.last_name), '')`;
+
+// An answer's grader columns, as the queries below select them (`LEFT JOIN users g ON g.id = a.graded_by`).
+type GraderRow = { graded_at: Date | null; graded_by: string | null; grader_name: string | null };
+
+function toGrader(row: GraderRow): Grader | null {
+  return row.graded_at ? { userId: row.graded_by, name: row.grader_name, at: row.graded_at.getTime() } : null;
+}
 
 // Every question with its translations and an entry per team (answerText null when the team has not answered),
 // or only `questionId` (#95: QUESTION_CHANGED and the live item). Questions with no translation are left out:
@@ -14,14 +24,13 @@ export async function getQuestionsWithAnswers(eventId: string, questionId?: stri
     max_points: number;
     seconds: number;
     locked: boolean;
-    graded: boolean;
     language_code: string;
     language_name: string;
     prompt: string;
     answer: string;
     clarification: string | null;
   }[] = await sql`
-    SELECT q.id, q.number, q.type, q.max_points, q.seconds, q.locked, q.graded, l.code AS language_code,
+    SELECT q.id, q.number, q.type, q.max_points, q.seconds, q.locked, l.code AS language_code,
       l.name AS language_name, tr.prompt,
       CASE WHEN q.type = 'TF' THEN q.true_false_answer::text ELSE tr.answer END AS answer,
       tr.clarification
@@ -33,7 +42,7 @@ export async function getQuestionsWithAnswers(eventId: string, questionId?: stri
   `;
 
   // Every team, with its answer when it has one.
-  const answersData: {
+  const answersData: ({
     question_id: string;
     answer_id: string | null;
     answer: string | null;
@@ -43,12 +52,14 @@ export async function getQuestionsWithAnswers(eventId: string, questionId?: stri
     team_number: number;
     points_awarded: number | null;
     auto_points_awarded: number | null;
-  }[] = await sql`
+  } & GraderRow)[] = await sql`
     SELECT q.id AS question_id, a.id AS answer_id, a.answer, a.challenged, l.code AS language_code,
-      t.id AS team_id, t.number AS team_number, a.points_awarded, a.auto_points_awarded
+      t.id AS team_id, t.number AS team_number, a.points_awarded, a.auto_points_awarded,
+      a.graded_at, a.graded_by, ${GRADER_NAME} AS grader_name
     FROM questions q
     CROSS JOIN teams t
     LEFT JOIN answers a ON a.question_id = q.id AND a.team_id = t.id
+    LEFT JOIN users g ON g.id = a.graded_by
     LEFT JOIN translations tr ON a.translation_id = tr.id
     LEFT JOIN languages l ON tr.language_id = l.id
     WHERE q.event_id = ${eventId} AND t.event_id = ${eventId} AND (${only}::text IS NULL OR q.id = ${only})
@@ -68,7 +79,6 @@ export async function getQuestionsWithAnswers(eventId: string, questionId?: stri
         maxPoints: row.max_points,
         seconds: row.seconds,
         locked: row.locked,
-        graded: row.graded,
         translations: [],
         answers: {}
       };
@@ -96,7 +106,8 @@ export async function getQuestionsWithAnswers(eventId: string, questionId?: stri
         teamNumber: row.team_number,
         points: row.points_awarded,
         autoPoints: row.auto_points_awarded,
-        challenged: row.challenged
+        challenged: row.challenged,
+        grader: toGrader(row)
       };
     }
   }
@@ -110,7 +121,7 @@ type QuestionItem = Extract<ActiveItem, { type: 'question'; phase: 'prompt' | 'a
 // answered has answerId null. The answers table is the source of truth; the run's active item holds a copy
 // only in memory.
 export async function getQuestionAnswers(eventId: string, questionId: string): Promise<QuestionItem['answers']> {
-  const rows: {
+  const rows: ({
     team_id: string;
     team_number: number;
     answer_id: string | null;
@@ -119,11 +130,12 @@ export async function getQuestionAnswers(eventId: string, questionId: string): P
     points_awarded: number | null;
     auto_points_awarded: number | null;
     challenged: boolean | null;
-  }[] = await sql`
+  } & GraderRow)[] = await sql`
     SELECT t.id AS team_id, t.number AS team_number, a.id AS answer_id, a.answer, l.code AS language_code,
-      a.points_awarded, a.auto_points_awarded, a.challenged
+      a.points_awarded, a.auto_points_awarded, a.challenged, a.graded_at, a.graded_by, ${GRADER_NAME} AS grader_name
     FROM teams t
     LEFT JOIN answers a ON a.team_id = t.id AND a.question_id = ${questionId}
+    LEFT JOIN users g ON g.id = a.graded_by
     LEFT JOIN translations tr ON tr.id = a.translation_id
     LEFT JOIN languages l ON l.id = tr.language_id
     WHERE t.event_id = ${eventId}
@@ -141,7 +153,8 @@ export async function getQuestionAnswers(eventId: string, questionId: string): P
         teamNumber: row.team_number,
         points: row.points_awarded,
         autoPoints: row.auto_points_awarded,
-        challenged: row.challenged
+        challenged: row.challenged,
+        grader: toGrader(row)
       }
     ])
   );
@@ -164,14 +177,14 @@ export async function saveAnswer(answer: {
   text: string;
   autoPoints: number | null;
 }) {
-  // A new answer replaces the team's earlier one and clears its grading and challenge.
+  // A new answer replaces the team's earlier one and clears its grading (points and grader) and challenge.
   const rows: { id: string }[] = await sql`
     INSERT INTO answers (id, answer, question_id, team_id, translation_id, auto_points_awarded, created_at, updated_at)
     VALUES (${Bun.randomUUIDv7()}, ${answer.text}, ${answer.questionId}, ${answer.teamId}, ${answer.translationId},
       ${answer.autoPoints}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
     ON CONFLICT (question_id, team_id)
     DO UPDATE SET answer = EXCLUDED.answer, points_awarded = NULL, auto_points_awarded = EXCLUDED.auto_points_awarded,
-      challenged = false, updated_at = CURRENT_TIMESTAMP
+      graded_by = NULL, graded_at = NULL, challenged = false, updated_at = CURRENT_TIMESTAMP
     RETURNING id
   `;
 
@@ -214,14 +227,54 @@ export async function setAnswerChallenged(eventId: string, answerId: string, cha
   `;
 }
 
-// Returns the answer's question and team, or null when the event has no such answer.
-export async function setAnswerPoints(eventId: string, answerId: string, points: number | null) {
-  const rows: { question_id: string; team_id: string }[] = await sql`
-    UPDATE answers a SET points_awarded = ${points}
-    FROM questions q
-    WHERE a.id = ${answerId} AND q.id = a.question_id AND q.event_id = ${eventId}
-    RETURNING a.question_id, a.team_id
+// A person gives or changes a team's points (#106), recording them as its grader; clearing the points (null) leaves
+// the answer ungraded again. Returns the answer's question and team and its grader, or null when the event has no
+// such answer.
+export async function setAnswerPoints(eventId: string, answerId: string, points: number | null, userId: string) {
+  const rows: ({ question_id: string; team_id: string } & GraderRow)[] = await sql`
+    WITH updated AS (
+      UPDATE answers a
+      SET points_awarded = ${points},
+        graded_by = CASE WHEN ${points}::int IS NULL THEN NULL ELSE ${userId} END,
+        graded_at = CASE WHEN ${points}::int IS NULL THEN NULL ELSE CURRENT_TIMESTAMP END
+      FROM questions q
+      WHERE a.id = ${answerId} AND q.id = a.question_id AND q.event_id = ${eventId}
+      RETURNING a.question_id, a.team_id, a.graded_at, a.graded_by
+    )
+    SELECT u.question_id, u.team_id, u.graded_at, u.graded_by, ${GRADER_NAME} AS grader_name
+    FROM updated u
+    LEFT JOIN users g ON g.id = u.graded_by
   `;
+  const row = rows[0];
 
-  return rows[0] ?? null;
+  return row ? { questionId: row.question_id, teamId: row.team_id, grader: toGrader(row) } : null;
+}
+
+// Marks a question graded (#106): records the person as the grader of these answers to it (the ones they were
+// shown) that have none yet, automatic points included. Returns the answers it graded and their grader, or null
+// when the event has no such question.
+export async function markAnswersGraded(eventId: string, questionId: string, answerIds: string[], userId: string) {
+  return await sql.begin(async (tx) => {
+    const questions = await tx`SELECT 1 FROM questions WHERE id = ${questionId} AND event_id = ${eventId}`;
+
+    if (questions.length === 0) {
+      return null;
+    }
+
+    const rows: { id: string; graded_at: Date }[] =
+      answerIds.length === 0
+        ? []
+        : await tx`
+            UPDATE answers SET graded_by = ${userId}, graded_at = CURRENT_TIMESTAMP
+            WHERE question_id = ${questionId} AND id IN ${tx(answerIds)} AND graded_at IS NULL
+            RETURNING id, graded_at
+          `;
+    const users: { name: string }[] = await tx`SELECT ${GRADER_NAME} AS name FROM users g WHERE g.id = ${userId}`;
+    const at = rows[0]?.graded_at.getTime() ?? Date.now();
+
+    return {
+      answerIds: rows.map((row) => row.id),
+      grader: { userId, name: users[0]?.name ?? null, at } satisfies Grader
+    };
+  });
 }

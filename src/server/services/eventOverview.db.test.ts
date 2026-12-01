@@ -124,7 +124,21 @@ describe.skipIf(!hasLocalDatabase)('getEventCounts', () => {
     await addQuestion(eventId, 1, [en]);
     await addQuestion(eventId, 2, [en]);
     await addQuestion(eventId, 3, [en]);
-    await sql`UPDATE questions SET graded = true WHERE id = ${`${eventId}-q1`}`;
+    // Graded means every answer has a grader (#106): question 1 is; question 2 has an ungraded answer; question 3
+    // has no answers.
+    await sql`INSERT INTO teams (id, number, name, event_id, language_id) VALUES (${`${eventId}-t1`}, 1, 'T1', ${eventId}, ${en}), (${`${eventId}-t2`}, 2, 'T2', ${eventId}, ${en})`;
+    for (const [question, team, graded] of [
+      [1, 1, true],
+      [1, 2, true],
+      [2, 1, true],
+      [2, 2, false]
+    ] as const) {
+      await sql`
+        INSERT INTO answers (id, answer, question_id, team_id, translation_id, graded_at)
+        VALUES (${`${eventId}-a${question}${team}`}, 'x', ${`${eventId}-q${question}`}, ${`${eventId}-t${team}`},
+          ${`${eventId}-q${question}-${en}`}, ${graded ? new Date() : null})
+      `;
+    }
     await sql`
       INSERT INTO runs (event_id, status, active_item)
       VALUES (${eventId}, 'in_progress', ${{ type: 'question', number: 2 }}::jsonb)

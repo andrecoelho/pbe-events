@@ -1,9 +1,9 @@
 // The question freeze (#95) and the live item built from the database, against a real database. Needs a local database
 // (src/server/testing/localDatabase.ts).
 import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
-import { setAnswerPoints } from '@/server/services/answers';
+import { markAnswersGraded, setAnswerPoints } from '@/server/services/answers';
 import { answerState, answerStates, structureLock } from '@/server/services/questionFreeze';
-import { getQuestion, setQuestionGraded, updateQuestion } from '@/server/services/questions';
+import { getQuestion, updateQuestion } from '@/server/services/questions';
 import { setRunStatus } from '@/server/services/runs';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
@@ -14,6 +14,7 @@ const events: string[] = [];
 afterEach(async () => {
   for (const eventId of events.splice(0)) {
     await sql`DELETE FROM events WHERE id = ${eventId}`;
+    await sql`DELETE FROM users WHERE id = ${`${eventId}-judge`}`;
   }
 });
 
@@ -24,6 +25,10 @@ async function makeEvent() {
   events.push(eventId);
 
   await sql`INSERT INTO events (id, name, title_remarks) VALUES (${eventId}, 'Freeze test', 'Remarks')`;
+  await sql`
+    INSERT INTO users (id, email, password, first_name, last_name)
+    VALUES (${id('judge')}, ${`${id('judge')}@example.com`}, 'x', 'Maria', 'Silva')
+  `;
   await sql`INSERT INTO runs (event_id, status, grace_period) VALUES (${eventId}, 'not_started', 2)`;
   await sql`INSERT INTO slides (id, event_id, number, content) VALUES (${id('s')}, ${eventId}, 1, 'Welcome')`;
   await sql`INSERT INTO languages (id, code, name, event_id) VALUES (${id('en')}, 'en', 'English', ${eventId})`;
@@ -44,7 +49,7 @@ async function makeEvent() {
     `;
   };
 
-  return { eventId, tf: id('tf'), p: id('p'), answerId: id('a'), answer };
+  return { eventId, tf: id('tf'), p: id('p'), answerId: id('a'), answer, judge: id('judge') };
 }
 
 describe.skipIf(!hasLocalDatabase)('question freeze', () => {
@@ -55,24 +60,34 @@ describe.skipIf(!hasLocalDatabase)('question freeze', () => {
 
     await answer();
 
+    const notGraded = { graded: false, fullyGraded: false, graders: [], lastGradedAt: null };
     expect(await answerStates(eventId)).toEqual({
-      [tf]: { answered: true, graded: false },
-      [p]: { answered: false, graded: false }
+      [tf]: { answered: true, ...notGraded },
+      [p]: { answered: false, ...notGraded }
     });
   });
 
-  test('graded means marked graded or any judge’s points, not automatic points', async () => {
-    const { eventId, tf, answerId, answer } = await makeEvent();
+  test('graded means a person graded any answer (#106), not automatic points', async () => {
+    const { eventId, tf, answerId, answer, judge } = await makeEvent();
     await answer();
 
     expect((await answerState(tf)).graded).toBe(false);
 
-    await setAnswerPoints(eventId, answerId, 2);
+    await setAnswerPoints(eventId, answerId, 2, judge);
     expect((await answerState(tf)).graded).toBe(true);
 
-    await setAnswerPoints(eventId, answerId, null);
-    await setQuestionGraded(eventId, tf, true);
+    await setAnswerPoints(eventId, answerId, null, judge);
+    expect((await answerState(tf)).graded).toBe(false);
+
+    await markAnswersGraded(eventId, tf, [answerId], judge);
     expect((await answerState(tf)).graded).toBe(true);
+    expect((await answerStates(eventId))[tf]).toEqual({
+      answered: true,
+      graded: true,
+      fullyGraded: true,
+      graders: ['Maria Silva'],
+      lastGradedAt: expect.any(Date)
+    });
   });
 
   test('the list is frozen while the run is in progress or paused, or once there are answers', async () => {

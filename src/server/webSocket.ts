@@ -3,11 +3,17 @@ import type { Session } from '@/server/types';
 import { textServerError } from '@/server/utils/responses';
 import type { ActiveItem, ActiveItemRef, AckMessage, RunStatus, ServerMessage, TeamConnectionStatus } from '@/types';
 import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
-import { getQuestionsWithAnswers, saveAnswer, setAnswerChallenged, setAnswerPoints } from '@/server/services/answers';
+import {
+  getQuestionsWithAnswers,
+  markAnswersGraded,
+  saveAnswer,
+  setAnswerChallenged,
+  setAnswerPoints
+} from '@/server/services/answers';
 import { eventExists } from '@/server/services/events';
 import { getLanguagesByCode, type Language } from '@/server/services/languages';
 import { ALL_ROLES, getEventForRoles, MANAGER_ROLES } from '@/server/services/permissions';
-import { getTranslation, setQuestionGraded, setQuestionLocked } from '@/server/services/questions';
+import { getTranslation, setQuestionLocked } from '@/server/services/questions';
 import { getRun, saveActiveItem, setGracePeriod, setRunStatus } from '@/server/services/runs';
 import {
   getTeam,
@@ -700,9 +706,9 @@ export class WebSocketServer {
     } else if (this.isJudgeWebSocket(ws)) {
       switch (msg.type) {
         case 'UPDATE_POINTS':
-          return await this.handleUPDATE_POINTS(connection, msg.answerId, msg.points);
-        case 'SET_QUESTION_GRADED':
-          return await this.handleSET_QUESTION_GRADED(connection, msg.questionId, msg.graded);
+          return await this.handleUPDATE_POINTS(ws, connection, msg.answerId, msg.points);
+        case 'MARK_QUESTION_GRADED':
+          return await this.handleMARK_QUESTION_GRADED(ws, connection, msg.questionId, msg.answerIds);
       }
     }
   }
@@ -814,9 +820,9 @@ export class WebSocketServer {
 
     if (ws.data.role === 'team' && activeItem && 'answers' in activeItem) {
       const team = ws.data;
-      // A team sees only its own answer.
+      // A team sees only its own answer, without who graded it (#106).
       const own = activeItem.answers[team.id];
-      const answers = own ? { [team.id]: own } : {};
+      const answers = own ? { [team.id]: { ...own, grader: null } } : {};
 
       ws.send(
         encode({
@@ -1079,7 +1085,8 @@ export class WebSocketServer {
       answerText,
       points: null,
       autoPoints,
-      challenged: false
+      challenged: false,
+      grader: null
     };
 
     this.broadcastActiveItemToManagers(connection);
@@ -1362,38 +1369,48 @@ export class WebSocketServer {
     this.broadcastActiveItemToAll(connection);
   }
 
-  private async handleSET_QUESTION_GRADED(
+  // Records the judge as the grader of the answers they were shown that have none yet (#106).
+  private async handleMARK_QUESTION_GRADED(
+    ws: ServerWebSocket<JudgeWebsocketData>,
     connection: EventConnection,
     questionId: string,
-    graded: boolean
+    answerIds: string[]
   ): Promise<MessageResult | void> {
-    const activeItem = connection.activeItem;
+    const result = await markAnswersGraded(connection.eventId, questionId, answerIds, ws.data.session.user_id);
 
-    if (!(await setQuestionGraded(connection.eventId, questionId, graded))) {
+    if (!result) {
       return refused('That question isn’t in this event.');
     }
 
-    const message = encode({
-      type: 'QUESTION_GRADED',
-      questionId,
-      graded
-    });
+    if (result.answerIds.length === 0) {
+      return;
+    }
 
-    this.broadcastToManagers(connection, message);
+    this.broadcastToManagers(connection, encode({ type: 'QUESTION_GRADED', questionId, ...result }));
+    // Results say whether they're final (#106).
+    this.notifyResults(connection);
+
+    const activeItem = connection.activeItem;
 
     if (activeItem?.type === 'question' && activeItem.phase !== 'reading' && activeItem.id === questionId) {
-      activeItem.graded = graded;
+      for (const answer of Object.values(activeItem.answers)) {
+        if (answer.answerId && result.answerIds.includes(answer.answerId)) {
+          answer.grader = result.grader;
+        }
+      }
+
       await this.saveActiveItem(connection, activeItem);
-      this.broadcastActiveItemToAll(connection);
+      this.broadcastActiveItemToManagers(connection);
     }
   }
 
   private async handleUPDATE_POINTS(
+    ws: ServerWebSocket<JudgeWebsocketData>,
     connection: EventConnection,
     answerId: string,
     points: number | null
   ): Promise<MessageResult | void> {
-    const answer = await setAnswerPoints(connection.eventId, answerId, points);
+    const answer = await setAnswerPoints(connection.eventId, answerId, points, ws.data.session.user_id);
 
     if (!answer) {
       return refused('That answer isn’t in this event.');
@@ -1403,21 +1420,23 @@ export class WebSocketServer {
 
     const message = encode({
       type: 'POINTS_UPDATED',
-      questionId: answer.question_id,
+      questionId: answer.questionId,
       answerId,
-      points
+      points,
+      grader: answer.grader
     });
 
     this.broadcastToManagers(connection, message);
 
     const activeItem = connection.activeItem;
 
-    if (activeItem && activeItem.type === 'question' && activeItem.id === answer.question_id) {
+    if (activeItem && activeItem.type === 'question' && activeItem.id === answer.questionId) {
       const activeAnswer =
-        activeItem.type === 'question' && activeItem.phase !== 'reading' ? activeItem.answers[answer.team_id] : null;
+        activeItem.type === 'question' && activeItem.phase !== 'reading' ? activeItem.answers[answer.teamId] : null;
 
       if (activeAnswer) {
         activeAnswer.points = points;
+        activeAnswer.grader = answer.grader;
 
         await this.saveActiveItem(connection, activeItem);
         this.broadcastActiveItemToAll(connection);

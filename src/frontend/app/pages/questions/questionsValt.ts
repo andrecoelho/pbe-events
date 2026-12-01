@@ -28,8 +28,15 @@ export interface Question {
   // The question freeze (#95): an answered question is read-only except its answer key, which can be corrected
   // until it's graded.
   answered: boolean;
+  // A person graded any of its answers (#106), which locks the answer key too.
   graded: boolean;
+  // Who graded it: every answer has a grader; the graders in the order they started (null: unknown); the last time.
+  fullyGraded: boolean;
+  graders: (string | null)[];
+  lastGradedAt: string | null;
 }
+
+export type GradingState = Pick<Question, 'answered' | 'graded' | 'fullyGraded' | 'graders' | 'lastGradedAt'>;
 
 // Why questions can't be added, deleted or moved (#95): the run is in progress or paused, or teams have answered.
 export interface Freeze {
@@ -188,7 +195,7 @@ export class QuestionsValt {
 
   // Reads again which questions are answered or graded and whether the list is frozen, keeping everything else.
   async refreshFreeze() {
-    const result = await api<{ freeze: Freeze; questions: Record<string, Pick<Question, 'answered' | 'graded'>> }>(
+    const result = await api<{ freeze: Freeze; questions: Record<string, GradingState> }>(
       `/api/events/${this.store.eventId}/questions`
     );
 
@@ -204,6 +211,9 @@ export class QuestionsValt {
       if (inStore) {
         inStore.answered = question.answered;
         inStore.graded = question.graded;
+        inStore.fullyGraded = question.fullyGraded;
+        inStore.graders = question.graders;
+        inStore.lastGradedAt = question.lastGradedAt;
       }
     }
   }
@@ -281,7 +291,10 @@ export class QuestionsValt {
         trueFalseAnswer: response.question.trueFalseAnswer,
         translations,
         answered: false,
-        graded: false
+        graded: false,
+        fullyGraded: false,
+        graders: [],
+        lastGradedAt: null
       };
 
       // Add question to the record

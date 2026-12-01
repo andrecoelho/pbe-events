@@ -1,15 +1,20 @@
 import { eventRole } from '@/server/http/middleware';
 import { route } from '@/server/http/route';
 import { MANAGER_ROLES } from '@/server/services/permissions';
-import { getAnswerExport, getMaxPoints, getTeamScores } from '@/server/services/results';
+import { countQuestionsBeingGraded, getAnswerExport, getMaxPoints, getTeamScores } from '@/server/services/results';
 import type { Routes } from '@/server/types';
 
 export const resultsRoutes: Routes = {
   '/api/events/:id/results': {
     GET: route(eventRole(...MANAGER_ROLES), async ({ event }) => {
-      const [maxPoints, teams] = await Promise.all([getMaxPoints(event.id), getTeamScores(event.id)]);
+      const [maxPoints, teams, questionsBeingGraded] = await Promise.all([
+        getMaxPoints(event.id),
+        getTeamScores(event.id),
+        countQuestionsBeingGraded(event.id)
+      ]);
 
-      return { eventName: event.name, maxPoints, teams };
+      // The results are final once every answer is graded (#106).
+      return { eventName: event.name, maxPoints, teams, questionsBeingGraded };
     })
   },
 

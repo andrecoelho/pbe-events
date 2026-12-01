@@ -9,6 +9,18 @@ export async function getMaxPoints(eventId: string) {
   return rows[0]?.total || 0;
 }
 
+// How many questions have answers no person has graded yet (#106): until it's 0 the results aren't final.
+export async function countQuestionsBeingGraded(eventId: string) {
+  const rows: { count: number }[] = await sql`
+    SELECT count(DISTINCT a.question_id)::int AS count
+    FROM answers a
+    JOIN questions q ON q.id = a.question_id
+    WHERE q.event_id = ${eventId} AND a.graded_at IS NULL
+  `;
+
+  return rows[0]?.count ?? 0;
+}
+
 // Each team's total, counting a judge's points over the automatic ones.
 export async function getTeamScores(eventId: string) {
   const rows: {

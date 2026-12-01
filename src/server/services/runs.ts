@@ -84,19 +84,20 @@ export async function resetAnswers(eventId: string) {
     const rows = await tx`
       DELETE FROM answers WHERE question_id IN (SELECT id FROM questions WHERE event_id = ${eventId}) RETURNING id
     `;
-    await tx`UPDATE questions SET locked = false, graded = false WHERE event_id = ${eventId}`;
+    await tx`UPDATE questions SET locked = false WHERE event_id = ${eventId}`;
 
     return rows.length;
   });
 }
 
-// Opens every question for answers again and clears its graded mark, keeping the answers (#26): another group of
-// teams can answer the same questions and be graded with the first. Callers make sure the run isn't in progress.
-// Returns how many questions it unlocked.
+// Opens every question for answers again, keeping the answers and their grades (#26): another group of teams can
+// answer the same questions and be graded with the first. Their new answers have no grader yet, so the questions
+// aren't fully graded until a judge grades them (#106). Callers make sure the run isn't in progress. Returns how many
+// questions it unlocked.
 export async function unlockAllQuestions(eventId: string) {
   const rows = await sql`
-    UPDATE questions SET locked = false, graded = false
-    WHERE event_id = ${eventId} AND (locked OR graded)
+    UPDATE questions SET locked = false
+    WHERE event_id = ${eventId} AND locked
     RETURNING id
   `;
 

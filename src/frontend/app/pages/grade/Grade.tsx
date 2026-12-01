@@ -1,6 +1,9 @@
 import { autoGrade } from '@/autoGrade';
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { GradeValt } from '@/frontend/app/pages/grade/gradeValt';
+import { answerGradedText, questionGradedText } from '@/frontend/app/pages/grade/gradingText';
+import { MyGrading } from '@/frontend/app/pages/grade/MyGrading';
+import { answersInPart, gradingSummary, isQuestionGraded } from '@/grading';
 import { Icon } from '@/frontend/components/Icon';
 import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
@@ -112,19 +115,15 @@ const init = () => {
     }
   };
 
-  const markGraded = async (graded: boolean) => {
+  const handleMarkQuestionAsGraded = async () => {
     if (gradeValt.store.selectedQuestion) {
-      const result = await gradeValt.setQuestionGraded(gradeValt.store.selectedQuestion.id, graded);
+      const result = await gradeValt.markQuestionGraded(gradeValt.store.selectedQuestion.id);
 
       if (!result.ok) {
         toast.show({ type: 'error', message: result.error });
       }
     }
   };
-
-  const handleMarkQuestionAsGraded = () => markGraded(true);
-
-  const handleMarkQuestionAsNotGraded = () => markGraded(false);
 
   const handleReconnect = () => {
     gradeValt.connect();
@@ -142,7 +141,6 @@ const init = () => {
     handleConfirmAuto,
     handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
-    handleMarkQuestionAsNotGraded,
     handleReconnect
   };
 };
@@ -160,7 +158,6 @@ export const Grade = () => {
     handleConfirmAuto,
     handleConfirmAllAuto,
     handleMarkQuestionAsGraded,
-    handleMarkQuestionAsNotGraded,
     handleReconnect
   } = useMemo(init, []);
 
@@ -177,10 +174,13 @@ export const Grade = () => {
 
   const statusInfo = runStatusConfig[snap.runStatus] || { label: snap.runStatus, color: 'badge-neutral' };
   const readyToGrade = snap.connectionState === 'connected' && selectedQuestion?.locked;
-  const editDisabled = !readyToGrade || selectedQuestion?.graded;
-  // Automatic grades (#64) no judge has confirmed or changed yet.
+  const editDisabled = !readyToGrade;
+  // Who graded the open question's answers (#106), over the judge's part (every team until #28).
+  const selectedGrading = gradingSummary(answersInPart(selectedQuestion?.answers ?? {}));
+  const ungraded = selectedGrading.answered - selectedGrading.graded;
+  // Automatic grades (#64) no one has confirmed, changed or accepted with Mark graded (#106) yet.
   const pendingAuto = Object.values(selectedQuestion?.answers ?? {}).filter(
-    (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null
+    (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null && !answer.grader
   ).length;
   // True when the team's Fill in the blank answer only matched its key once accents were ignored.
   const accentsDiffer = (languageCode: string | null, answerText: string | null) => {
@@ -198,12 +198,16 @@ export const Grade = () => {
 
   return (
     <div className='Grade bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+      {snap.initialized && snap.questions.length > 0 && (
+        <MyGrading questions={snap.questions} onSelect={gradeValt.selectQuestion} />
+      )}
       <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
         <div className='flex w-full h-[calc(100%-24px)]'>
           <div className='flex-none flex flex-col flex-wrap gap-1 p-2'>
             {snap.questions.map((question) => {
               const isActive = snap.activeItem?.type === 'question' && snap.activeItem.id === question.id;
               const isSelected = snap.selectedQuestion?.id === question.id;
+              const graded = isQuestionGraded(question.answers);
 
               return (
                 <div
@@ -213,13 +217,13 @@ export const Grade = () => {
                   aria-pressed={isSelected}
                   tabIndex={0}
                   className={`question-badge ${
-                    question.graded && isActive
+                    graded && isActive
                       ? 'question-badge--active-graded'
                       : question.locked && isActive
                         ? 'question-badge--active-locked'
                         : isActive
                           ? 'question-badge--active'
-                          : question.graded
+                          : graded
                             ? 'question-badge--graded'
                             : question.locked
                               ? 'question-badge--locked'
@@ -251,7 +255,15 @@ export const Grade = () => {
           {snap.initialized && selectedQuestion && (
             <div className='flex-2 pl-4'>
               <div className='text-2xl font-bold flex justify-between'>
-                <span>Question #{selectedQuestion.number}</span>
+                <span>
+                  Question #{selectedQuestion.number}
+                  <span
+                    className={`ml-3 text-sm font-normal ${selectedGrading.complete ? 'text-success' : 'text-base-content/70'}`}
+                    aria-label='Graded by'
+                  >
+                    {questionGradedText(selectedGrading)}
+                  </span>
+                </span>
                 <div className='flex gap-4'>
                   <span className='badge badge-xl bg-neutral/50 text-base-content/80'>
                     {selectedQuestion.maxPoints} pts.
@@ -325,43 +337,52 @@ export const Grade = () => {
                           )}
                         </td>
                         <td>
-                          {answer.answerId && (
-                            <input
-                              type='number'
-                              disabled={editDisabled}
-                              className='input input-sm input-bordered w-20 font-mono text-base'
-                              value={answer.points ?? ''}
-                              data-team-id={answer.teamId}
-                              data-question-id={selectedQuestion.id}
-                              onChange={handlePointsChange}
-                              min='0'
-                              max={selectedQuestion.maxPoints}
-                              placeholder={answer.autoPoints === null ? '' : String(answer.autoPoints)}
-                            />
-                          )}
-                          {answer.answerId && answer.points === null && answer.autoPoints !== null && (
-                            <span
-                              className='badge badge-info badge-sm ml-2'
-                              title='Graded automatically; confirm it or type the points to override'
-                            >
-                              auto {answer.autoPoints}
-                            </span>
-                          )}
+                          <div
+                            className={answer.answerId ? 'tooltip tooltip-neutral' : ''}
+                            data-tip={answer.answerId ? answerGradedText(answer) : undefined}
+                            data-testid={`points-${answer.teamNumber}`}
+                          >
+                            {answer.answerId && (
+                              <input
+                                type='number'
+                                disabled={editDisabled}
+                                className='input input-sm input-bordered w-20 font-mono text-base'
+                                value={answer.points ?? ''}
+                                data-team-id={answer.teamId}
+                                data-question-id={selectedQuestion.id}
+                                onChange={handlePointsChange}
+                                min='0'
+                                max={selectedQuestion.maxPoints}
+                                placeholder={answer.autoPoints === null ? '' : String(answer.autoPoints)}
+                              />
+                            )}
+                            {answer.answerId && answer.points === null && answer.autoPoints !== null && (
+                              <span
+                                className='badge badge-info badge-sm ml-2'
+                                title='Graded automatically; confirm it or type the points to override'
+                              >
+                                auto {answer.autoPoints}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className='flex gap-2 justify-center'>
-                          {answer.answerId && answer.points === null && answer.autoPoints !== null && (
-                            <button
-                              className='tooltip tooltip-neutral'
-                              data-tip='Confirm Automatic Grade'
-                              data-team-id={answer.teamId}
-                              data-question-id={selectedQuestion.id}
-                              disabled={editDisabled}
-                              onClick={handleConfirmAuto}
-                              aria-label='Confirm Automatic Grade'
-                            >
-                              <Icon name='check' className='size-6 cursor-pointer text-info hover:brightness-150' />
-                            </button>
-                          )}
+                          {answer.answerId &&
+                            answer.points === null &&
+                            answer.autoPoints !== null &&
+                            !answer.grader && (
+                              <button
+                                className='tooltip tooltip-neutral'
+                                data-tip='Confirm Automatic Grade'
+                                data-team-id={answer.teamId}
+                                data-question-id={selectedQuestion.id}
+                                disabled={editDisabled}
+                                onClick={handleConfirmAuto}
+                                aria-label='Confirm Automatic Grade'
+                              >
+                                <Icon name='check' className='size-6 cursor-pointer text-info hover:brightness-150' />
+                              </button>
+                            )}
                           {answer.answerId && (
                             <button
                               className='tooltip tooltip-neutral'
@@ -472,22 +493,16 @@ export const Grade = () => {
         )}
 
         <div className='flex gap-2'>
-          {!selectedQuestion?.graded && pendingAuto > 0 && (
+          {pendingAuto > 0 && (
             <button className='btn btn-info' disabled={!readyToGrade} onClick={handleConfirmAllAuto}>
               <Icon name='check' className='size-4' />
               Confirm {pendingAuto} automatic {pendingAuto === 1 ? 'grade' : 'grades'}
             </button>
           )}
-          {!selectedQuestion?.graded && (
+          {ungraded > 0 && (
             <button className='btn btn-success' disabled={!readyToGrade} onClick={handleMarkQuestionAsGraded}>
               <Icon name='academic-cap' className='size-4' />
               Mark as Graded
-            </button>
-          )}
-          {selectedQuestion?.graded && (
-            <button className='btn btn-accent' disabled={!readyToGrade} onClick={handleMarkQuestionAsNotGraded}>
-              <Icon name='arrow-path' className='size-4' />
-              Reset Graded Status
             </button>
           )}
         </div>

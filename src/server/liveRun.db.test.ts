@@ -236,7 +236,7 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       // Prompt: open for answers, with a deadline.
       await show({ type: 'question', id: q3!, phase: 'prompt' });
       const prompt = (await teams[0]!.waitFor('ACTIVE_ITEM', isItem(q3!, 'prompt'))).activeItem;
-      expect(prompt).toMatchObject({ locked: false, graded: false, isTimeUp: false, answers: {} });
+      expect(prompt).toMatchObject({ locked: false, isTimeUp: false, answers: {} });
       expect(prompt?.type === 'question' && prompt.phase === 'prompt' && prompt.translations[0]!.prompt).toContain(
         'den of lions'
       );
@@ -440,10 +440,10 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       }
 
       expect(
-        (await judge.send({ type: 'SET_QUESTION_GRADED', questionId: other.questionIds[0], graded: true })).ok
+        (await judge.send({ type: 'MARK_QUESTION_GRADED', questionId: other.questionIds[0], answerIds: [] })).ok
       ).toBe(false);
-      const [otherQuestion] = await sql`SELECT locked, graded FROM questions WHERE id = ${other.questionIds[0]}`;
-      expect(otherQuestion).toEqual({ locked: false, graded: false });
+      const [otherQuestion] = await sql`SELECT locked FROM questions WHERE id = ${other.questionIds[0]}`;
+      expect(otherQuestion).toEqual({ locked: false });
       const [otherTeam] = await sql`SELECT join_code FROM teams WHERE id = ${other.teams[0]!.id}`;
       expect(otherTeam.join_code).toBe(other.teams[0]!.joinCode);
       expect(event.id).not.toBe(other.id);

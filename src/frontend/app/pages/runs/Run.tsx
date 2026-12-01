@@ -1,4 +1,5 @@
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
+import { isQuestionGraded } from '@/grading';
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
 import { RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
 import { TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
@@ -71,8 +72,8 @@ const init = () => {
     closeResetMenu();
 
     const confirmed = await confirmModal.open(
-      'Unlock all questions? Teams can answer every question again, and each question is marked as not graded. ' +
-        'Answers already given are kept; a team that answers again replaces its answer.'
+      'Unlock all questions? Teams can answer every question again. Answers already given are kept with their ' +
+        'grades; a team that answers again replaces its answer, which then needs grading again.'
     );
 
     if (!confirmed) {
@@ -201,14 +202,14 @@ export const Run = () => {
 
   const snap = useSnapshot(valt.store);
 
-  // What Reset can still do (#26): questions to unlock (locked or marked graded) and answers to erase.
+  // What Reset can still do (#26): questions to unlock and answers to erase.
   const { lockedCount, answerCount } = useMemo(() => {
     let locked = 0;
     let answers = 0;
 
     for (const item of snap.items) {
       if (item.type === 'question' && item.phase === 'answer') {
-        locked += item.locked || item.graded ? 1 : 0;
+        locked += item.locked ? 1 : 0;
         // Every team has a slot; only those with an answerId hold an answer.
         answers += Object.values(item.answers ?? {}).filter((answer) => answer?.answerId).length;
       }
@@ -530,7 +531,7 @@ export const Run = () => {
               snap.run.activeItem?.type === 'question' &&
               snap.run.activeItem.phase !== 'reading' &&
               snap.run.activeItem.locked &&
-              !snap.run.activeItem.graded && (
+              !isQuestionGraded(snap.run.activeItem.answers) && (
                 <button
                   className='btn btn-outline tooltip tooltip-neutral font-normal border-indigo-400'
                   data-tip='Unlock Question'
@@ -572,7 +573,7 @@ export const Run = () => {
               snap.run.activeItem &&
               snap.run.activeItem.type === 'question' &&
               snap.run.activeItem.phase === 'prompt' &&
-              !snap.run.activeItem.graded &&
+              !isQuestionGraded(snap.run.activeItem.answers) &&
               (snap.run.activeItem.endsAt !== null || snap.run.activeItem.pausedMs !== null) && (
                 <button
                   className='btn btn-outline tooltip tooltip-neutral font-normal border-red-400'
@@ -588,7 +589,7 @@ export const Run = () => {
               snap.run.activeItem &&
               snap.run.activeItem.type === 'question' &&
               snap.run.activeItem.phase === 'prompt' &&
-              !snap.run.activeItem.graded && (
+              !isQuestionGraded(snap.run.activeItem.answers) && (
                 <button
                   className='btn btn-outline tooltip tooltip-neutral font-normal border-sky-600'
                   data-tip='Restart Timer'

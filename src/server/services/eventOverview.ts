@@ -65,7 +65,12 @@ export async function getEventCountsFor(eventIds: string[]): Promise<Map<string,
       (SELECT count(*)::int FROM slides WHERE event_id = e.id) AS slides,
       (SELECT count(*)::int FROM permissions WHERE event_id = e.id AND role_id = 'judge') AS judges,
       coalesce((SELECT status FROM runs WHERE event_id = e.id), 'not_started') AS run_status,
-      (SELECT count(*)::int FROM questions WHERE event_id = e.id AND graded) AS questions_graded,
+      (
+        SELECT count(*)::int FROM questions q
+        WHERE q.event_id = e.id
+          AND EXISTS (SELECT 1 FROM answers WHERE question_id = q.id)
+          AND NOT EXISTS (SELECT 1 FROM answers WHERE question_id = q.id AND graded_at IS NULL)
+      ) AS questions_graded,
       (
         SELECT (active_item->>'number')::int FROM runs
         WHERE event_id = e.id AND active_item->>'type' = 'question'

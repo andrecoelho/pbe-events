@@ -7,7 +7,7 @@ import {
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
 import { itemRef, QUESTION_PHASES, questionItem, RUN_TITLE, sameItem } from '@/activeItems';
-import type { ActiveItem, HostClientMessage, RunQuestion, ServerMessage } from '@/types';
+import type { ActiveItem, Grader, HostClientMessage, RunQuestion, ServerMessage } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 
@@ -169,10 +169,10 @@ export class RunValt {
         this.handleTEAM_STATUS(message.teams);
         break;
       case 'POINTS_UPDATED':
-        this.handlePOINTS_UPDATED(message.questionId, message.answerId, message.points);
+        this.handlePOINTS_UPDATED(message.questionId, message.answerId, message.points, message.grader);
         break;
       case 'QUESTION_GRADED':
-        this.handleQUESTION_GRADED(message.questionId, message.graded);
+        this.handleQUESTION_GRADED(message.questionId, message.answerIds, message.grader);
         break;
       case 'QUESTION_LOCKED':
         this.handleQUESTION_LOCKED(message.questionId, message.locked);
@@ -296,7 +296,6 @@ export class RunValt {
         for (const item of this.store.items) {
           if (item.type === 'question' && item.id === activeItem.id && item.phase !== 'reading') {
             item.locked = activeItem.locked;
-            item.graded = activeItem.graded;
             item.answers = activeItem.answers;
           }
         }
@@ -340,7 +339,12 @@ export class RunValt {
     }
   };
 
-  private handlePOINTS_UPDATED = (questionId: string, answerId: string, points: number | null) => {
+  private handlePOINTS_UPDATED = (
+    questionId: string,
+    answerId: string,
+    points: number | null,
+    grader: Grader | null
+  ) => {
     for (const item of this.store.items) {
       if (item.type !== 'question' || item.phase === 'reading' || item.id !== questionId) {
         continue;
@@ -355,6 +359,7 @@ export class RunValt {
 
         if (answer?.answerId === answerId) {
           answer.points = points;
+          answer.grader = grader;
 
           if (item.phase === 'answer') {
             return;
@@ -366,16 +371,17 @@ export class RunValt {
     }
   };
 
-  private handleQUESTION_GRADED = (questionId: string, graded: boolean) => {
+  // Graders recorded by Mark graded (#106), on each step of the question that holds its answers.
+  private handleQUESTION_GRADED = (questionId: string, answerIds: string[], grader: Grader) => {
     for (const item of this.store.items) {
       if (item.type !== 'question' || item.phase === 'reading' || item.id !== questionId) {
         continue;
       }
 
-      item.graded = graded;
-
-      if (item.phase === 'answer') {
-        break;
+      for (const answer of Object.values(item.answers)) {
+        if (answer.answerId && answerIds.includes(answer.answerId)) {
+          answer.grader = grader;
+        }
       }
     }
   };

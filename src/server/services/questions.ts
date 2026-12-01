@@ -314,15 +314,6 @@ export async function setQuestionLocked(eventId: string, questionId: string, loc
   return rows.length > 0;
 }
 
-// Returns false when the event has no such question.
-export async function setQuestionGraded(eventId: string, questionId: string, graded: boolean) {
-  const rows = await sql`
-    UPDATE questions SET graded = ${graded} WHERE id = ${questionId} AND event_id = ${eventId} RETURNING id
-  `;
-
-  return rows.length > 0;
-}
-
 // The question's translation in a language, with the language code and the answer key to grade against
 // ("true"/"false" for a TF question, whose answer is on the question).
 export async function getTranslation(questionId: string, languageId: string) {

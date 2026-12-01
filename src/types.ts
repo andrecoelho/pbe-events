@@ -3,7 +3,13 @@
 // P = Points, TF = True/False, FB = Fill in the Blank
 export type QuestionType = 'P' | 'TF' | 'FB';
 
+// Who graded an answer and when (#106): a person who gave or changed its points, or marked its question graded.
+// `userId` and `name` are null when unknown (graded before this was recorded, or the account is gone). `at` is ms
+// since the epoch.
+export type Grader = { userId: string | null; name: string | null; at: number };
+
 // A team's answer to a question as the live run, Run page and Grade screen show it (answerId null: no answer yet).
+// `grader` is null until a person grades it: automatic points alone leave it ungraded. Teams never get it.
 export type RunAnswer = {
   answerId: string | null;
   answerText: string | null;
@@ -13,6 +19,7 @@ export type RunAnswer = {
   points: number | null;
   autoPoints: number | null;
   challenged: boolean | null;
+  grader: Grader | null;
 };
 
 // A question as the Run page and the Grade screen load it (GET /api/events/:id/run and /answers), with every
@@ -24,7 +31,6 @@ export type RunQuestion = {
   maxPoints: number;
   seconds: number;
   locked: boolean;
-  graded: boolean;
   translations: {
     languageCode: string;
     languageName: string;
@@ -64,7 +70,6 @@ export type ActiveItem =
       phase: 'prompt';
       seconds: number;
       locked: boolean;
-      graded: boolean;
       // The timer (#47), in server time (ms since the epoch): `endsAt` while it runs, `pausedMs` (time left)
       // while the run is paused, both null when there's no timer. Pages count down to `endsAt` on their own,
       // using their offset from the server clock (src/frontend/utils/serverClock.ts).
@@ -81,7 +86,6 @@ export type ActiveItem =
       number: number;
       phase: 'answer';
       locked: boolean;
-      graded: boolean;
       translations: Array<{ languageCode: string; answer: string; clarification?: string | null }>;
       answers: Record<string, RunAnswer>; // by team id
     };
@@ -135,11 +139,13 @@ export type ServerMessage =
   | { type: 'ACTIVE_ITEM'; activeItem: ActiveItem | null }
   | { type: 'TEAM_STATUS'; teams: TeamStatusUpdate[] }
   | { type: 'QUESTION_LOCKED'; questionId: string; locked: boolean }
-  | { type: 'QUESTION_GRADED'; questionId: string; graded: boolean }
+  // A person marked the question graded (#106), recording them on these answers.
+  | { type: 'QUESTION_GRADED'; questionId: string; answerIds: string[]; grader: Grader }
   // Hosts and judges (#95): a question was edited, added, moved or deleted. `question` is null when it's gone or
   // can't be run (no translations); a page that can't place it in its list reloads the list.
   | { type: 'QUESTION_CHANGED'; questionId: string; question: RunQuestion | null }
-  | { type: 'POINTS_UPDATED'; questionId: string; answerId: string; points: number | null }
+  // `grader`: who gave the points (#106); null when they were cleared, which leaves the answer ungraded.
+  | { type: 'POINTS_UPDATED'; questionId: string; answerId: string; points: number | null; grader: Grader | null }
   // Results screens only (#27): team totals may have changed, so reload them.
   | { type: 'RESULTS_CHANGED' };
 
@@ -173,7 +179,8 @@ export type HostClientMessage =
 export type JudgeClientMessage =
   | Ping
   | { type: 'UPDATE_POINTS'; answerId: string; points: number | null; questionId?: string }
-  | { type: 'SET_QUESTION_GRADED'; questionId: string; graded: boolean };
+  // Records the judge as the grader of these answers to the question (the ones they were shown) that have none yet.
+  | { type: 'MARK_QUESTION_GRADED'; questionId: string; answerIds: string[] };
 
 export type PresenterClientMessage = Ping;
 
@@ -353,6 +360,7 @@ export type RunProgress = {
   questions: number;
   // The number of the question on screen, or null when none is.
   currentQuestion: number | null;
+  // Questions with answers, every one of them graded by a person (#106).
   questionsGraded: number;
 };
 

@@ -22,6 +22,8 @@ export type ResultsStore = {
   eventId: string;
   eventName: string;
   maxPoints: number;
+  // Questions with answers no person has graded yet (#106): the results are final at 0.
+  questionsBeingGraded: number;
   highestPoints: number;
   teams: TeamResult[];
   excludedTeamIds: Set<string>;
@@ -39,6 +41,7 @@ export class ResultsValt {
       eventId: '',
       eventName: '',
       maxPoints: 0,
+      questionsBeingGraded: 0,
       highestPoints: 0,
       teams: [],
       excludedTeamIds: new Set(),
@@ -67,6 +70,7 @@ export class ResultsValt {
     const result = await api<{
       eventName: string;
       maxPoints: number | string;
+      questionsBeingGraded: number;
       teams: (Omit<TeamResult, 'totalPoints' | 'percentage' | 'absPercentage'> & { totalPoints: number | string })[];
     }>(`/api/events/${this.store.eventId}/results`);
 
@@ -78,6 +82,7 @@ export class ResultsValt {
 
     this.store.eventName = response.eventName;
     this.store.maxPoints = Number(response.maxPoints);
+    this.store.questionsBeingGraded = response.questionsBeingGraded;
     this.store.teams = response.teams.map((team) => ({
       ...team,
       totalPoints: Number(team.totalPoints),

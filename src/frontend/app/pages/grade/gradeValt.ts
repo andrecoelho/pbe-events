@@ -5,7 +5,8 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import type { ActiveItem, JudgeClientMessage, RunQuestion, ServerMessage } from '@/types';
+import { answersInPart } from '@/grading';
+import type { ActiveItem, Grader, JudgeClientMessage, RunQuestion, ServerMessage } from '@/types';
 import { proxy } from 'valtio';
 
 export type Question = RunQuestion;
@@ -121,10 +122,10 @@ export class GradeValt {
         this.handleSET_ACTIVE_ITEM(message.activeItem);
         break;
       case 'POINTS_UPDATED':
-        this.handlePOINTS_UPDATED(message.questionId, message.answerId, message.points);
+        this.handlePOINTS_UPDATED(message.questionId, message.answerId, message.points, message.grader);
         break;
       case 'QUESTION_GRADED':
-        this.handleQUESTION_GRADED(message.questionId, message.graded);
+        this.handleQUESTION_GRADED(message.questionId, message.answerIds, message.grader);
         break;
       case 'QUESTION_LOCKED':
         this.handleQUESTION_LOCKED(message.questionId, message.locked);
@@ -209,11 +210,11 @@ export class GradeValt {
     return await this.updatePoints(questionId, teamId, answer.autoPoints);
   };
 
-  // Confirms every automatic grade on the question that no judge has changed.
+  // Confirms every automatic grade on the question that no one has changed or accepted yet.
   confirmAllAutoPoints = async (questionId: string): Promise<MessageResult> => {
     const question = this.store.questions.find((q) => q.id === questionId);
     const pending = Object.values(question?.answers ?? {}).filter(
-      (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null
+      (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null && !answer.grader
     );
 
     for (const answer of pending) {
@@ -231,8 +232,15 @@ export class GradeValt {
     return (await this.ws?.sendMessage({ type: 'UPDATE_POINTS', questionId, answerId, points })) ?? NOT_CONNECTED;
   };
 
-  setQuestionGraded = async (questionId: string, graded: boolean): Promise<MessageResult> => {
-    return (await this.ws?.sendMessage({ type: 'SET_QUESTION_GRADED', questionId, graded })) ?? NOT_CONNECTED;
+  // Mark graded (#106): records the judge as the grader of every answer in their part that has none yet, automatic
+  // points accepted as they are. Only the answers on screen, so one that arrives meanwhile still needs a look.
+  markQuestionGraded = async (questionId: string): Promise<MessageResult> => {
+    const question = this.store.questions.find((q) => q.id === questionId);
+    const answerIds = answersInPart(question?.answers ?? {})
+      .filter((answer) => !answer.grader)
+      .map((answer) => answer.answerId!);
+
+    return (await this.ws?.sendMessage({ type: 'MARK_QUESTION_GRADED', questionId, answerIds })) ?? NOT_CONNECTED;
   };
 
   private handleSET_ACTIVE_ITEM = (activeItem: ActiveItem | null) => {
@@ -243,7 +251,6 @@ export class GradeValt {
         for (const item of this.store.questions) {
           if (item.id === activeItem.id) {
             item.locked = activeItem.locked;
-            item.graded = activeItem.graded;
             item.answers = activeItem.answers;
           }
         }
@@ -263,7 +270,12 @@ export class GradeValt {
     }
   };
 
-  private handlePOINTS_UPDATED = (questionId: string, answerId: string, points: number | null) => {
+  private handlePOINTS_UPDATED = (
+    questionId: string,
+    answerId: string,
+    points: number | null,
+    grader: Grader | null
+  ) => {
     for (const question of this.store.questions) {
       if (question.id !== questionId) {
         continue;
@@ -278,6 +290,7 @@ export class GradeValt {
 
         if (answer?.answerId === answerId) {
           answer.points = points;
+          answer.grader = grader;
           return;
         }
       }
@@ -286,14 +299,13 @@ export class GradeValt {
     }
   };
 
-  private handleQUESTION_GRADED = (questionId: string, graded: boolean) => {
-    for (const question of this.store.questions) {
-      if (question.id !== questionId) {
-        continue;
-      }
+  private handleQUESTION_GRADED = (questionId: string, answerIds: string[], grader: Grader) => {
+    const question = this.store.questions.find((q) => q.id === questionId);
 
-      question.graded = graded;
-      break;
+    for (const answer of Object.values(question?.answers ?? {})) {
+      if (answer.answerId && answerIds.includes(answer.answerId)) {
+        answer.grader = grader;
+      }
     }
   };
 

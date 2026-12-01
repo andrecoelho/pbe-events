@@ -35,7 +35,6 @@ export function questionItem(question: RunQuestion, phase: QuestionPhase): Activ
       pausedMs: null,
       isTimeUp: false,
       locked: question.locked,
-      graded: question.graded,
       translations: question.translations.map((t) => ({ languageCode: t.languageCode, prompt: t.prompt })),
       answers: question.answers
     };
@@ -45,7 +44,6 @@ export function questionItem(question: RunQuestion, phase: QuestionPhase): Activ
     ...base,
     phase,
     locked: question.locked,
-    graded: question.graded,
     translations: question.translations.map((t) => ({
       languageCode: t.languageCode,
       answer: t.answer,

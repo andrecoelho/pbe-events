@@ -1,4 +1,5 @@
 // The admin page's API (Phase 3). Super admins see every event; event admins (owner or admin) see theirs (#89).
+import { isQuestionGraded } from '@/grading';
 import { auth, eventRoleOrSuperAdmin, json, superAdmin } from '@/server/http/middleware';
 import { badRequest, notFound, route } from '@/server/http/route';
 import { joinEvent, leaveEvent, listAllEvents, transferOwnership } from '@/server/services/adminEvents';
@@ -86,7 +87,7 @@ export function describeActiveItem(item: ActiveItem | null) {
         return `Question ${item.number} · answer shown`;
       }
 
-      return `Question ${item.number} · ${item.graded ? 'graded' : item.locked ? 'locked' : item.isTimeUp ? 'time up' : 'answering'}`;
+      return `Question ${item.number} · ${isQuestionGraded(item.answers) ? 'graded' : item.locked ? 'locked' : item.isTimeUp ? 'time up' : 'answering'}`;
   }
 }
 

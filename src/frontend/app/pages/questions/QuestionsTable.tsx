@@ -1,3 +1,5 @@
+import { formatGradedTime } from '@/frontend/app/pages/grade/gradingText';
+import { graderName, graderShortName } from '@/grading';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
@@ -222,6 +224,7 @@ export const QuestionsTable = memo(() => {
           <div className='flex flex-col items-center gap-1'>
             {editing?.key === key ? null : <span className='number'>{text}</span>}
             {question.answered && editing?.key !== key && <FrozenMark graded={question.graded} />}
+            {question.graded && editing?.key !== key && <GradedMark question={question} />}
             {!frozen && editing?.key !== key && (
               <button
                 type='button'
@@ -327,6 +330,29 @@ const FrozenMark = ({ graded }: { graded: boolean }) => {
   return (
     <span className='tooltip tooltip-right tooltip-neutral text-base-content/60' data-tip={tip} aria-label={tip}>
       <Icon name='lock-closed' className='size-3.5' />
+    </span>
+  );
+};
+
+// Under the lock of a graded question (#106): who graded it and when.
+const GradedMark = ({
+  question
+}: {
+  question: Snapshot<Pick<Question, 'fullyGraded' | 'graders' | 'lastGradedAt'>>;
+}) => {
+  const time = question.lastGradedAt ? formatGradedTime(new Date(question.lastGradedAt).getTime()) : '';
+  const tip =
+    `${question.fullyGraded ? 'Graded' : 'Partly graded'} by ${question.graders.map(graderName).join(', ')}` +
+    (time ? `, last at ${time}` : '');
+
+  return (
+    <span
+      className={`tooltip tooltip-right tooltip-neutral text-[10px] leading-tight text-center ${question.fullyGraded ? 'text-success' : 'text-warning'}`}
+      data-tip={tip}
+      aria-label={tip}
+    >
+      {question.graders.map(graderShortName).join(', ')}
+      {time && <span className='block'>{time}</span>}
     </span>
   );
 };

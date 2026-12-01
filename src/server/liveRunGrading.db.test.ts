@@ -1,6 +1,6 @@
 // Grading in a live run (#78): automatic grades for True/False and Fill in the blank (#64), a judge's points
-// winning over them, results adding up (#27), challenges, and a corrected answer key regrading (#95). See
-// liveRun.db.test.ts.
+// winning over them, results adding up (#27), challenges, a corrected answer key regrading (#95), and who graded
+// each answer (#106). See liveRun.db.test.ts.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
 import { LiveClient } from '@/server/testing/liveClient';
@@ -112,10 +112,16 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
       await judge.ok({ type: 'UPDATE_POINTS', answerId: answerId(4, 2), points: 3 });
       await results.waitFor('RESULTS_CHANGED');
 
+      // Every manager learns the points and who gave them (#106).
       for (const c of [host, presenter, judge]) {
         await c.waitFor(
           'POINTS_UPDATED',
-          (m) => m.questionId === q4 && m.answerId === answerId(4, 2) && m.points === 3
+          (m) =>
+            m.questionId === q4 &&
+            m.answerId === answerId(4, 2) &&
+            m.points === 3 &&
+            m.grader?.userId === event.judge.id &&
+            m.grader.name === 'Test Judge'
         );
       }
 
@@ -130,26 +136,52 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
         [3, 1]
       ]);
 
-      // Cleared, the automatic grade counts again.
+      // Cleared, the automatic grade counts again, and the answer needs grading again.
+      host.mark();
       await judge.ok({ type: 'UPDATE_POINTS', answerId: answerId(4, 2), points: null });
+      await host.waitFor('POINTS_UPDATED', (m) => m.answerId === answerId(4, 2) && m.grader === null);
       expect(await totals()).toEqual([
         [1, 4],
         [2, 2],
         [3, 1]
       ]);
 
-      // Points on the question on screen show there too.
+      // Points on the question on screen show there too, with the grader; the team sees its points but not who
+      // gave them.
       await judge.ok({ type: 'UPDATE_POINTS', answerId: answerId(1, 3), points: 0 });
+      const team3 = event.teams[2]!.id;
       await host.waitFor(
         'ACTIVE_ITEM',
-        isItem(q1, 'prompt', (i) => 'answers' in i && i.answers[event.teams[2]!.id]?.points === 0)
+        isItem(
+          q1,
+          'prompt',
+          (i) => 'answers' in i && i.answers[team3]?.points === 0 && i.answers[team3]?.grader?.userId === event.judge.id
+        )
+      );
+      await run.teams[2]!.waitFor(
+        'ACTIVE_ITEM',
+        isItem(
+          q1,
+          'prompt',
+          (i) => 'answers' in i && i.answers[team3]?.points === 0 && i.answers[team3]?.grader === null
+        )
       );
 
-      // Marking a question graded tells every manager.
-      await judge.ok({ type: 'SET_QUESTION_GRADED', questionId: q1, graded: true });
+      // Marking a question graded records the judge on its ungraded answers (all three: automatic grades and the
+      // cleared one) and tells every manager and the Results screens.
+      results.mark();
+      await judge.ok({
+        type: 'MARK_QUESTION_GRADED',
+        questionId: q4,
+        answerIds: [answerId(4, 1), answerId(4, 2), answerId(4, 3)]
+      });
       for (const c of [host, presenter, judge]) {
-        await c.waitFor('QUESTION_GRADED', (m) => m.questionId === q1 && m.graded);
+        await c.waitFor(
+          'QUESTION_GRADED',
+          (m) => m.questionId === q4 && m.answerIds.length === 3 && m.grader.userId === event.judge.id
+        );
       }
+      await results.waitFor('RESULTS_CHANGED');
     } finally {
       results.close();
     }
@@ -198,11 +230,89 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
     expect((await owner.patch(`/api/questions/${q3}`, { trueFalseAnswer: false })).status).toBe(200);
     expect((await grades(3)).map(([, auto]) => auto)).toEqual([0, 1]);
 
-    // Graded: the key can't change any more.
-    await judge.ok({ type: 'SET_QUESTION_GRADED', questionId: q5, graded: true });
+    // Graded (any answer has a grader, #106): the key can't change any more.
+    const { data } = await run.judgeApi.get<{ questions: RunQuestion[] }>(`/api/events/${event.id}/answers`);
+    const firstAnswer = data.questions.find((q) => q.id === q5)!.answers[event.teams[0]!.id]!.answerId!;
+    await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q5, answerIds: [firstAnswer] });
     const refused = await owner.patch(`/api/questions/translations/${q5}-en`, { answer: 'Nebuchadnezzar' });
     expect(refused.status).toBe(423);
     expect(refused.data.error).toContain('has been graded');
     expect((await grades(5)).map(([, auto]) => auto)).toEqual([1, 0]);
+  });
+
+  test('who graded each answer (#106): Mark graded, several judges, results and the event list', async () => {
+    run = await openLiveRun(server.url, { teams: 3 });
+    const { judge, judgeApi, admin, owner, event, baseUrl, teams } = run;
+    const q1 = event.questionIds[0]!;
+    // The admin grades too, from a second Grade screen.
+    const judge2 = await LiveClient.connect(baseUrl, 'judge', { eventId: event.id, cookie: admin.cookie });
+
+    try {
+      await judge2.waitFor('ACTIVE_ITEM');
+      await answerAll(1, ['Ten days', 'Seven', 'Diez días']);
+
+      const answers = async () => {
+        const { data } = await judgeApi.get<{ questions: RunQuestion[] }>(`/api/events/${event.id}/answers`);
+        return data.questions.find((q) => q.id === q1)!.answers;
+      };
+      const teamAnswer = async (team: number) => (await answers())[event.teams[team - 1]!.id]!;
+      const beingGraded = async () =>
+        (await owner.get(`/api/events/${event.id}/results`)).data.questionsBeingGraded as number;
+      const progress = async () => {
+        const { data } = await owner.get('/api/events');
+        return data.events.find((e: { id: string }) => e.id === event.id).progress.questionsGraded as number;
+      };
+
+      expect(await beingGraded()).toBe(1);
+      expect((await teamAnswer(1)).grader).toBeNull();
+
+      // The admin gives team 1 its points.
+      await judge2.ok({ type: 'UPDATE_POINTS', answerId: (await teamAnswer(1)).answerId!, points: 2 });
+      expect((await teamAnswer(1)).grader).toMatchObject({ userId: event.admin.id, name: 'Test Admin' });
+
+      // The judge marks the question graded having seen teams 1 and 2: team 1 keeps the admin, team 2 gets the
+      // judge, team 3 (not shown) stays ungraded.
+      const shown = [(await teamAnswer(1)).answerId!, (await teamAnswer(2)).answerId!];
+      judge.mark();
+      await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q1, answerIds: shown });
+      await judge.waitFor('QUESTION_GRADED', (m) => m.answerIds.length === 1 && m.answerIds[0] === shown[1]);
+      expect((await teamAnswer(1)).grader?.userId).toBe(event.admin.id);
+      expect((await teamAnswer(2)).grader).toMatchObject({ userId: event.judge.id, name: 'Test Judge' });
+      expect((await teamAnswer(3)).grader).toBeNull();
+      expect(await beingGraded()).toBe(1);
+      expect(await progress()).toBe(0);
+
+      // The Questions page shows who has graded it so far; the key is locked.
+      const editor = await owner.get(`/api/events/${event.id}/questions`);
+      expect(editor.data.questions[q1]).toMatchObject({
+        answered: true,
+        graded: true,
+        fullyGraded: false,
+        graders: ['Test Admin', 'Test Judge']
+      });
+
+      // Marking again with nothing new to grade changes nothing and tells nobody.
+      judge.mark();
+      await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q1, answerIds: shown });
+      await judge.sync();
+      expect(judge.all('QUESTION_GRADED')).toHaveLength(0);
+
+      // Team 3 answers again while the question is open: still ungraded. Then the admin grades it.
+      await teams[2]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Diez' });
+      await judge2.ok({ type: 'MARK_QUESTION_GRADED', questionId: q1, answerIds: [(await teamAnswer(3)).answerId!] });
+      expect(await beingGraded()).toBe(0);
+      expect(await progress()).toBe(1);
+      expect((await owner.get(`/api/events/${event.id}/questions`)).data.questions[q1]).toMatchObject({
+        fullyGraded: true,
+        lastGradedAt: expect.any(String)
+      });
+
+      // A team's new answer replaces its grade: the question needs grading again.
+      await teams[1]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Seven days' });
+      expect((await teamAnswer(2)).grader).toBeNull();
+      expect(await beingGraded()).toBe(1);
+    } finally {
+      judge2.close();
+    }
   });
 });

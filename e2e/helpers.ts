@@ -93,7 +93,8 @@ export async function openPresenter(browser: Browser, event: TestEvent) {
 export async function openGradePage(browser: Browser, event: TestEvent) {
   const page = await signedInPage(browser, event.judge, `/events/${event.id}/grade`);
 
-  await expect(page.getByRole('button', { name: 'Mark as Graded' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'My grading' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
 
   return page;
 }
