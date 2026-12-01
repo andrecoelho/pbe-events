@@ -1,21 +1,12 @@
-// Automatic grading (#64) against a real database: answers are graded as they're saved and again when the answer
-// key changes, and judges' points are never touched. Runs only when POSTGRES_URL is a local dev database
-// (`mise run db`); CI has none, so it skips there.
+// Automatic grading (#64) against a real database: answers are graded as they're saved and again when the answer key
+// changes, and judges' points are never touched. Needs a local database (src/server/testing/localDatabase.ts).
 import { saveAnswer } from '@/server/services/answers';
 import { getQuestion, getTranslation, updateQuestion, updateTranslation } from '@/server/services/questions';
 import { autoGrade } from '@/autoGrade';
 import { importEventFile } from '@/server/services/eventFile';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const events: string[] = [];
 
@@ -89,7 +80,7 @@ async function points(answerId: string) {
   return { judge: row!.points_awarded, auto: row!.auto_points_awarded };
 }
 
-describe.skipIf(!isLocalDatabase())('automatic grading', () => {
+describe.skipIf(!hasLocalDatabase)('automatic grading', () => {
   test('grades True/False and Fill in the blank answers as they are saved', async () => {
     const { tf, fb, submit } = await makeEvent();
 

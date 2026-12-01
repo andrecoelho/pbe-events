@@ -19,7 +19,7 @@ bun run db:seed        # local only: demo@example.com / demo-password owning "De
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests. Run them before pushing.
 
-Tests: running an event, answering and grading must not break, so a change to them updates the WebSocket protocol tests and the browser tests for running an event (#78). Other changes (the CRUD pages) add or update unit and database tests (`*.db.test.ts`, local Postgres); no browser tests for them.
+Tests: running an event, answering and grading must not break, so a change to them updates the WebSocket protocol tests and the browser tests for running an event (#78). Other changes (the CRUD pages) add or update unit and database tests (`*.db.test.ts`: they need a local Postgres, `src/server/testing/localDatabase.ts`, and CI runs them on an empty, freshly migrated one, so each builds its own data); no browser tests for them.
 
 ## Stack
 

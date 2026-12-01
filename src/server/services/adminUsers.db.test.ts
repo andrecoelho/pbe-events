@@ -1,5 +1,4 @@
-// User management (#58) against a real database. Runs only when POSTGRES_URL is a local dev database;
-// CI has none, so it skips there.
+// User management (#58) against a real database. Needs a local database (src/server/testing/localDatabase.ts).
 import {
   createResetToken,
   getAdminUser,
@@ -7,33 +6,24 @@ import {
   searchUsers,
   setUserDisabled
 } from '@/server/services/adminUsers';
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+// Each test gets its own user.
+let userId = '';
 
-const userId = `test-users-${Bun.randomUUIDv7()}`;
-const email = `${userId}@example.com`;
-
-afterAll(async () => {
-  if (isLocalDatabase()) {
-    await sql`DELETE FROM users WHERE id = ${userId}`;
-  }
-});
-
-describe.skipIf(!isLocalDatabase())('user management', () => {
-  test('setup', async () => {
+describe.skipIf(!hasLocalDatabase)('user management', () => {
+  beforeEach(async () => {
+    userId = `test-users-${Bun.randomUUIDv7()}`;
     await sql`
       INSERT INTO users (id, email, password, first_name, last_name)
-      VALUES (${userId}, ${email}, ${await Bun.password.hash('old-password')}, 'Percent_Test', 'User')
+      VALUES (${userId}, ${`${userId}@example.com`}, ${await Bun.password.hash('old-password')}, 'Percent_Test', 'User')
     `;
+  });
+
+  afterEach(async () => {
+    await sql`DELETE FROM users WHERE id = ${userId}`;
   });
 
   test('last active is when a session was last used, and unknown for sessions from before that was recorded', async () => {

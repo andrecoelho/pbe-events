@@ -1,5 +1,5 @@
-// Team join codes and device tokens (#44) against a real database. Runs only when POSTGRES_URL is a local dev
-// database (`mise run db`); CI has none, so it skips there.
+// Team join codes and device tokens (#44) against a real database. Needs a local database
+// (src/server/testing/localDatabase.ts).
 import {
   addTeam,
   claimTeamDevice,
@@ -15,15 +15,7 @@ import {
 import { normalizeJoinCode } from '@/joinCode';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const events: string[] = [];
 
@@ -45,7 +37,7 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!isLocalDatabase())('team join codes', () => {
+describe.skipIf(!hasLocalDatabase)('team join codes', () => {
   test('every new team gets a valid, distinct code', async () => {
     const a = await makeTeam();
     const b = await makeTeam();
@@ -114,7 +106,7 @@ async function makeEvent() {
   return { eventId, en, es };
 }
 
-describe.skipIf(!isLocalDatabase())('saveTeams', () => {
+describe.skipIf(!hasLocalDatabase)('saveTeams', () => {
   test('swaps names, changes languages and adds numbered teams in one go', async () => {
     const { eventId, en, es } = await makeEvent();
     const eagles = await addTeam(eventId, 'Eagles', en);

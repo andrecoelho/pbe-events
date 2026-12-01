@@ -1,18 +1,10 @@
-// The event home page's counts (#69) against a real database. Runs only when POSTGRES_URL is a local dev
-// database (`mise run db`); CI has none, so it skips there.
+// The event home page's counts (#69) against a real database. Needs a local database
+// (src/server/testing/localDatabase.ts).
 import { getEventCounts, getEventCountsFor } from '@/server/services/eventOverview';
 import { addTeam, claimTeamDevice, newDeviceToken } from '@/server/services/teams';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const events: string[] = [];
 
@@ -52,7 +44,7 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!isLocalDatabase())('getEventCounts', () => {
+describe.skipIf(!hasLocalDatabase)('getEventCounts', () => {
   test('an empty event has nothing and has not started', async () => {
     const eventId = await makeEvent();
 

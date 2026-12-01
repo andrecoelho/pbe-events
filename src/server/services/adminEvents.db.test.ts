@@ -1,20 +1,12 @@
-// Event management (#59) against a real database. Runs only when POSTGRES_URL is a local dev database;
-// CI has none, so it skips there.
+// Event management (#59) against a real database. Needs a local database (src/server/testing/localDatabase.ts).
 import { joinEvent, leaveEvent, listAllEvents, transferOwnership } from '@/server/services/adminEvents';
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
-
-const id = `test-events-${Bun.randomUUIDv7()}`;
-const [owner, other, admin] = ['owner', 'other', 'admin'].map((name) => `${id}-${name}`) as [string, string, string];
+// Each test gets its own event: an owner and a judge, plus a user who isn't in it.
+let id = '';
+let [owner, other, admin] = ['', '', ''];
 
 const roles = async () =>
   Object.fromEntries(
@@ -23,21 +15,22 @@ const roles = async () =>
     )
   );
 
-afterAll(async () => {
-  if (isLocalDatabase()) {
-    await sql`DELETE FROM events WHERE id = ${id}`;
-    await sql`DELETE FROM users WHERE id IN ${sql([owner, other, admin])}`;
-  }
-});
+describe.skipIf(!hasLocalDatabase)('event management', () => {
+  beforeEach(async () => {
+    id = `test-events-${Bun.randomUUIDv7()}`;
+    [owner, other, admin] = ['owner', 'other', 'admin'].map((name) => `${id}-${name}`) as [string, string, string];
 
-describe.skipIf(!isLocalDatabase())('event management', () => {
-  test('setup', async () => {
     for (const user of [owner, other, admin]) {
       await sql`INSERT INTO users (id, email, password, first_name, last_name) VALUES (${user}, ${`${user}@example.com`}, 'x', 'T', 'U')`;
     }
 
     await sql`INSERT INTO events (id, name) VALUES (${id}, ${`Event ${id}`})`;
     await sql`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${owner}, ${id}, 'owner'), (${other}, ${id}, 'judge')`;
+  });
+
+  afterEach(async () => {
+    await sql`DELETE FROM events WHERE id = ${id}`;
+    await sql`DELETE FROM users WHERE id IN ${sql([owner, other, admin])}`;
   });
 
   test('lists events by name or owner email, with their owner', async () => {
@@ -57,7 +50,7 @@ describe.skipIf(!isLocalDatabase())('event management', () => {
     expect(await joinEvent(id, admin)).toBe(false);
     expect((await roles())[admin]).toBe('admin');
     expect(await leaveEvent(id, admin)).toBe(true);
-    expect(await leaveEvent(id, other)).toBe(false);
-    expect(await roles()).toEqual({ [owner]: 'admin', [other]: 'owner' });
+    expect(await leaveEvent(id, owner)).toBe(false);
+    expect(await roles()).toEqual({ [owner]: 'owner', [other]: 'judge' });
   });
 });

@@ -1,19 +1,11 @@
-// Event file import and export against a real database. Runs only when POSTGRES_URL is a local dev database
-// (`mise run db`); CI has none, so it skips there. Each test builds its own throwaway event and users.
+// Event file import and export against a real database. Needs a local database (src/server/testing/localDatabase.ts).
+// Each test builds its own throwaway event and users.
 import { encodeEventFile, parseEventFile, type EventFile } from '@/server/eventFile';
 import { HttpError } from '@/server/http/route';
 import { getEventFileData, importEventFile, importNewEvent, type ImportOptions } from '@/server/services/eventFile';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const events: string[] = [];
 const users: string[] = [];
@@ -117,7 +109,7 @@ async function addAnswer(eventId: string, teamId: string) {
   `;
 }
 
-describe.skipIf(!isLocalDatabase())('importEventFile: adding (the default)', () => {
+describe.skipIf(!hasLocalDatabase)('importEventFile: adding (the default)', () => {
   test('keeps existing languages and adds new ones by code', async () => {
     const { eventId, owner } = await makeEvent();
 
@@ -256,7 +248,7 @@ describe.skipIf(!isLocalDatabase())('importEventFile: adding (the default)', () 
   });
 });
 
-describe.skipIf(!isLocalDatabase())('importEventFile: permissions', () => {
+describe.skipIf(!hasLocalDatabase)('importEventFile: permissions', () => {
   test('matches accounts by email, skips unknown ones, and follows the permissions page’s rules', async () => {
     const { eventId, owner } = await makeEvent();
     const judge = await makeUser('judge');
@@ -324,7 +316,7 @@ describe.skipIf(!isLocalDatabase())('importEventFile: permissions', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('importEventFile: replacing', () => {
+describe.skipIf(!hasLocalDatabase)('importEventFile: replacing', () => {
   test('replaces only the checked sections', async () => {
     const { eventId, owner } = await makeEvent();
 
@@ -442,7 +434,7 @@ describe.skipIf(!isLocalDatabase())('importEventFile: replacing', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('importEventFile: the lock', () => {
+describe.skipIf(!hasLocalDatabase)('importEventFile: the lock', () => {
   test('refuses while the run is in progress', async () => {
     const { eventId, owner } = await makeEvent();
     await sql`UPDATE runs SET status = 'paused' WHERE event_id = ${eventId}`;
@@ -470,7 +462,7 @@ describe.skipIf(!isLocalDatabase())('importEventFile: the lock', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('importNewEvent', () => {
+describe.skipIf(!hasLocalDatabase)('importNewEvent', () => {
   const file = (ownerEmail: string, judgeEmail: string): EventFile => ({
     event: { name: 'From the file', titleRemarks: 'Remarks' },
     languages: [english],
@@ -535,7 +527,7 @@ describe.skipIf(!isLocalDatabase())('importNewEvent', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('getEventFileData', () => {
+describe.skipIf(!hasLocalDatabase)('getEventFileData', () => {
   test('round-trips through the file', async () => {
     const { eventId, owner } = await makeEvent();
     const data = await getEventFileData(eventId, ['event', 'languages', 'teams', 'slides', 'questions', 'permissions']);

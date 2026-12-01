@@ -1,5 +1,5 @@
-// Questions against a real database. Runs only when POSTGRES_URL is a local dev database
-// (`mise run db`); CI has none, so it skips there. Each test builds its own throwaway event.
+// Questions against a real database. Needs a local database (src/server/testing/localDatabase.ts). Each test builds its
+// own throwaway event.
 import { HttpError } from '@/server/http/route';
 import type { LanguageDefinition, QuestionImport } from '@/server/eventFile';
 import { getEventFileData, importEventFile } from '@/server/services/eventFile';
@@ -14,15 +14,7 @@ import {
 } from '@/server/services/questions';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const english = { code: 'en', name: 'English' };
 const spanish = { code: 'es', name: 'Spanish' };
@@ -67,7 +59,7 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!isLocalDatabase())('True/False answers (#9)', () => {
+describe.skipIf(!hasLocalDatabase)('True/False answers (#9)', () => {
   async function emptyEvent() {
     const eventId = `test-tf-${Bun.randomUUIDv7()}`;
     events.push(eventId);
@@ -150,7 +142,7 @@ describe.skipIf(!isLocalDatabase())('True/False answers (#9)', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('Fill in the blank points (#63)', () => {
+describe.skipIf(!hasLocalDatabase)('Fill in the blank points (#63)', () => {
   test('follow the blanks as translations are added, edited and deleted', async () => {
     const eventId = `test-fb-${Bun.randomUUIDv7()}`;
     events.push(eventId);
@@ -228,7 +220,7 @@ describe.skipIf(!isLocalDatabase())('Fill in the blank points (#63)', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('getEventFileData', () => {
+describe.skipIf(!hasLocalDatabase)('getEventFileData', () => {
   test('lists languages and translations in language code order, whatever order they were added in', async () => {
     const eventId = `test-export-${Bun.randomUUIDv7()}`;
     events.push(eventId);

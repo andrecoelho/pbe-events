@@ -1,5 +1,4 @@
-// Event tags and archiving (#72) against a real database. Runs only when POSTGRES_URL is a local dev database
-// (`mise run db`); CI has none, so it skips there.
+// Event tags and archiving (#72) against a real database. Needs a local database (src/server/testing/localDatabase.ts).
 import {
   createEvent,
   duplicateEvent,
@@ -9,15 +8,7 @@ import {
 } from '@/server/services/events';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const users: string[] = [];
 
@@ -41,7 +32,7 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!isLocalDatabase())('event tags and archiving', () => {
+describe.skipIf(!hasLocalDatabase)('event tags and archiving', () => {
   test('saves tags, including none, and lists them', async () => {
     const userId = await makeUser();
     const { id } = await createEvent(userId, 'Spring Regional');

@@ -1,17 +1,9 @@
-// Questions are locked while the event's run is in progress or paused (#12).
-// Runs only when POSTGRES_URL is a local dev database (`mise run db`); CI has none, so it skips there.
+// Questions are locked while the event's run is in progress or paused (#12). Needs a local database
+// (src/server/testing/localDatabase.ts).
 import { questionsLocked, setRunStatus, type RunStatus } from '@/server/services/runs';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const events: string[] = [];
 
@@ -21,7 +13,7 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!isLocalDatabase())('questionsLocked', () => {
+describe.skipIf(!hasLocalDatabase)('questionsLocked', () => {
   test('locks while the run is in progress or paused', async () => {
     const eventId = `test-locked-${Bun.randomUUIDv7()}`;
     events.push(eventId);

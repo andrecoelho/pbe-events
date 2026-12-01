@@ -1,20 +1,12 @@
-// The writes a live run makes (grading, locking, challenges) only touch the event they're given (#43).
-// Runs only when POSTGRES_URL is a local dev database (`mise run db`); CI has none, so it skips there.
+// The writes a live run makes (grading, locking, challenges) only touch the event they're given (#43). Needs a local
+// database (src/server/testing/localDatabase.ts).
 import { getQuestionAnswers, setAnswerChallenged, setAnswerPoints } from '@/server/services/answers';
 import { getRun, saveActiveItem } from '@/server/services/runs';
 import type { ActiveItem } from '@/types';
 import { setQuestionGraded, setQuestionLocked } from '@/server/services/questions';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const events: string[] = [];
 
@@ -59,7 +51,7 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!isLocalDatabase())('live run writes', () => {
+describe.skipIf(!hasLocalDatabase)('live run writes', () => {
   test('change the question and answer on their own event', async () => {
     const a = await makeEvent();
 
@@ -84,7 +76,7 @@ describe.skipIf(!isLocalDatabase())('live run writes', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('answers in the active item (#54)', () => {
+describe.skipIf(!hasLocalDatabase)('answers in the active item (#54)', () => {
   test('come from the answers table, one entry per team', async () => {
     const a = await makeEvent();
     await setAnswerPoints(a.eventId, a.answerId, 2);

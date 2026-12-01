@@ -1,5 +1,5 @@
-// The question freeze (#95) and the live item built from the database, against a real database.
-// Runs only when POSTGRES_URL is a local dev database (`mise run db`); CI has none, so it skips there.
+// The question freeze (#95) and the live item built from the database, against a real database. Needs a local database
+// (src/server/testing/localDatabase.ts).
 import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
 import { setAnswerPoints } from '@/server/services/answers';
 import { answerState, answerStates, structureLock } from '@/server/services/questionFreeze';
@@ -7,15 +7,7 @@ import { getQuestion, setQuestionGraded, updateQuestion } from '@/server/service
 import { setRunStatus } from '@/server/services/runs';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 const events: string[] = [];
 
@@ -55,7 +47,7 @@ async function makeEvent() {
   return { eventId, tf: id('tf'), p: id('p'), answerId: id('a'), answer };
 }
 
-describe.skipIf(!isLocalDatabase())('question freeze', () => {
+describe.skipIf(!hasLocalDatabase)('question freeze', () => {
   test('a question is answered once any team has an answer row', async () => {
     const { eventId, tf, p, answer } = await makeEvent();
 
@@ -109,7 +101,7 @@ describe.skipIf(!isLocalDatabase())('question freeze', () => {
   });
 });
 
-describe.skipIf(!isLocalDatabase())('live items from the database', () => {
+describe.skipIf(!hasLocalDatabase)('live items from the database', () => {
   test('builds the title, a slide and each step of a question', async () => {
     const { eventId, tf, answer } = await makeEvent();
     await answer();

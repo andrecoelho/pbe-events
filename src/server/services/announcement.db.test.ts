@@ -1,5 +1,5 @@
-// The announcement banner (#62) against a real database. Runs only when POSTGRES_URL is a local dev database;
-// CI has none, so it skips there. It clears the local announcement when done.
+// The announcement banner (#62) against a real database. Needs a local database (src/server/testing/localDatabase.ts).
+// It clears the local announcement when done.
 import {
   clearAnnouncement,
   currentAnnouncement,
@@ -8,23 +8,15 @@ import {
 } from '@/server/services/announcement';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
-
-function isLocalDatabase() {
-  try {
-    const url = new URL(process.env.POSTGRES_URL ?? '');
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !['15432', '15433'].includes(url.port);
-  } catch {
-    return false;
-  }
-}
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
 
 afterAll(async () => {
-  if (isLocalDatabase()) {
+  if (hasLocalDatabase) {
     await clearAnnouncement();
   }
 });
 
-describe.skipIf(!isLocalDatabase())('announcement', () => {
+describe.skipIf(!hasLocalDatabase)('announcement', () => {
   test('saved, replaced, hidden once its time is up, and cleared, with the cache following each change', async () => {
     await clearAnnouncement();
     expect(await currentAnnouncement()).toBeNull();

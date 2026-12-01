@@ -17,6 +17,22 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    # The database tests (*.db.test.ts) run against this, on an empty database the migrations build.
+    # Same major version as Railway.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+
     steps:
       - uses: actions/checkout@v7
 
@@ -34,5 +50,13 @@ jobs:
       - name: Format check
         run: bun run format:check
 
+      # Also proves every migration applies to an empty database.
+      - name: Migrate
+        run: bun run migrate
+        env:
+          POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+
       - name: Test
         run: bun test
+        env:
+          POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
