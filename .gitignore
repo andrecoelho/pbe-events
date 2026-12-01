@@ -140,3 +140,7 @@ vite.config.ts.timestamp-*
 
 # Instance files
 data
+
+# Playwright (bun run test:e2e)
+test-results
+playwright-report

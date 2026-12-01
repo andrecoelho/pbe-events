@@ -1,0 +1,542 @@
+// Running an event over the live-run WebSocket (#78): connecting, run status, the items the server builds (#95),
+// answers and the timer. Drives the real server (its own process) on a local database as host, presenter, judge
+// and teams; each test gets a fresh demo event. Teams: liveRunTeams.db.test.ts; grading: liveRunGrading.db.test.ts.
+// The protocol: docs/WEBSOCKET_ARCHITECTURE.md.
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { sql } from 'bun';
+import { hasLocalDatabase } from '@/server/testing/localDatabase';
+import { joinTeam, LiveClient, signIn } from '@/server/testing/liveClient';
+import { isItem, openLiveRun, promptItem, type LiveRun, type LiveRunOptions } from '@/server/testing/liveRun';
+import { createTestEvent, deleteTestEvent, type TestEvent } from '@/server/testing/testEvent';
+import { startTestServer, type TestServer } from '@/server/testing/testServer';
+import { EVENT_RESET_CLOSE_CODE } from '@/types';
+
+describe.skipIf(!hasLocalDatabase)('live run', () => {
+  let server: TestServer;
+  let run: LiveRun | undefined;
+  const extraEvents: TestEvent[] = [];
+
+  beforeAll(async () => {
+    server = await startTestServer();
+  });
+
+  afterAll(async () => {
+    await server?.stop();
+  });
+
+  afterEach(async () => {
+    await run?.close();
+    run = undefined;
+
+    for (const event of extraEvents.splice(0)) await deleteTestEvent(event);
+  });
+
+  const open = async (options: LiveRunOptions = {}) => (run = await openLiveRun(server.url, options));
+
+  // Another event, with its own owner, for the checks that ids from one event don't work in another.
+  const otherEvent = async () => {
+    const event = await createTestEvent();
+
+    extraEvents.push(event);
+
+    return event;
+  };
+
+  const answerRows = (questionId: string) =>
+    sql`SELECT team_id, answer, auto_points_awarded, points_awarded FROM answers WHERE question_id = ${questionId}`;
+
+  describe('connecting', () => {
+    test('each role gets the event’s state when it connects', async () => {
+      const { host, presenter, judge, teams, event } = await open();
+
+      const statuses = host.all('TEAM_STATUS')[0]!.teams;
+      expect(statuses.map((t) => [t.number, t.name, t.hasDevice])).toEqual([
+        [1, 'Eagles', false],
+        [2, 'Lions', false],
+        [3, 'Águilas', false]
+      ]);
+      // Then each team connected.
+      await host.waitFor('TEAM_STATUS', (m) =>
+        m.teams.some((t) => t.id === event.teams[2]!.id && t.status === 'connected')
+      );
+      expect(host.latest('ACTIVE_ITEM')!.activeItem).toBeNull();
+
+      for (const client of [presenter, judge]) {
+        expect(
+          Object.values(client.latest('LANGUAGES')!.languages)
+            .map((l) => l.code)
+            .sort()
+        ).toEqual(['en', 'es']);
+        expect(client.latest('RUN_STATUS')!.status).toBe('not_started');
+      }
+
+      const team3 = teams[2]!;
+      expect(team3.latest('EVENT_INFO')!.event).toEqual({ id: event.id, name: event.name });
+      expect(team3.latest('TEAM_INFO')!.team).toMatchObject({
+        id: event.teams[2]!.id,
+        name: 'Águilas',
+        languageCode: 'es'
+      });
+      expect(team3.latest('GRACE_PERIOD')!.gracePeriod).toBe(0);
+      expect(team3.latest('RUN_STATUS')!.status).toBe('not_started');
+    });
+
+    test('a connection without the right role or device is refused', async () => {
+      const { event, judgeApi, baseUrl } = await open({ teams: 0 });
+      const other = await otherEvent();
+      const otherOwner = await signIn(baseUrl, other.owner);
+
+      const refusal = async (role: 'host' | 'presenter' | 'judge' | 'results' | 'team', cookie?: string | null) => {
+        const client = await LiveClient.connect(baseUrl, role, { eventId: event.id, cookie });
+        const error = await client.waitFor('CONNECTION_ERROR');
+
+        client.close();
+
+        return error;
+      };
+
+      expect((await refusal('host')).message).toBe('Unauthorized');
+      expect((await refusal('host', judgeApi.cookie)).message).toBe('Host permission denied');
+      expect((await refusal('presenter', judgeApi.cookie)).message).toBe('Presenter permission denied');
+      expect((await refusal('results', judgeApi.cookie)).message).toBe('Results permission denied');
+      expect((await refusal('host', otherOwner.cookie)).message).toBe('Host permission denied');
+      expect((await refusal('judge', otherOwner.cookie)).message).toBe('Judge permission denied');
+      expect(await refusal('team')).toMatchObject({ code: 'NOT_JOINED' });
+      expect(await refusal('team', 'teamToken=not-a-token')).toMatchObject({ code: 'NOT_JOINED' });
+    });
+
+    test('connections that set the event up at the same moment share one live state (#52)', async () => {
+      const event = await createTestEvent();
+      extraEvents.push(event);
+
+      const [owner, admin] = await Promise.all([signIn(server.url, event.owner), signIn(server.url, event.admin)]);
+      const cookies = await Promise.all(
+        event.teams.map((t) => joinTeam(server.url, t.joinCode).then((j) => j.cookie!))
+      );
+
+      // Nobody is connected to the event yet: all of these arrive together and set it up.
+      const clients = await Promise.all([
+        LiveClient.connect(server.url, 'host', { eventId: event.id, cookie: owner.cookie }),
+        LiveClient.connect(server.url, 'presenter', { eventId: event.id, cookie: admin.cookie }),
+        ...cookies.map((cookie) => LiveClient.connect(server.url, 'team', { cookie }))
+      ]);
+
+      try {
+        await Promise.all(clients.map((c) => c.waitFor('ACTIVE_ITEM')));
+        await clients[0]!.ok({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
+
+        for (const client of clients) {
+          await client.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'title');
+        }
+      } finally {
+        for (const client of clients) client.close();
+      }
+    });
+
+    test('invalid messages, and messages for another role, are refused', async () => {
+      const { host, judge, teams, event } = await open({ teams: 1 });
+
+      // Not JSON.
+      judge.ws.send('not json');
+      await judge.waitFor('ERROR', (m) => m.code === 'INVALID_MESSAGE');
+
+      // A judge sending a host message, a team sending a judge message, a host sending a team message.
+      const fromJudge = await judge.send({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
+      const fromTeam = await teams[0]!.send({ type: 'UPDATE_POINTS', answerId: 'x', points: 1 });
+      const fromHost = await host.send({ type: 'SUBMIT_ANSWER', answer: 'x' });
+      const badShape = await host.send({ type: 'UPDATE_GRACE_PERIOD', gracePeriod: 'soon' });
+
+      for (const ack of [fromJudge, fromTeam, fromHost, badShape]) {
+        expect(ack.ok).toBe(false);
+      }
+
+      // Nothing changed.
+      await host.sync();
+      expect(host.latest('ACTIVE_ITEM')!.activeItem).toBeNull();
+      const [runRow] = await sql`SELECT active_item, grace_period FROM runs WHERE event_id = ${event.id}`;
+      expect(runRow).toMatchObject({ active_item: null, grace_period: 0 });
+    });
+  });
+
+  describe('run status', () => {
+    test('not started → in progress → paused → completed reaches every screen and is saved', async () => {
+      const { host, presenter, judge, teams, owner, event } = await open();
+
+      for (const status of ['in_progress', 'paused', 'in_progress', 'completed'] as const) {
+        for (const c of [presenter, judge, ...teams]) c.mark();
+        await host.ok({ type: 'UPDATE_RUN_STATUS', status });
+
+        for (const c of [presenter, judge, ...teams]) {
+          await c.waitFor('RUN_STATUS', (m) => m.status === status);
+        }
+
+        expect((await owner.get(`/api/events/${event.id}/run`)).data.run.status).toBe(status);
+      }
+    });
+
+    test('back to the start keeps answers and locks; unlocking and erasing wait until the run stops', async () => {
+      const { host, teams, owner, event, presenter } = await open({ teams: 1 });
+      const [q1] = event.questionIds;
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      await run!.openQuestion(1);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+      await host.ok({ type: 'SET_QUESTION_LOCKED', questionId: q1, locked: true });
+
+      // While the run is in progress, neither reset is allowed.
+      expect((await owner.post(`/api/events/${event.id}/questions/unlock`)).status).toBe(423);
+      expect((await owner.post(`/api/events/${event.id}/answers/reset`)).status).toBe(423);
+
+      // Back to the start (#26): the answers and the lock stay.
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'not_started' });
+      await host.ok({ type: 'SET_ACTIVE_ITEM', item: null });
+      expect(await answerRows(q1!)).toHaveLength(1);
+      expect((await sql`SELECT locked FROM questions WHERE id = ${q1}`)[0].locked).toBe(true);
+
+      // Unlock all questions: the answers stay, and every page is told to reload (4004).
+      const unlocked = await owner.post(`/api/events/${event.id}/questions/unlock`);
+      expect(unlocked.status).toBe(200);
+      expect((await presenter.closed).code).toBe(EVENT_RESET_CLOSE_CODE);
+      expect((await sql`SELECT locked FROM questions WHERE id = ${q1}`)[0].locked).toBe(false);
+      expect(await answerRows(q1!)).toHaveLength(1);
+
+      // Erase all answers.
+      expect((await owner.post(`/api/events/${event.id}/answers/reset`)).status).toBe(200);
+      expect(await answerRows(q1!)).toHaveLength(0);
+    });
+  });
+
+  describe('items built by the server (#95)', () => {
+    test('title, slides and each step of a question come from the database', async () => {
+      const { host, presenter, teams, event, show } = await open({ teams: 1 });
+      const [, , q3] = event.questionIds;
+
+      await show({ type: 'title' });
+      await presenter.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'title');
+      expect(presenter.latest('ACTIVE_ITEM')!.activeItem).toEqual({
+        type: 'title',
+        title: 'PATHFINDER BIBLE EXPERIENCE',
+        remarks: 'Daniel 1–6 · Practice round'
+      });
+
+      await show({ type: 'slide', number: 2 });
+      const slide = await teams[0]!.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'slide');
+      expect(slide.activeItem).toEqual({ type: 'slide', number: 2, content: expect.stringContaining('## Rules') });
+
+      // Reading: the prompt in every language, no answers, no timer.
+      await show({ type: 'question', id: q3!, phase: 'reading' });
+      const reading = (await presenter.waitFor('ACTIVE_ITEM', isItem(q3!, 'reading'))).activeItem;
+      expect(reading).toMatchObject({ number: 3, questionType: 'TF', maxPoints: 1, seconds: 20 });
+      expect(reading).not.toHaveProperty('answers');
+      expect(reading?.type === 'question' && reading.translations.map((t) => t.languageCode).sort()).toEqual([
+        'en',
+        'es'
+      ]);
+
+      // Prompt: open for answers, with a deadline.
+      await show({ type: 'question', id: q3!, phase: 'prompt' });
+      const prompt = (await teams[0]!.waitFor('ACTIVE_ITEM', isItem(q3!, 'prompt'))).activeItem;
+      expect(prompt).toMatchObject({ locked: false, graded: false, isTimeUp: false, answers: {} });
+      expect(prompt?.type === 'question' && prompt.phase === 'prompt' && prompt.translations[0]!.prompt).toContain(
+        'den of lions'
+      );
+
+      // Answer: the key and clarification in every language.
+      await show({ type: 'question', id: q3!, phase: 'answer' });
+      const answer = (await presenter.waitFor('ACTIVE_ITEM', isItem(q3!, 'answer'))).activeItem;
+      expect(answer?.type === 'question' && answer.phase === 'answer' && answer.translations).toContainEqual({
+        languageCode: 'en',
+        answer: 'true',
+        clarification: 'Daniel 6:16'
+      });
+
+      // Back to nothing on screen.
+      await show(null);
+      await host.waitFor('ACTIVE_ITEM', (m) => m.activeItem === null);
+    });
+
+    test('an item the event doesn’t have is refused', async () => {
+      const { host } = await open({ teams: 0 });
+      const other = await otherEvent();
+
+      for (const item of [
+        { type: 'slide', number: 99 },
+        { type: 'question', id: 'nope', phase: 'prompt' },
+        { type: 'question', id: other.questionIds[0], phase: 'reading' }
+      ]) {
+        const ack = await host.send({ type: 'SET_ACTIVE_ITEM', item });
+        expect(ack).toMatchObject({ ok: false, error: 'That item isn’t in this event any more. Reload the page.' });
+      }
+    });
+
+    test('moving from a question’s answer to the next question locks it', async () => {
+      const { host, event, show } = await open({ teams: 0 });
+      const [q1, q2] = event.questionIds;
+
+      await show({ type: 'question', id: q1!, phase: 'answer' });
+      await show({ type: 'question', id: q2!, phase: 'reading' });
+      await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q1 && m.locked);
+      expect((await sql`SELECT locked FROM questions WHERE id = ${q1}`)[0].locked).toBe(true);
+    });
+
+    test('an edit to an unanswered question on screen reaches every screen; an answered one keeps its prompt', async () => {
+      const { host, presenter, judge, teams, owner, event, openQuestion } = await open({ teams: 2 });
+      const [q1] = event.questionIds;
+
+      await openQuestion(1);
+      const before = promptItem(host);
+
+      for (const c of [host, presenter, judge, ...teams]) c.mark();
+      const edited = await owner.patch(`/api/questions/translations/${q1}-en`, { prompt: 'Edited: how many days?' });
+      expect(edited.status).toBe(200);
+
+      for (const c of [host, presenter, ...teams.slice(0, 1)]) {
+        await c.waitFor(
+          'ACTIVE_ITEM',
+          isItem(
+            q1!,
+            'prompt',
+            (i) =>
+              'translations' in i && i.translations.some((t) => 'prompt' in t && t.prompt === 'Edited: how many days?')
+          )
+        );
+      }
+
+      // The open question keeps its timer.
+      expect(promptItem(host).endsAt).toBe(before.endsAt);
+      // Hosts and judges get the question as the Run and Grade pages list it.
+      for (const c of [host, judge]) {
+        const changed = await c.waitFor('QUESTION_CHANGED', (m) => m.questionId === q1);
+        expect(changed.question?.translations.find((t) => t.languageCode === 'en')?.prompt).toBe(
+          'Edited: how many days?'
+        );
+      }
+
+      // Once a team answers, the prompt is frozen.
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+      const refused = await owner.patch(`/api/questions/translations/${q1}-en`, { prompt: 'Another edit' });
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+      expect(refused.data.error).toContain('only its answer key can be corrected');
+    });
+  });
+
+  describe('answers', () => {
+    test('an answer is saved before its ACK, shown to hosts, and each team sees only its own', async () => {
+      const { host, presenter, judge, teams, event, openQuestion } = await open();
+      const [q1] = event.questionIds;
+      const [team1, team2] = event.teams;
+
+      await openQuestion(1);
+
+      const ack = await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days', questionId: q1 });
+      expect(ack.ok).toBe(true);
+      // Written by the time the ACK arrives.
+      expect(await answerRows(q1!)).toEqual([
+        { team_id: team1!.id, answer: 'Ten days', auto_points_awarded: null, points_awarded: null }
+      ]);
+
+      for (const c of [host, presenter, judge]) {
+        await c.waitFor(
+          'ACTIVE_ITEM',
+          isItem(q1!, 'prompt', (i) => 'answers' in i && i.answers[team1!.id]?.answerText === 'Ten days')
+        );
+      }
+
+      await teams[0]!.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'answers' in i && !!i.answers[team1!.id]?.answerId)
+      );
+
+      // Team 2 answers too; neither team gets the other's answer.
+      expect((await teams[1]!.send({ type: 'SUBMIT_ANSWER', answer: 'Seven days' })).ok).toBe(true);
+      for (const [i, team] of teams.entries()) {
+        await team.sync();
+        for (const message of team.all('ACTIVE_ITEM')) {
+          const answers = message.activeItem && 'answers' in message.activeItem ? message.activeItem.answers : {};
+          expect(Object.keys(answers).every((id) => id === event.teams[i]!.id)).toBe(true);
+        }
+      }
+
+      expect(promptItem(host).answers[team2!.id]?.answerText).toBe('Seven days');
+    });
+
+    test('a newer answer replaces the older one: one answer per team per question', async () => {
+      const { teams, event, openQuestion } = await open({ teams: 1 });
+      const [q1] = event.questionIds;
+
+      await openQuestion(1);
+      await teams[0]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Seven days' });
+      await teams[0]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Ten days' });
+
+      expect((await answerRows(q1!)).map((r: { answer: string }) => r.answer)).toEqual(['Ten days']);
+    });
+
+    test('answers are refused unless the question is open, current and unlocked', async () => {
+      const { host, teams, event, show, openQuestion } = await open({ teams: 1 });
+      const [q1, q2] = event.questionIds;
+      const team = teams[0]!;
+
+      // Nothing on screen, then the question being read.
+      expect(await team.send({ type: 'SUBMIT_ANSWER', answer: 'x' })).toMatchObject({
+        ok: false,
+        error: 'The question isn’t open for answers right now.'
+      });
+      await show({ type: 'question', id: q1!, phase: 'reading' });
+      expect((await team.send({ type: 'SUBMIT_ANSWER', answer: 'x' })).ok).toBe(false);
+
+      // An answer meant for another question (one queued while offline, #50).
+      await openQuestion(1);
+      expect(await team.send({ type: 'SUBMIT_ANSWER', answer: 'x', questionId: q2 })).toMatchObject({
+        ok: false,
+        error: 'That question has closed: your answer wasn’t saved.'
+      });
+
+      // Locked by the host.
+      await host.ok({ type: 'SET_QUESTION_LOCKED', questionId: q1, locked: true });
+      expect(await team.send({ type: 'SUBMIT_ANSWER', answer: 'x' })).toMatchObject({
+        ok: false,
+        error: 'The host locked the question: your answer wasn’t saved.'
+      });
+
+      // The answer step.
+      await host.ok({ type: 'SET_QUESTION_LOCKED', questionId: q1, locked: false });
+      await show({ type: 'question', id: q1!, phase: 'answer' });
+      expect((await team.send({ type: 'SUBMIT_ANSWER', answer: 'x' })).ok).toBe(false);
+
+      expect(await answerRows(q1!)).toHaveLength(0);
+    });
+
+    test('writes are scoped to the connected event (#43)', async () => {
+      const { host, judge, event } = await open({ teams: 0 });
+      const other = await otherEvent();
+
+      // Another event's answer, from a run of that event.
+      const otherRun = await openLiveRun(server.url, { teams: 1 });
+      try {
+        await otherRun.openQuestion(1);
+        await otherRun.teams[0]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Ten days' });
+        const teamId = otherRun.event.teams[0]!.id;
+        const answered = await otherRun.host.waitFor(
+          'ACTIVE_ITEM',
+          (m) => !!(m.activeItem && 'answers' in m.activeItem && m.activeItem.answers[teamId]?.answerId)
+        );
+        const answerId = (answered.activeItem as ReturnType<typeof promptItem>).answers[teamId]!.answerId;
+
+        expect(await judge.send({ type: 'UPDATE_POINTS', answerId, points: 1 })).toMatchObject({
+          ok: false,
+          error: 'That answer isn’t in this event.'
+        });
+        expect((await answerRows(otherRun.event.questionIds[0]!))[0].points_awarded).toBeNull();
+      } finally {
+        await otherRun.close();
+      }
+
+      for (const message of [
+        { type: 'SET_QUESTION_LOCKED', questionId: other.questionIds[0], locked: true },
+        { type: 'RELEASE_TEAM_DEVICE', teamId: other.teams[0]!.id },
+        { type: 'RENEW_JOIN_CODE', teamId: other.teams[0]!.id }
+      ]) {
+        expect((await host.send(message)).ok).toBe(false);
+      }
+
+      expect(
+        (await judge.send({ type: 'SET_QUESTION_GRADED', questionId: other.questionIds[0], graded: true })).ok
+      ).toBe(false);
+      const [otherQuestion] = await sql`SELECT locked, graded FROM questions WHERE id = ${other.questionIds[0]}`;
+      expect(otherQuestion).toEqual({ locked: false, graded: false });
+      const [otherTeam] = await sql`SELECT join_code FROM teams WHERE id = ${other.teams[0]!.id}`;
+      expect(otherTeam.join_code).toBe(other.teams[0]!.joinCode);
+      expect(event.id).not.toBe(other.id);
+    });
+  });
+
+  describe('timer (#47)', () => {
+    test('opening a question sets its deadline; time-up after the grace period refuses answers', async () => {
+      const { host, presenter, teams, event, openQuestion } = await open({ teams: 1, seconds: 1, gracePeriod: 1 });
+      const [q1] = event.questionIds;
+      const before = Date.now();
+
+      await openQuestion(1);
+      const { endsAt } = promptItem(host);
+      expect(endsAt).toBeGreaterThanOrEqual(before + 1000);
+      expect(endsAt).toBeLessThanOrEqual(Date.now() + 1000);
+
+      // Past the deadline but within the grace period: still accepted.
+      await Bun.sleep(endsAt! - Date.now() + 100);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+
+      // The grace period over: every screen is told, and answers are refused.
+      for (const c of [host, presenter, teams[0]!]) {
+        await c.waitFor(
+          'ACTIVE_ITEM',
+          isItem(q1!, 'prompt', (i) => 'isTimeUp' in i && i.isTimeUp),
+          3000
+        );
+      }
+
+      expect(await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Later' })).toMatchObject({
+        ok: false,
+        error: 'Time is up: your answer wasn’t saved.'
+      });
+      expect((await answerRows(q1!))[0].answer).toBe('Ten days');
+      // Saved, so a restart keeps it.
+      const [runRow] = await sql`SELECT active_item FROM runs WHERE event_id = ${event.id}`;
+      expect(runRow.active_item).toMatchObject({ id: q1, isTimeUp: true });
+    });
+
+    test('pausing keeps the time left and resuming sets a new deadline for everyone', async () => {
+      const { host, presenter, teams, event, openQuestion } = await open({ teams: 1, seconds: 10 });
+      const [q1] = event.questionIds;
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      await openQuestion(1);
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'paused' });
+      const paused = await teams[0]!.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'pausedMs' in i && i.pausedMs !== null)
+      );
+      const pausedItem = paused.activeItem as ReturnType<typeof promptItem>;
+      expect(pausedItem.endsAt).toBeNull();
+      expect(pausedItem.pausedMs).toBeGreaterThan(9000);
+      expect(pausedItem.pausedMs).toBeLessThanOrEqual(10_000);
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      const resumed = await presenter.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'endsAt' in i && i.endsAt !== null && i.pausedMs === null)
+      );
+      const resumedItem = resumed.activeItem as ReturnType<typeof promptItem>;
+      expect(resumedItem.endsAt! - Date.now()).toBeGreaterThan(pausedItem.pausedMs! - 500);
+      expect(resumedItem.endsAt! - Date.now()).toBeLessThanOrEqual(pausedItem.pausedMs!);
+    });
+
+    test('the host can restart or remove the timer', async () => {
+      const { host, teams, event, openQuestion, show } = await open({ teams: 1, seconds: 1 });
+      const [q1] = event.questionIds;
+
+      // Only while a question is open for answers.
+      expect((await host.send({ type: 'START_TIMER' })).ok).toBe(false);
+
+      await openQuestion(1);
+      await host.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'isTimeUp' in i && i.isTimeUp),
+        3000
+      );
+
+      // Restarting gives the full time again, and answers are accepted.
+      await host.ok({ type: 'START_TIMER' });
+      expect(promptItem(host)).toMatchObject({ isTimeUp: false });
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+
+      // No time limit: still open after the second has passed.
+      await host.ok({ type: 'REMOVE_TIMER' });
+      expect(promptItem(host)).toMatchObject({ endsAt: null, pausedMs: null, isTimeUp: false });
+      await Bun.sleep(1200);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Still ten days' })).ok).toBe(true);
+
+      await show(null);
+    });
+  });
+});

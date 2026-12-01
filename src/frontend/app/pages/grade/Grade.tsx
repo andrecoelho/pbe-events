@@ -208,6 +208,9 @@ export const Grade = () => {
               return (
                 <div
                   key={question.id}
+                  role='button'
+                  aria-label={`Question ${question.number}`}
+                  aria-pressed={isSelected}
                   tabIndex={0}
                   className={`question-badge ${
                     question.graded && isActive

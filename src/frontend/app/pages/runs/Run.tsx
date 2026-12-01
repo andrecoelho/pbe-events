@@ -224,6 +224,13 @@ export const Run = () => {
     [snap.teams]
   );
 
+  // How many teams have answered the question on screen (null when no question's answers are showing).
+  const onScreen = snap.run.activeItem;
+  const answeredCount =
+    onScreen?.type === 'question' && onScreen.phase !== 'reading'
+      ? Object.values(onScreen.answers).filter((answer) => answer.answerId != null).length
+      : null;
+
   const sortedTeams = useMemo(
     () =>
       Object.keys(snap.teams).sort((a, b) => {
@@ -308,8 +315,15 @@ export const Run = () => {
                     &nbsp;seconds
                   </span>
                 </div>
-                <div className='badge bg-black/10 border-black/20 text-accent-content font-semibold px-3 py-2'>
-                  {activeTeamsCount} active
+                <div className='flex gap-2'>
+                  {answeredCount !== null && (
+                    <div className='badge bg-black/10 border-black/20 text-accent-content font-semibold px-3 py-2'>
+                      {answeredCount} answered
+                    </div>
+                  )}
+                  <div className='badge bg-black/10 border-black/20 text-accent-content font-semibold px-3 py-2'>
+                    {activeTeamsCount} active
+                  </div>
                 </div>
               </div>
             </div>

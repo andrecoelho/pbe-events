@@ -1,0 +1,205 @@
+// Shared helpers for the browser tests (#78), also handy for throwaway checks while building a ticket and for the
+// doc screenshots (#85). Each person is a separate browser context, as on separate devices:
+//
+//   import { test, expect } from './helpers';
+//
+//   test('…', async ({ browser, event }) => {
+//     const host = await openRunPage(browser, event);          // the owner, signed in, on the Run page
+//     const presenter = await openPresenter(browser, event);   // the admin, on the presenter screen
+//     const team = await joinAsTeam(browser, event, 1);         // team 1 joined with its code, on the team page
+//     const judge = await openGradePage(browser, event);       // the judge, on the Grade page
+//   });
+//
+// `event` is a fresh copy of the demo event (src/server/testing/testEvent.ts: 5 questions — 1 and 2 Points,
+// 3 True/False, 4 and 5 Fill in the blank — 3 teams, 2 slides, an owner, an admin and a judge), deleted after the
+// test. Set its timers with `test.use({ eventOptions: { seconds: 3 } })`. Wait on what the page shows
+// (expect(...).toBeVisible()), never on fixed sleeps.
+import { test as base, expect, type Browser, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import type { TestEvent, TestEventOptions } from '../src/server/testing/testEvent';
+
+export { expect };
+
+// Playwright runs in Node, which can't load the server's `bun` database client, so a Bun process makes the event.
+function bun(...args: string[]) {
+  return execFileSync('bun', ['src/server/testing/testEvent.ts', ...args], { encoding: 'utf8' });
+}
+
+export function createEvent(options: TestEventOptions = {}): TestEvent {
+  const args = [
+    ...(options.seconds === undefined ? [] : ['--seconds', String(options.seconds)]),
+    ...(options.gracePeriod === undefined ? [] : ['--grace', String(options.gracePeriod)])
+  ];
+
+  return JSON.parse(
+    bun(...args)
+      .trim()
+      .split('\n')
+      .pop()!
+  );
+}
+
+export function deleteEvent(event: TestEvent) {
+  bun('--delete', event.id);
+}
+
+export const test = base.extend<{ eventOptions: TestEventOptions; event: TestEvent }>({
+  eventOptions: [{}, { option: true }],
+  event: async ({ eventOptions }, use) => {
+    const event = createEvent(eventOptions);
+
+    await use(event);
+    deleteEvent(event);
+  }
+});
+
+// Every context gets its own client address: the server rate-limits joining and signing in per address
+// (it trusts X-Real-IP, set by Railway's proxy).
+let ip = 1;
+const nextIp = () => `10.78.${(ip >> 8) & 255}.${ip++ & 255}`;
+
+async function newPage(browser: Browser) {
+  const context = await browser.newContext({ extraHTTPHeaders: { 'X-Real-IP': nextIp() } });
+
+  return context.newPage();
+}
+
+// A page signed in as the user (through the API, like the login form), at `path`.
+export async function signedInPage(browser: Browser, user: { email: string; password: string }, path: string) {
+  const page = await newPage(browser);
+  const res = await page.request.post('/api/login', { data: { email: user.email, password: user.password } });
+
+  expect(res.ok(), `sign in as ${user.email}`).toBe(true);
+  await page.goto(path);
+
+  return page;
+}
+
+// The owner on the Run page, connected.
+export async function openRunPage(browser: Browser, event: TestEvent) {
+  const page = await signedInPage(browser, event.owner, `/events/${event.id}/run`);
+
+  await expect(page.getByRole('button', { name: 'Presenter' })).toBeVisible();
+
+  return page;
+}
+
+// The admin on the presenter screen. It shows only the logo until the run starts; check what it shows next.
+export async function openPresenter(browser: Browser, event: TestEvent) {
+  return signedInPage(browser, event.admin, `/event-run/presenter?eventId=${event.id}`);
+}
+
+// The judge on the Grade page, connected.
+export async function openGradePage(browser: Browser, event: TestEvent) {
+  const page = await signedInPage(browser, event.judge, `/events/${event.id}/grade`);
+
+  await expect(page.getByRole('button', { name: 'Mark as Graded' })).toBeVisible();
+
+  return page;
+}
+
+// The owner on another page of the event: 'results', 'questions', ….
+export async function openEventPage(browser: Browser, event: TestEvent, section: string) {
+  return signedInPage(browser, event.owner, `/events/${event.id}/${section}`);
+}
+
+// Team `number` (1-based) joins with its code's link (/join/CODE) on a new device and lands on the team page.
+export async function joinAsTeam(browser: Browser, event: TestEvent, number: number) {
+  const team = event.teams[number - 1]!;
+  const page = await newPage(browser);
+
+  await page.goto(`/join/${team.joinCode}`);
+  await page.waitForURL('**/event-run/team');
+  await expect(page.getByText(`Team: ${team.name}`)).toBeVisible();
+
+  return page;
+}
+
+export type Phase = 'reading' | 'prompt' | 'answer';
+
+// The host stepping through the run on the Run page, as the Start and Next buttons do: the title, the two slides,
+// then each question's reading, prompt and answer. Each step waits until the Run page shows the new item.
+//
+//   const host = new RunHost(await openRunPage(browser, event));
+//   await host.start();                 // the title
+//   await host.goTo(3, 'prompt');       // question 3 open for answers
+export class RunHost {
+  // The item on screen, as an index into the run's items (-1 before the start).
+  private index = -1;
+
+  constructor(readonly page: Page) {}
+
+  async start() {
+    await this.page.getByRole('button', { name: 'Start' }).click();
+    this.index = 0;
+    await this.expectItem();
+  }
+
+  // One step forward. A question still open for answers has its timer removed first, so Next is allowed.
+  async next() {
+    const removeTimer = this.page.getByRole('button', { name: 'Remove Timer' });
+
+    if (this.item().phase === 'prompt' && (await removeTimer.isVisible())) {
+      await removeTimer.click();
+      await expect(timer(this.page)).toHaveAccessibleName('No time limit');
+    }
+
+    await expect(this.page.getByRole('button', { name: 'Next' })).toBeEnabled();
+    await this.page.getByRole('button', { name: 'Next' }).click();
+    this.index++;
+    await this.expectItem();
+  }
+
+  // Steps forward to question `number` (1-based) in `phase`.
+  async goTo(number: number, phase: Phase) {
+    const target = 3 + (number - 1) * 3 + ['reading', 'prompt', 'answer'].indexOf(phase);
+
+    while (this.index < target) await this.next();
+  }
+
+  private item(index = this.index): { kind: 'title' | 'slide' | 'question'; number: number; phase?: Phase } {
+    if (index === 0) return { kind: 'title', number: 0 };
+    if (index <= 2) return { kind: 'slide', number: index };
+
+    const n = index - 3;
+
+    return {
+      kind: 'question',
+      number: Math.floor(n / 3) + 1,
+      phase: (['reading', 'prompt', 'answer'] as const)[n % 3]
+    };
+  }
+
+  private async expectItem() {
+    const item = this.item();
+    const page = this.page;
+
+    if (item.kind === 'title') {
+      await expect(page.getByRole('heading', { name: 'PATHFINDER BIBLE EXPERIENCE' })).toBeVisible();
+    } else if (item.kind === 'slide') {
+      await expect(
+        page.getByText(item.number === 1 ? 'Welcome to the Demo Event' : 'One answer per team')
+      ).toBeVisible();
+    } else {
+      await expect(questionHeading(page, item.number)).toBeVisible();
+
+      const restartTimer = page.getByRole('button', { name: 'Restart Timer' });
+
+      if (item.phase === 'prompt') {
+        await expect(restartTimer).toBeVisible();
+      } else if (item.phase === 'answer') {
+        await expect(page.getByRole('heading', { name: 'Answers:' })).toBeVisible();
+      } else {
+        await expect(restartTimer).toBeHidden();
+        await expect(page.getByRole('heading', { name: 'Answers:' })).toBeHidden();
+      }
+    }
+  }
+}
+
+// The "Question #N" heading the presenter, team and Run screens show in every phase of question `number`.
+export const questionHeading = (page: Page, number: number) =>
+  page.getByRole('heading', { name: new RegExp(`^Question #${number}$`, 'i') });
+
+// The question timer on a screen ("3 seconds left", "Locked", "No time limit").
+export const timer = (page: Page) => page.getByRole('timer');

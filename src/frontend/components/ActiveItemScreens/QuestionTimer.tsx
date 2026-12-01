@@ -21,6 +21,8 @@ export const QuestionTimer = ({ seconds, active = true, locked = false, endsAt =
   // Determine gradient class based on percentage
   let gradientClass = 'from-slate-500 via-gray-700 to-slate-900'; // Default inactive state
   let timerContent: React.ReactNode = seconds.toString();
+  // For screen readers and the browser tests (e2e/).
+  let label = `${seconds} seconds`;
 
   if (!active) {
     gradientClass = 'from-slate-500 via-gray-700 to-slate-900';
@@ -28,8 +30,10 @@ export const QuestionTimer = ({ seconds, active = true, locked = false, endsAt =
   } else if (locked) {
     gradientClass = 'from-gray-500 via-gray-600 to-gray-700'; // Locked (gray)
     timerContent = <Icon name='lock-closed' className='size-10 text-base-100' />;
+    label = 'Locked';
   } else if (hasStartTime) {
     timerContent = remainingSeconds;
+    label = `${remainingSeconds} ${remainingSeconds === 1 ? 'second' : 'seconds'} left`;
 
     if (percentRemaining <= 20) {
       gradientClass = 'from-orange-500 via-red-500 to-rose-600'; // < 20% red
@@ -40,11 +44,14 @@ export const QuestionTimer = ({ seconds, active = true, locked = false, endsAt =
     }
   } else {
     timerContent = '∞';
+    label = 'No time limit';
     gradientClass = 'from-info via-sky-500 to-indigo-500'; // No timer (blue)
   }
 
   return (
     <div
+      role='timer'
+      aria-label={label}
       className={`absolute top-4 right-4 size-16 rounded-xl text-base-100 text-4xl font-bold flex items-center justify-center bg-gradient-to-br ${gradientClass} shadow-inner ring-1 ring-accent/30 ring-offset-1 ring-offset-base-100`}
     >
       {timerContent}

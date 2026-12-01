@@ -1,0 +1,158 @@
+// The demo event's content: two languages, one question of each type, three teams and two slides. Used by
+// `bun run db:seed` (the "Demo Event" to try the app with) and by the live-run tests, which insert fresh copies
+// with their own ids (src/server/testing/testEvent.ts).
+import type { TransactionSQL } from 'bun';
+
+export const DEMO_LANGUAGES = [
+  { code: 'en', name: 'English' },
+  { code: 'es', name: 'Español' }
+] as const;
+
+type Translation = { prompt: string; answer: string; clarification?: string };
+
+export type DemoQuestion = {
+  type: 'P' | 'TF' | 'FB';
+  maxPoints: number;
+  seconds: number;
+  en: Translation;
+  es: Translation;
+};
+
+// One of each question type. FB is one point per blank; blanks are 2+ underscores, answers joined with ' | '.
+export const DEMO_QUESTIONS: DemoQuestion[] = [
+  {
+    type: 'P',
+    maxPoints: 1,
+    seconds: 30,
+    en: { prompt: 'According to Daniel 1, for how many days did Daniel ask to be tested?', answer: 'Ten days' },
+    es: { prompt: 'Según Daniel 1, ¿por cuántos días pidió Daniel ser probado?', answer: 'Diez días' }
+  },
+  {
+    type: 'P',
+    maxPoints: 4,
+    seconds: 45,
+    en: {
+      prompt: 'Name the four young men from Judah chosen to serve in the king’s palace in Daniel 1.',
+      answer: 'Daniel, Hananiah, Mishael, Azariah'
+    },
+    es: {
+      prompt: 'Nombra a los cuatro jóvenes de Judá escogidos para servir en el palacio del rey en Daniel 1.',
+      answer: 'Daniel, Ananías, Misael, Azarías'
+    }
+  },
+  {
+    type: 'TF',
+    maxPoints: 1,
+    seconds: 20,
+    en: {
+      prompt: 'In Daniel 6, Daniel was thrown into a den of lions.',
+      answer: 'true',
+      clarification: 'Daniel 6:16'
+    },
+    es: {
+      prompt: 'En Daniel 6, Daniel fue echado en el foso de los leones.',
+      answer: 'true',
+      clarification: 'Daniel 6:16'
+    }
+  },
+  {
+    type: 'FB',
+    maxPoints: 3,
+    seconds: 40,
+    en: {
+      prompt: 'Daniel’s three friends were renamed ____, ____ and ____.',
+      answer: 'Shadrach | Meshach | Abednego'
+    },
+    es: {
+      prompt: 'A los tres amigos de Daniel les pusieron por nombre ____, ____ y ____.',
+      answer: 'Sadrac | Mesac | Abed-nego'
+    }
+  },
+  {
+    type: 'FB',
+    maxPoints: 1,
+    seconds: 20,
+    en: { prompt: 'The king of Babylon who besieged Jerusalem in Daniel 1 was ____.', answer: 'Nebuchadnezzar' },
+    es: { prompt: 'El rey de Babilonia que sitió Jerusalén en Daniel 1 fue ____.', answer: 'Nabucodonosor' }
+  }
+];
+
+export const DEMO_TEAMS = [
+  { number: 1, name: 'Eagles', language: 'en' },
+  { number: 2, name: 'Lions', language: 'en' },
+  { number: 3, name: 'Águilas', language: 'es' }
+] as const;
+
+export const DEMO_SLIDES = [
+  '# Welcome to the Demo Event\n\nGet ready: questions start in a moment.',
+  '## Rules\n\n- Answer before the timer runs out\n- One answer per team'
+];
+
+export type DemoEventOptions = {
+  eventId: string;
+  // Every other row's id starts with it: `${prefix}-lang-en`, `${prefix}-question-1`, `${prefix}-team-1`, …
+  prefix: string;
+  ownerId: string;
+  name?: string;
+  // Overrides every question's time limit (the tests use short timers).
+  seconds?: number;
+  gracePeriod?: number;
+};
+
+// Inserts the demo event (its run, languages, questions, teams and slides) owned by `ownerId`, an existing user.
+export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOptions) {
+  const { eventId, prefix, ownerId } = options;
+
+  await tx`
+    INSERT INTO events (id, name, title_remarks)
+    VALUES (${eventId}, ${options.name ?? 'Demo Event'}, 'Daniel 1–6 · Practice round')
+  `;
+  await tx`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${ownerId}, ${eventId}, 'owner')`;
+  await tx`INSERT INTO runs (event_id, status, grace_period) VALUES (${eventId}, 'not_started', ${options.gracePeriod ?? 2})`;
+
+  for (const language of DEMO_LANGUAGES) {
+    await tx`
+      INSERT INTO languages (id, code, name, event_id)
+      VALUES (${`${prefix}-lang-${language.code}`}, ${language.code}, ${language.name}, ${eventId})
+    `;
+  }
+
+  for (const [i, question] of DEMO_QUESTIONS.entries()) {
+    const questionId = `${prefix}-question-${i + 1}`;
+
+    // A TF question's answer lives on the question (#9); its translations carry none.
+    const trueFalseAnswer = question.type === 'TF' ? question.en.answer === 'true' : null;
+
+    await tx`
+      INSERT INTO questions (id, number, type, max_points, seconds, true_false_answer, event_id)
+      VALUES (${questionId}, ${i + 1}, ${question.type}, ${question.maxPoints}, ${options.seconds ?? question.seconds},
+        ${trueFalseAnswer}, ${eventId})
+    `;
+
+    for (const language of DEMO_LANGUAGES) {
+      const translation = question[language.code];
+
+      await tx`
+        INSERT INTO translations (id, prompt, answer, clarification, language_id, question_id)
+        VALUES (
+          ${`${questionId}-${language.code}`}, ${translation.prompt}, ${question.type === 'TF' ? '' : translation.answer},
+          ${translation.clarification ?? null}, ${`${prefix}-lang-${language.code}`}, ${questionId}
+        )
+      `;
+    }
+  }
+
+  for (const team of DEMO_TEAMS) {
+    await tx`
+      INSERT INTO teams (id, number, name, event_id, language_id)
+      VALUES (${`${prefix}-team-${team.number}`}, ${team.number}, ${team.name}, ${eventId}, ${`${prefix}-lang-${team.language}`})
+    `;
+  }
+
+  for (const [i, content] of DEMO_SLIDES.entries()) {
+    await tx`
+      INSERT INTO slides (id, event_id, number, content)
+      VALUES (${`${prefix}-slide-${i + 1}`}, ${eventId}, ${i + 1}, ${content})
+    `;
+  }
+}

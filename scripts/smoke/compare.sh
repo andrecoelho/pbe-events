@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Runs the smoke tests against this checkout and against another git ref (default origin/staging), on the
-# local database, and diffs the transcripts. Use it to check a server change keeps the API and the live
-# run behaving as before. Local only: scripts/seed.ts refuses any other database.
+# Runs the API write-path smoke test (writes.ts) against this checkout and against another git ref (default
+# origin/staging), on the local database, and diffs the transcripts. Use it to check a server change keeps the API
+# behaving as before. The live run has assertion tests instead (src/server/liveRun*.db.test.ts, e2e/).
+# Local only: scripts/seed.ts refuses any other database.
 #
 # Usage: scripts/smoke/compare.sh [ref]     (bun run smoke [ref]); SMOKE_PORT picks the port (default 3456).
 set -euo pipefail
@@ -35,7 +36,7 @@ run() {
   done
 
   local part
-  for part in run writes; do
+  for part in writes; do
     if ! bun "$root/scripts/smoke/$part.ts" "http://localhost:$port" >"$out/$label-$part.txt" 2>&1; then
       echo "The $part smoke test failed against $label. Its output and the end of the server log:"
       tail -n 15 "$out/$label-$part.txt"
@@ -54,7 +55,7 @@ echo "Running against this checkout…"
 run current "$root"
 
 status=0
-for part in run writes; do
+for part in writes; do
   if diff -u "$out/base-$part.txt" "$out/current-$part.txt" >"$out/$part.diff"; then
     echo "$part: no differences"
   else
