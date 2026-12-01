@@ -25,6 +25,11 @@ Status: **draft 2**, updated with review comments. Once agreed, each `- [ ]` ite
 
 - **Landing page and docs:** Astro + Starlight (build-time only; Bun serves the static output).
 
+- **Questions during a run (Nov 30, #95):** once a run starts, the question set is frozen: no adding, deleting or moving questions until it's back to start with no answers. Unanswered questions stay editable; an answered question's key can be corrected until it's graded.
+- **Grading is recorded per answer (#106):** who graded each answer and when; a judge's progress counts only their own assignment, whoever graded it.
+- **Disconnect everyone (#100)** replaces Reset in memory: screens stay disconnected until someone clicks Reconnect.
+- **Locations (#99)** come from a geolocation service with a free city-level tier, not a downloaded database.
+
 **Still open:** when to add an email provider (Phase 7). This can wait until the sign-in fixes ship.
 
 ---
