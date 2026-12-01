@@ -98,8 +98,9 @@ export const RunSettingsPanel = ({ readOnly }: { readOnly: boolean }) => {
   const settings = useSnapshot(useRunValt().store).settings;
 
   return (
-    // Beside the slide on a wide screen; below the teams, its groups side by side, on a narrower one.
-    <section aria-label='Run settings' className='card bg-base-100 shadow-md w-200 min-[75rem]:w-72'>
+    // Beside the slide on a wide screen; below the teams, its groups side by side, on a narrower one (Run.tsx sizes
+    // the column it's in).
+    <section aria-label='Run settings' className='card bg-base-100 shadow-md'>
       <div className='card-body p-4 gap-2'>
         <div>
           <h2 className='card-title text-base'>Settings</h2>

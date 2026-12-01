@@ -81,7 +81,8 @@ export async function signedInPage(browser: Browser, user: { email: string; pass
 export async function openRunPage(browser: Browser, event: TestEvent) {
   const page = await signedInPage(browser, event.owner, `/events/${event.id}/run`);
 
-  await expect(page.getByRole('button', { name: 'Presenter' })).toBeVisible();
+  // The settings can be changed once the page is connected.
+  await expect(page.getByRole('checkbox', { name: 'Auto-lock questions' })).toBeEnabled();
 
   return page;
 }

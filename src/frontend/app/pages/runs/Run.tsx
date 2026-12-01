@@ -168,10 +168,6 @@ const init = () => {
     valt.startTimer();
   };
 
-  const handleOpenPresenter = () => {
-    window.open(`/event-run/presenter?eventId=${eventId}`, '_blank', 'width=800,height=600,popup=yes');
-  };
-
   const handleReconnect = () => {
     valt.connect();
   };
@@ -192,7 +188,6 @@ const init = () => {
     handleUnlockQuestion,
     handleRemoveTimer,
     handleRestartTimer,
-    handleOpenPresenter,
     handleReconnect
   };
 };
@@ -214,7 +209,6 @@ export const Run = () => {
     handleUnlockQuestion,
     handleRemoveTimer,
     handleRestartTimer,
-    handleOpenPresenter,
     handleReconnect
   } = useMemo(init, []);
 
@@ -385,10 +379,16 @@ export const Run = () => {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* The run's settings (#23), with the team badges' legend under them: to the right of the slide and teams on a
+              wide screen, above them on a narrower one. */}
+          <div className='flex flex-col gap-3 w-200 order-first min-[75rem]:order-none min-[75rem]:w-72'>
+            {snap.initialized && hasQuestions && <RunSettingsPanel readOnly={!isConnected} />}
 
             {/* Team connection status legend */}
             <div
-              className={`mt-3 text-xs text-neutral flex gap-6 flex-wrap ${
+              className={`px-1 text-xs text-neutral flex flex-wrap gap-x-6 gap-y-2 min-[75rem]:flex-col ${
                 snap.connectionState !== 'connected' ? 'opacity-50' : ''
               }`}
             >
@@ -443,9 +443,6 @@ export const Run = () => {
               </div>
             </div>
           </div>
-
-          {/* The run's settings (#23), next to the live state. */}
-          {snap.initialized && hasQuestions && <RunSettingsPanel readOnly={!isConnected} />}
         </div>
 
         <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-between items-center shadow-md-top'>
@@ -627,13 +624,6 @@ export const Run = () => {
                   <Icon name='clock' variant='solid' className='size-6 text-sky-600' />
                 </button>
               )}
-
-            {isConnected && (
-              <button className='btn btn-accent' onClick={handleOpenPresenter}>
-                <Icon name='presentation-chart-bar' className='size-4' />
-                Presenter
-              </button>
-            )}
           </div>
         </footer>
       </div>

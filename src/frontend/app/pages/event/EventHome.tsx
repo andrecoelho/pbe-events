@@ -17,11 +17,12 @@ interface Item {
   label: string;
   state: ItemState;
   detail: string;
-  action: { label: string; href: string } | null;
+  // A link to the page that fixes it, or a button (Teams: copy the join codes).
+  action: { label: string; href: string } | { label: string; onClick: () => void } | null;
 }
 
 // The setup checklist, from what the event has so far. Required items come first.
-function checklist(eventId: string, counts: EventCounts): Item[] {
+function checklist(eventId: string, counts: EventCounts, onCopyJoinCodes: () => void): Item[] {
   const languages: Item =
     counts.languages > 0
       ? { label: 'Languages', state: 'ready', detail: String(counts.languages), action: null }
@@ -65,7 +66,7 @@ function checklist(eventId: string, counts: EventCounts): Item[] {
           label: 'Teams',
           state: 'ready',
           detail: `${counts.teams} (${counts.teamsJoined} joined)`,
-          action: null
+          action: { label: 'Copy join codes', onClick: onCopyJoinCodes }
         }
       : {
           label: 'Teams',
@@ -150,7 +151,7 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
   }
 
   const { counts, runStatus, teamsConnected } = snap.overview;
-  const items = checklist(event.id, counts);
+  const items = checklist(event.id, counts, handleCopyJoinCodes);
   const missing = setupProblems(counts).length;
 
   return (
@@ -173,15 +174,11 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
           <Icon name='scale' className='size-5' />
           Grade
         </a>
-        <button className='btn' onClick={handleCopyJoinCodes} disabled={counts.teams === 0}>
-          <Icon name='document-duplicate' className='size-5' />
-          Copy join codes
-        </button>
-        <button className='btn' onClick={() => importEventFile(() => valt.load(event.id), event)}>
+        <button className='btn btn-info' onClick={() => importEventFile(() => valt.load(event.id), event)}>
           <Icon name='arrow-down-tray' className='size-5' />
           Import
         </button>
-        <button className='btn' onClick={() => exportEventFile(event.id)}>
+        <button className='btn btn-success' onClick={() => exportEventFile(event.id)}>
           <Icon name='arrow-up-tray' className='size-5' />
           Export
         </button>
@@ -198,11 +195,17 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
                 {STATE_ICON[item.state]}
                 <span className='font-medium w-28 flex-none'>{item.label}</span>
                 <span className='flex-1 text-base-content/70'>{item.detail}</span>
-                {item.action && (
-                  <a className='btn btn-sm btn-ghost text-primary' href={item.action.href}>
-                    {item.action.label} →
-                  </a>
-                )}
+                {item.action &&
+                  ('href' in item.action ? (
+                    <a className='btn btn-sm btn-ghost text-primary' href={item.action.href}>
+                      {item.action.label} →
+                    </a>
+                  ) : (
+                    <button className='btn btn-sm btn-ghost text-primary' onClick={item.action.onClick}>
+                      <Icon name='document-duplicate' className='size-4' />
+                      {item.action.label}
+                    </button>
+                  ))}
               </li>
             ))}
           </ul>

@@ -81,7 +81,7 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
           ))}
         </div>
         {canPresent && (
-          <button className='btn btn-ghost btn-sm flex-none' onClick={() => openPresenter(eventId)}>
+          <button className='btn btn-ghost btn-sm flex-none text-amber-600' onClick={() => openPresenter(eventId)}>
             <Icon name='presentation-chart-bar' className='size-4' />
             Present
           </button>

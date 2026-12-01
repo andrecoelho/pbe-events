@@ -30,8 +30,9 @@
     @apply absolute -bottom-1 -right-1 rounded-full bg-base-100 text-error shadow-md border-base-100;
   }
 
+  /* The legend's badges: a reconnecting example keeps its color but doesn't pulse, so nothing looks like it's happening. */
   .team-badge--sm {
-    @apply size-8 text-sm rounded-lg ring-offset-1;
+    @apply size-8 text-sm rounded-lg ring-offset-1 animate-none;
   }
 
   .team-badge--sm + .team-badge-check {

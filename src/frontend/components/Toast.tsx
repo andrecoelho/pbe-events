@@ -51,6 +51,14 @@ class ToastManager {
     return this.container;
   }
 
+  // Toasts sit above the page's footer, if it has one, so they don't cover its buttons (the Run page's Reset menu).
+  private placeAboveFooter(container: HTMLDivElement) {
+    const footer = document.querySelector('footer');
+    const top = footer?.getBoundingClientRect().top;
+
+    container.style.bottom = top === undefined || top <= 0 ? '' : `calc(${window.innerHeight - top}px + 1rem)`;
+  }
+
   private removeToast(id: number) {
     const activeToast = this.activeToasts.get(id);
 
@@ -81,6 +89,9 @@ class ToastManager {
     const persist = typeof optionsOrMessage === 'string' ? false : (optionsOrMessage.persist ?? false);
 
     const container = this.getContainer();
+
+    this.placeAboveFooter(container);
+
     const toastId = this.nextId++;
     const toastElement = document.createElement('div');
 
