@@ -77,15 +77,18 @@ export async function signedInPage(browser: Browser, user: { email: string; pass
   return page;
 }
 
-// The owner on the Run page, connected.
+// The owner on the Run page, connected. The first Run page of an event controls the run; later ones observe (#93).
 export async function openRunPage(browser: Browser, event: TestEvent) {
   const page = await signedInPage(browser, event.owner, `/events/${event.id}/run`);
 
-  // The settings can be changed once the page is connected.
-  await expect(page.getByRole('checkbox', { name: 'Auto-lock questions' })).toBeEnabled();
+  // Connected once it says whether it's in control.
+  await expect(runControl(page)).toHaveText(/In control|Observing/);
 
   return page;
 }
+
+// Whether this Run page controls the run or observes it, and who is in control (#93).
+export const runControl = (page: Page) => page.getByRole('status', { name: 'Run control' });
 
 // The admin on the presenter screen. It shows only the logo until the run starts; check what it shows next.
 export async function openPresenter(browser: Browser, event: TestEvent) {

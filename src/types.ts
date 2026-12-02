@@ -141,6 +141,9 @@ export type TeamStatusUpdate = {
 // counted (the time beyond the grace period) and the grace period (seconds).
 export type AwayAbsence = { awayMs: number; countedMs: number; gracePeriod: number };
 
+// The host device in control of the run (#93): only it may change the run; other host devices observe.
+export type RunController = { hostId: string; userId: string; name: string; device: string };
+
 // Server → pages.
 export type ServerMessage =
   // A socket the server refused when it opened (a team page: NOT_JOINED goes to /join; RELEASED by the host).
@@ -160,6 +163,9 @@ export type ServerMessage =
   // Teams get only their own answer in `answers`.
   | { type: 'ACTIVE_ITEM'; activeItem: ActiveItem | null }
   | { type: 'TEAM_STATUS'; teams: TeamStatusUpdate[] }
+  // Hosts only (#93), on connect and whenever control changes: this device's id and the device in control
+  // (null while none is, e.g. after the controlling device disconnected). In control when the ids match.
+  | { type: 'HOST_CONTROL'; hostId: string; controller: RunController | null }
   | { type: 'QUESTION_LOCKED'; questionId: string; locked: boolean }
   // A person marked the question graded (#106), recording them on these answers.
   | { type: 'QUESTION_GRADED'; questionId: string; answerIds: string[]; grader: Grader }
@@ -203,7 +209,9 @@ export type HostClientMessage =
   | { type: 'RELEASE_TEAM_DEVICE'; teamId: string }
   | { type: 'RENEW_JOIN_CODE'; teamId: string }
   // Sets the team's counted time away back to 0 (#97).
-  | { type: 'RESET_AWAY'; teamId: string };
+  | { type: 'RESET_AWAY'; teamId: string }
+  // This device takes control of the run (#93); the one in control becomes an observer.
+  | { type: 'TAKE_CONTROL' };
 
 export type JudgeClientMessage =
   | Ping

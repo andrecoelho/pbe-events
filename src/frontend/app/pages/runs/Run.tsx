@@ -3,7 +3,8 @@ import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { clearAnswersQuestion } from '@/frontend/app/clearQuestion';
 import { isQuestionGraded } from '@/grading';
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
-import { adjacentIndex, RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
+import { adjacentIndex, isInControl, RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
+import { HostControl } from '@/frontend/app/pages/runs/HostControl';
 import { NotLiveBanner } from '@/frontend/app/pages/runs/NotLiveBanner';
 import { RunNavigator } from '@/frontend/app/pages/runs/RunNavigator';
 import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
@@ -290,7 +291,11 @@ export const Run = () => {
   const isConnected = snap.connectionState === 'connected';
   const hasQuestions = snap.items.some((item) => item.type === 'question');
   // Browsing, Previous and Next stop only at the chosen steps (#24): the ends are where none is left.
-  const stepsForMoving = snap.detached ? snap.browseSteps : QUESTION_PHASES;
+  // One controlling host (#93): a device that observes only browses (Previous and Next move its own view).
+  const inControl = isInControl(snap);
+  const canControl = isConnected && inControl;
+  const browsing = detached || !inControl;
+  const stepsForMoving = browsing ? snap.browseSteps : QUESTION_PHASES;
   const isFirstItem = adjacentIndex(snap.items, snap.currentIndex, -1, stepsForMoving) === -1;
   const isLastItem = adjacentIndex(snap.items, snap.currentIndex, 1, stepsForMoving) === -1;
   const isPrompting = snap.run.activeItem?.type === 'question' && snap.run.activeItem.phase === 'prompt';
@@ -309,9 +314,12 @@ export const Run = () => {
           {snap.initialized && hasQuestions && <RunNavigator alignTo={screenColumnRef} />}
 
           <div ref={screenColumnRef} className='w-200'>
+            {snap.initialized && hasQuestions && isConnected && <HostControl />}
+
             {detached && (
               <NotLiveBanner
                 viewingLive={viewingLive}
+                canControl={canControl}
                 onLock={handleLockQuestion}
                 onUnlock={handleUnlockQuestion}
                 onRemoveTimer={handleRemoveTimer}
@@ -407,7 +415,7 @@ export const Run = () => {
 
                     return (
                       <div key={teamId} className='flex flex-col items-center gap-0.5'>
-                        <TeamMenu team={team} awayDetection={snap.settings.awayDetection}>
+                        <TeamMenu team={team} awayDetection={snap.settings.awayDetection} readOnly={!canControl}>
                           <span className={`team-badge ${stateClass}`}>{formatTeamNumber(team.number)}</span>
                           {isBadgeAllowed && teamHasAnswer && (
                             <span className='team-badge-check'>
@@ -437,7 +445,7 @@ export const Run = () => {
           {/* The run's settings (#23), with the team badges' legend under them: to the right of the slide and teams on a
               wide screen, above them on a narrower one. */}
           <div className='flex flex-col gap-3 w-200 order-first min-[75rem]:order-none min-[75rem]:w-72'>
-            {snap.initialized && hasQuestions && <RunSettingsPanel readOnly={!isConnected} />}
+            {snap.initialized && hasQuestions && <RunSettingsPanel readOnly={!canControl} />}
 
             {/* Team connection status legend */}
             <div
@@ -500,31 +508,31 @@ export const Run = () => {
 
         <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-between items-center shadow-md-top'>
           <div className='flex gap-2'>
-            {isConnected && snap.run.status === 'not_started' && (
+            {canControl && snap.run.status === 'not_started' && (
               <button className='btn btn-success' onClick={handleStartEvent}>
                 <Icon name='play' className='size-4' />
                 Start
               </button>
             )}
-            {isConnected && snap.run.status === 'paused' && (
+            {canControl && snap.run.status === 'paused' && (
               <button className='btn btn-success' onClick={handleResumeEvent}>
                 <Icon name='play' className='size-4' />
                 Resume
               </button>
             )}
-            {isConnected && snap.run.status === 'in_progress' && (
+            {canControl && snap.run.status === 'in_progress' && (
               <button className='btn btn-info' onClick={handlePauseEvent}>
                 <Icon name='pause' className='size-4' />
                 Pause
               </button>
             )}
-            {isConnected && snap.run.status !== 'completed' && snap.run.status !== 'not_started' && (
+            {canControl && snap.run.status !== 'completed' && snap.run.status !== 'not_started' && (
               <button className='btn btn-error' onClick={handleCompleteEvent}>
                 <Icon name='stop' className='size-4' />
                 Complete
               </button>
             )}
-            {isConnected && (snap.run.status === 'completed' || (snap.run.status === 'not_started' && canReset)) && (
+            {canControl && (snap.run.status === 'completed' || (snap.run.status === 'not_started' && canReset)) && (
               <div className='flex'>
                 <button
                   className='btn btn-warning'
@@ -563,16 +571,16 @@ export const Run = () => {
                 </ul>
               </div>
             )}
-            {isConnected && (detached || snap.run.status === 'in_progress') && (
+            {isConnected && (browsing || snap.run.status === 'in_progress') && (
               <button className='btn btn-neutral' disabled={isFirstItem} onClick={handlePreviousEvent}>
                 <Icon name='chevron-left' className='size-4' />
                 Previous
               </button>
             )}
-            {isConnected && (detached || snap.run.status === 'in_progress') && (
+            {isConnected && (browsing || snap.run.status === 'in_progress') && (
               <button
                 className='btn btn-neutral'
-                disabled={isLastItem || (!detached && isPrompting && !isTimeUp)}
+                disabled={isLastItem || (!browsing && isPrompting && !isTimeUp)}
                 onClick={handleNextEvent}
               >
                 Next
@@ -580,24 +588,24 @@ export const Run = () => {
               </button>
             )}
 
+            {canControl && detached && (
+              <button
+                className='btn btn-primary'
+                disabled={!canShowThis}
+                title={canShowThis ? undefined : 'Start the run to show it'}
+                onClick={handleShowThis}
+              >
+                <Icon name='presentation-chart-bar' className='size-4' />
+                Show this
+              </button>
+            )}
             {isConnected && detached && (
-              <>
-                <button
-                  className='btn btn-primary'
-                  disabled={!canShowThis}
-                  title={canShowThis ? undefined : 'Start the run to show it'}
-                  onClick={handleShowThis}
-                >
-                  <Icon name='presentation-chart-bar' className='size-4' />
-                  Show this
-                </button>
-                <button className='btn btn-outline' onClick={handleBackToLive}>
-                  Back to live
-                </button>
-              </>
+              <button className='btn btn-outline' onClick={handleBackToLive}>
+                Back to live
+              </button>
             )}
 
-            {isConnected &&
+            {canControl &&
               !detached &&
               snap.run.activeItem?.type === 'question' &&
               snap.run.activeItem.phase !== 'reading' &&
@@ -612,7 +620,7 @@ export const Run = () => {
                 </button>
               )}
 
-            {isConnected &&
+            {canControl &&
               !detached &&
               snap.run.activeItem?.type === 'question' &&
               snap.run.activeItem.phase !== 'reading' &&
@@ -628,7 +636,7 @@ export const Run = () => {
                 </button>
               )}
 
-            {isConnected && viewedAnsweredCount !== null && viewedAnsweredCount > 0 && (
+            {canControl && viewedAnsweredCount !== null && viewedAnsweredCount > 0 && (
               <button
                 className='btn btn-outline tooltip tooltip-neutral font-normal border-error'
                 data-tip='Clear Answers'
@@ -666,7 +674,7 @@ export const Run = () => {
           )}
 
           <div className='flex gap-2'>
-            {isConnected &&
+            {canControl &&
               !detached &&
               snap.run.activeItem &&
               snap.run.activeItem.type === 'question' &&
@@ -683,7 +691,7 @@ export const Run = () => {
                 </button>
               )}
 
-            {isConnected &&
+            {canControl &&
               !detached &&
               snap.run.activeItem &&
               snap.run.activeItem.type === 'question' &&

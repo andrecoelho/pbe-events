@@ -39,8 +39,10 @@ test('the host changes settings on the Run page; every host screen shows them; t
   await expect(toggle(otherHost, 'Question timers')).not.toBeChecked();
   await settingsArea(page).getByLabel('Grace period', { exact: true }).fill('7');
   await expect(settingsArea(otherHost).getByLabel('Grace period', { exact: true })).toHaveValue('7');
-  await toggle(otherHost, 'Away detection').click();
-  await expect(toggle(page, 'Away detection')).toBeChecked();
+  // The other Run page observes (#93): it shows the settings but can't change them.
+  await expect(toggle(otherHost, 'Away detection')).toBeDisabled();
+  await toggle(page, 'Away detection').click();
+  await expect(toggle(otherHost, 'Away detection')).toBeChecked();
   await expect(settingsArea(page).getByLabel('Away grace period')).toBeEnabled();
 
   // Timers off: question 1 opens with no time limit, so Next is allowed at once.

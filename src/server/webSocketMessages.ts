@@ -56,7 +56,8 @@ export const HostMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('REMOVE_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('RELEASE_TEAM_DEVICE'), teamId: id, __ACK__: ack }),
   z.object({ type: z.literal('RENEW_JOIN_CODE'), teamId: id, __ACK__: ack }),
-  z.object({ type: z.literal('RESET_AWAY'), teamId: id, __ACK__: ack })
+  z.object({ type: z.literal('RESET_AWAY'), teamId: id, __ACK__: ack }),
+  z.object({ type: z.literal('TAKE_CONTROL'), __ACK__: ack })
 ]);
 
 export const JudgeMessage = z.discriminatedUnion('type', [

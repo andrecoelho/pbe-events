@@ -20,6 +20,13 @@ const AVATAR_TYPES: Record<string, string> = {
 };
 const AVATAR_MAX_BYTES = 500 * 1024;
 
+// The user's name as people see it, e.g. on the Run page (#93).
+export async function getUserName(userId: string): Promise<string> {
+  const [row] = await sql`SELECT trim(first_name || ' ' || last_name) AS name FROM users WHERE id = ${userId}`;
+
+  return row?.name ?? '';
+}
+
 export async function findUserByEmail(email: string): Promise<PublicUser | null> {
   const rows: PublicUser[] = await sql`
     SELECT id, email, first_name, last_name, avatar_url FROM users WHERE email = ${email}

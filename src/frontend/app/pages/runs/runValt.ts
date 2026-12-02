@@ -8,7 +8,7 @@ import {
 } from '@/frontend/components/WebSocketManager';
 import { itemRef, QUESTION_PHASES, questionItem, RUN_TITLE, sameItem, type QuestionPhase } from '@/activeItems';
 import { DEFAULT_RUN_SETTINGS, type RunSettings, type RunSettingsUpdate } from '@/runSettings';
-import type { ActiveItem, Grader, HostClientMessage, RunQuestion, ServerMessage } from '@/types';
+import type { ActiveItem, Grader, HostClientMessage, RunController, RunQuestion, ServerMessage } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 
@@ -62,7 +62,19 @@ interface RunStore {
   browseSteps: QuestionPhase[];
   languages: Record<string, { id: string; code: string; name: string }>;
   teams: Record<string, TeamStatus>;
+  // One controlling host (#93): this device's id on the server (new on each connection) and the device in control,
+  // null while none is. The others observe: they follow the run or browse it, and change nothing.
+  hostId: string;
+  controller: RunController | null;
 }
+
+// True when this device controls the run (#93).
+export const isInControl = (store: Pick<RunStore, 'hostId' | 'controller'>) =>
+  store.hostId !== '' && store.controller?.hostId === store.hostId;
+
+// "Ana Silva (Chrome on Mac)": who is in control, and on what (#93).
+export const describeController = (controller: RunController) =>
+  controller.device ? `${controller.name} (${controller.device})` : controller.name;
 
 export class RunValt {
   store: RunStore;
@@ -85,7 +97,9 @@ export class RunValt {
       detached: false,
       browseSteps: loadBrowseSteps(),
       languages: {},
-      teams: {}
+      teams: {},
+      hostId: '',
+      controller: null
     });
   }
 
@@ -174,6 +188,31 @@ export class RunValt {
 
   onStatusChange = (status: WebSocketStatus) => {
     this.store.connectionState = status;
+
+    // Who controls the run comes again with the next connection (HOST_CONTROL), under a new id.
+    if (status !== 'connected') {
+      this.store.hostId = '';
+    }
+  };
+
+  // Who controls the run (#93). A device that lost control to another one is told so.
+  private handleHOST_CONTROL = (hostId: string, controller: RunController | null) => {
+    const wasInControl = isInControl({ hostId, controller: this.store.controller });
+
+    this.store.hostId = hostId;
+    this.store.controller = controller;
+
+    if (wasInControl && controller && controller.hostId !== hostId) {
+      toast.show({
+        type: 'info',
+        message: `${describeController(controller)} took control of the run. This device now observes.`
+      });
+    }
+  };
+
+  // Makes this device the one in control (#93); the device in control until now becomes an observer.
+  takeControl = async () => {
+    return await this.send({ type: 'TAKE_CONTROL' });
   };
 
   onMessage = (message: ServerMessage) => {
@@ -189,6 +228,9 @@ export class RunValt {
         break;
       case 'TEAM_STATUS':
         this.handleTEAM_STATUS(message.teams);
+        break;
+      case 'HOST_CONTROL':
+        this.handleHOST_CONTROL(message.hostId, message.controller);
         break;
       case 'POINTS_UPDATED':
         this.handlePOINTS_UPDATED(message.questionId, message.answerId, message.points, message.grader);
@@ -264,8 +306,8 @@ export class RunValt {
     return live ? this.store.items.findIndex((item) => sameItem(item, live)) : -1;
   };
 
-  // Attached, Next and Previous move the live item one step; detached, only this device's view, stopping at the
-  // steps chosen in browseSteps (#24).
+  // Attached, Next and Previous move the live item one step; detached, or on a device that observes (#93), only
+  // this device's view, stopping at the steps chosen in browseSteps (#24).
   next = async () => {
     await this.move(1);
   };
@@ -276,13 +318,14 @@ export class RunValt {
 
   private move = async (direction: 1 | -1) => {
     const { detached, items, currentIndex, browseSteps } = this.store;
-    const index = adjacentIndex(items, currentIndex, direction, detached ? browseSteps : QUESTION_PHASES);
+    const browsing = detached || !isInControl(this.store);
+    const index = adjacentIndex(items, currentIndex, direction, browsing ? browseSteps : QUESTION_PHASES);
 
     if (index === -1) {
       return;
     }
 
-    if (detached) {
+    if (browsing) {
       this.view(index);
     } else {
       await this.step(index);

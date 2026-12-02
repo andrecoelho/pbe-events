@@ -25,9 +25,11 @@ interface Props {
   onUnlock: () => void;
   onRemoveTimer: () => void;
   onRestartTimer: () => void;
+  // #93: only the device in control of the run changes the live question; an observer just sees it.
+  canControl: boolean;
 }
 
-export const NotLiveBanner = ({ viewingLive, onLock, onUnlock, onRemoveTimer, onRestartTimer }: Props) => {
+export const NotLiveBanner = ({ viewingLive, onLock, onUnlock, onRemoveTimer, onRestartTimer, canControl }: Props) => {
   const valt = useRunValt();
   const snap = useSnapshot(valt.store);
   const live = snap.run.activeItem;
@@ -69,7 +71,7 @@ export const NotLiveBanner = ({ viewingLive, onLock, onUnlock, onRemoveTimer, on
         )}
       </div>
 
-      {hasAnswers && !graded && (
+      {canControl && hasAnswers && !graded && (
         <div className='flex flex-wrap gap-1'>
           {live.locked ? (
             <button className='btn btn-xs btn-outline' onClick={onUnlock}>

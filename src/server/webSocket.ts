@@ -35,6 +35,8 @@ import {
 } from '@/server/services/teams';
 import { getAwayTotal, getAwayTotals, recordAbsence, resetAway } from '@/server/services/away';
 import { getCookie } from '@/server/utils/cookies';
+import { describeDevice } from '@/server/utils/device';
+import { getUserName } from '@/server/services/users';
 import { getLiveSessionIds, onSessionEnded } from '@/server/session';
 import { EVENT_RESET_CLOSE_CODE, SESSION_ENDED_CLOSE_CODE, TEAM_REPLACED_CLOSE_CODE } from '@/types';
 import {
@@ -64,6 +66,10 @@ export type HostWebsocketData = {
   role: 'host';
   session: Session;
   eventId: string;
+  // This host device (#93: one controls the run, the others observe), its user's name and what it is.
+  hostId: string;
+  name: string;
+  device: string;
 };
 
 export type JudgeWebsocketData = {
@@ -166,6 +172,9 @@ export interface EventConnection {
   resendTimer?: NodeJS.Timeout;
   // Away detection (#97): the connected teams whose page is away, and since when (server time, ms).
   awaySince: Map<string, number>;
+  // Host devices by hostId, and the one in control of the run (#93), null while none is.
+  hosts: Map<string, ServerWebSocket<HostWebsocketData>>;
+  controllerId: string | null;
 }
 
 export interface Run {
@@ -338,7 +347,13 @@ export class WebSocketServer {
         return refuse('Host permission denied');
       }
 
-      if (this.server?.upgrade(req, { data: { role: 'host', session, eventId } })) {
+      const host = {
+        hostId: Bun.randomUUIDv7(),
+        name: await getUserName(session.user_id),
+        device: describeDevice(req.headers.get('user-agent'))
+      };
+
+      if (this.server?.upgrade(req, { data: { role: 'host', session, eventId, ...host } })) {
         return;
       }
     } else if (role === 'judge') {
@@ -482,6 +497,7 @@ export class WebSocketServer {
 
     if (this.isHostWebSocket(ws)) {
       ws.subscribe(`${eventId}:hosts`);
+      this.hostConnected(connection, ws);
       this.sendTeamStatuses(ws, connection);
       this.sendSettings(ws, connection);
       this.sendActiveItem(ws, connection);
@@ -586,6 +602,10 @@ export class WebSocketServer {
 
     if (!connection) {
       return;
+    }
+
+    if (this.isHostWebSocket(ws)) {
+      this.hostDisconnected(connection, ws);
     }
 
     // A socket the same device replaced (a reload) closes after its replacement took over: leave that alone.
@@ -718,10 +738,18 @@ export class WebSocketServer {
           return await this.handleAWAY_END(ws, connection, msg.startedAt, msg.endedAt);
       }
     } else if (this.isHostWebSocket(ws)) {
+      if (msg.type === 'TAKE_CONTROL') {
+        return this.handleTAKE_CONTROL(connection, ws);
+      }
+
+      // Only the host device in control changes the run (#93); the others observe.
+      if (connection.controllerId !== ws.data.hostId) {
+        return refused('Another device is in control of the run. Take control to run it from this one.');
+      }
+
       switch (msg.type) {
         case 'UPDATE_RUN_STATUS':
           return await this.handleUPDATE_RUN_STATUS(connection, msg.status);
-        // #93 will accept this (like the other run controls) only from the controlling host.
         case 'UPDATE_SETTINGS':
           return await this.handleUPDATE_SETTINGS(connection, msg.settings);
         case 'SET_ACTIVE_ITEM':
@@ -843,7 +871,9 @@ export class WebSocketServer {
       },
       activeItem,
       languages,
-      awaySince: new Map()
+      awaySince: new Map(),
+      hosts: new Map(),
+      controllerId: null
     };
 
     this.eventConnections.set(eventId, connection);
@@ -1434,6 +1464,57 @@ export class WebSocketServer {
     );
     this.server?.publish(`${connection.eventId}:teams`, encode({ type: 'AWAY_TOTAL', awayMs: 0 }));
     this.notifyResults(connection);
+  }
+
+  // One controlling host (#93). The first host device to connect controls the run; while none does (the one in
+  // control disconnected), the next to connect takes it. Every host screen is told who controls it.
+  private hostConnected(connection: EventConnection, ws: ServerWebSocket<HostWebsocketData>) {
+    connection.hosts.set(ws.data.hostId, ws);
+
+    if (connection.controllerId === null) {
+      connection.controllerId = ws.data.hostId;
+      this.sendHostControl(connection);
+    } else {
+      this.sendHostControl(connection, ws);
+    }
+  }
+
+  // The device in control left: nobody controls the run until a host device takes control or connects.
+  private hostDisconnected(connection: EventConnection, ws: ServerWebSocket<HostWebsocketData>) {
+    connection.hosts.delete(ws.data.hostId);
+
+    if (connection.controllerId === ws.data.hostId) {
+      connection.controllerId = null;
+      this.sendHostControl(connection);
+    }
+  }
+
+  // Any host device may take control, e.g. when the one in control died (#93); that one becomes an observer.
+  private handleTAKE_CONTROL(connection: EventConnection, ws: ServerWebSocket<HostWebsocketData>): MessageResult {
+    if (connection.controllerId !== ws.data.hostId) {
+      connection.controllerId = ws.data.hostId;
+      this.sendHostControl(connection);
+      console.log('Host took control for event', connection.eventId, ws.data.session.user_id);
+    }
+
+    return { ok: true };
+  }
+
+  // HOST_CONTROL to one host screen, or to all of them: each gets its own id, so it knows if it's in control.
+  private sendHostControl(connection: EventConnection, only?: ServerWebSocket<HostWebsocketData>) {
+    const controllerWs = connection.controllerId ? connection.hosts.get(connection.controllerId) : undefined;
+    const controller = controllerWs
+      ? {
+          hostId: controllerWs.data.hostId,
+          userId: controllerWs.data.session.user_id,
+          name: controllerWs.data.name,
+          device: controllerWs.data.device
+        }
+      : null;
+
+    for (const hostWs of only ? [only] : connection.hosts.values()) {
+      hostWs.send(encode({ type: 'HOST_CONTROL', hostId: hostWs.data.hostId, controller }));
+    }
   }
 
   // The host says which item; the server builds it from the database (#95), with its answers (#54).

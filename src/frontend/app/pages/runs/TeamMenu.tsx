@@ -17,6 +17,8 @@ interface Props {
   children: ReactNode;
   // Away detection is on (#97): the menu shows the team's time away and can reset it.
   awayDetection: boolean;
+  // #93: on a device that doesn't control the run, the menu only shows the team and its join link.
+  readOnly: boolean;
 }
 
 // "Connected", "Reconnecting, last seen 20 s ago", "Offline since 10:42" (#48).
@@ -77,7 +79,7 @@ export function TeamAway({ team, awayDetection }: AwayProps) {
   );
 }
 
-export function TeamMenu({ team, children, awayDetection }: Props) {
+export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
   const valt = useRunValt();
   const popoverId = `team-menu-${team.id}`;
   const anchorName = `--team-menu-${team.id}`;
@@ -172,21 +174,21 @@ export function TeamMenu({ team, children, awayDetection }: Props) {
             Copy join link
           </button>
         </li>
-        <li className={team.hasDevice ? '' : 'menu-disabled'}>
-          <button onClick={handleRelease} disabled={!team.hasDevice}>
+        <li className={team.hasDevice && !readOnly ? '' : 'menu-disabled'}>
+          <button onClick={handleRelease} disabled={!team.hasDevice || readOnly}>
             <Icon name='signal-slash' className='size-4' />
             Release device
           </button>
         </li>
-        <li>
-          <button onClick={handleNewCode}>
+        <li className={readOnly ? 'menu-disabled' : ''}>
+          <button onClick={handleNewCode} disabled={readOnly}>
             <Icon name='key' className='size-4' />
             New code
           </button>
         </li>
         {awayDetection && (
-          <li className={team.awayMs ? '' : 'menu-disabled'}>
-            <button onClick={handleResetAway} disabled={!team.awayMs}>
+          <li className={team.awayMs && !readOnly ? '' : 'menu-disabled'}>
+            <button onClick={handleResetAway} disabled={!team.awayMs || readOnly}>
               <Icon name='arrow-path' className='size-4' />
               Reset time away
             </button>
