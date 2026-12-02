@@ -1,9 +1,8 @@
 // Shown while the host browses away from the live item (#24): what the presenter and teams see, its timer and
-// answers, and the controls that act on it.
+// answers. Its controls are on the live item: Back to live.
 import { useRunValt } from '@/frontend/app/pages/runs/runValt';
 import { Icon } from '@/frontend/components/Icon';
 import { secondsLeft, useServerNow } from '@/frontend/utils/serverClock';
-import { isQuestionGraded } from '@/grading';
 import type { ActiveItem } from '@/types';
 import type { Snapshot } from 'valtio';
 import { useSnapshot } from 'valtio';
@@ -21,15 +20,9 @@ const describe = (item: Snapshot<ActiveItem> | null) => {
 interface Props {
   // Browsing landed on the live item: still detached until Show this or Back to live.
   viewingLive: boolean;
-  onLock: () => void;
-  onUnlock: () => void;
-  onRemoveTimer: () => void;
-  onRestartTimer: () => void;
-  // #93: only the device in control of the run changes the live question; an observer just sees it.
-  canControl: boolean;
 }
 
-export const NotLiveBanner = ({ viewingLive, onLock, onUnlock, onRemoveTimer, onRestartTimer, canControl }: Props) => {
+export const NotLiveBanner = ({ viewingLive }: Props) => {
   const valt = useRunValt();
   const snap = useSnapshot(valt.store);
   const live = snap.run.activeItem;
@@ -52,8 +45,6 @@ export const NotLiveBanner = ({ viewingLive, onLock, onUnlock, onRemoveTimer, on
   }
 
   const answered = hasAnswers ? Object.values(live.answers).filter((answer) => answer.answerId != null).length : 0;
-  const graded = hasAnswers && isQuestionGraded(live.answers);
-  const hasTimer = prompt !== null && (prompt.endsAt !== null || prompt.pausedMs !== null);
 
   return (
     <div role='status' aria-label='Not live' className='alert alert-warning w-200 mb-4 flex flex-wrap'>
@@ -70,34 +61,6 @@ export const NotLiveBanner = ({ viewingLive, onLock, onUnlock, onRemoveTimer, on
           </div>
         )}
       </div>
-
-      {canControl && hasAnswers && !graded && (
-        <div className='flex flex-wrap gap-1'>
-          {live.locked ? (
-            <button className='btn btn-xs btn-outline' onClick={onUnlock}>
-              <Icon name='lock-open' className='size-3' />
-              Unlock live question
-            </button>
-          ) : (
-            <button className='btn btn-xs btn-outline' onClick={onLock}>
-              <Icon name='lock-closed' className='size-3' />
-              Lock live question
-            </button>
-          )}
-          {prompt && hasTimer && (
-            <button className='btn btn-xs btn-outline' onClick={onRemoveTimer}>
-              <Icon name='bell-slash' className='size-3' />
-              Remove live timer
-            </button>
-          )}
-          {prompt && (
-            <button className='btn btn-xs btn-outline' onClick={() => onRestartTimer()}>
-              <Icon name='arrow-path' className='size-3' />
-              Restart live timer
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 };

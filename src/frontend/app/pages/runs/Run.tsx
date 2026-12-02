@@ -317,16 +317,7 @@ export const Run = () => {
           <div ref={screenColumnRef} className='w-200'>
             {snap.initialized && hasQuestions && isConnected && <HostControl />}
 
-            {detached && (
-              <NotLiveBanner
-                viewingLive={viewingLive}
-                canControl={canControl}
-                onLock={handleLockQuestion}
-                onUnlock={handleUnlockQuestion}
-                onRemoveTimer={handleRemoveTimer}
-                onRestartTimer={handleRestartTimer}
-              />
-            )}
+            {detached && <NotLiveBanner viewingLive={viewingLive} />}
 
             {/* Nothing to run yet (#52): say what's missing instead of showing a run with no controls. */}
             {snap.initialized && !hasQuestions && (

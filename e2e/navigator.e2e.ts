@@ -51,7 +51,6 @@ test(
     await outline.getByRole('button', { name: 'Question 3', exact: true }).click();
     await expect(questionHeading(viewed, 3)).toBeVisible();
     await expect(notLive).toContainText('Browsing: teams are seeing Question 1, open for answers.');
-    await expect(notLive.getByRole('button', { name: 'Restart live timer' })).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).click();
     await expect(step(3, 'Open')).toHaveAttribute('aria-pressed', 'true');
     await expect(viewed.getByRole('timer')).toHaveAccessibleName(/^\d+ seconds$/);
