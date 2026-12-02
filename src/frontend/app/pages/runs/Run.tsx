@@ -1,15 +1,18 @@
+import { QUESTION_PHASES, sameItem } from '@/activeItems';
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { clearAnswersQuestion } from '@/frontend/app/clearQuestion';
 import { isQuestionGraded } from '@/grading';
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
-import { RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
+import { adjacentIndex, RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
+import { NotLiveBanner } from '@/frontend/app/pages/runs/NotLiveBanner';
+import { RunNavigator } from '@/frontend/app/pages/runs/RunNavigator';
 import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
 import { TeamAway, TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
 import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/ActiveItemScreen';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
-import { useEffect, useMemo, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import logo from '@/assets/PBE-logo_600px.png';
 import { useSnapshot } from 'valtio';
 import './Run.css';
@@ -114,7 +117,8 @@ const init = () => {
 
   // One question's answers (#96): the question can be edited again and teams can answer it afresh once unlocked.
   const handleClearQuestionAnswers = async () => {
-    const activeItem = valt.store.run.activeItem;
+    // The question this device is looking at: the live one, or any other while browsing (#24).
+    const activeItem = valt.store.detached ? valt.store.items[valt.store.currentIndex] : valt.store.run.activeItem;
 
     if (activeItem?.type !== 'question' || activeItem.phase === 'reading') {
       return;
@@ -172,6 +176,14 @@ const init = () => {
     valt.connect();
   };
 
+  const handleShowThis = async () => {
+    await valt.showThis();
+  };
+
+  const handleBackToLive = () => {
+    valt.backToLive();
+  };
+
   return {
     valt,
     handleStartEvent,
@@ -188,7 +200,9 @@ const init = () => {
     handleUnlockQuestion,
     handleRemoveTimer,
     handleRestartTimer,
-    handleReconnect
+    handleReconnect,
+    handleShowThis,
+    handleBackToLive
   };
 };
 
@@ -209,10 +223,14 @@ export const Run = () => {
     handleUnlockQuestion,
     handleRemoveTimer,
     handleRestartTimer,
-    handleReconnect
+    handleReconnect,
+    handleShowThis,
+    handleBackToLive
   } = useMemo(init, []);
 
   const snap = useSnapshot(valt.store);
+  // The screen and teams column, which the event outline lines up with (#24).
+  const screenColumnRef = useRef<HTMLDivElement>(null);
 
   // What Reset can still do (#26): questions to unlock and answers to erase.
   const { lockedCount, answerCount } = useMemo(() => {
@@ -244,6 +262,18 @@ export const Run = () => {
       ? Object.values(onScreen.answers).filter((answer) => answer.answerId != null).length
       : null;
 
+  // Browsing away from the live item (#24): the page shows the viewed item; live controls move to the banner.
+  const detached = snap.detached;
+  const browsed = snap.items[snap.currentIndex];
+  // Browsing can land on the live item and stay detached: the screen then shows it as it is live (its timer).
+  const viewingLive = !detached || (!!browsed && !!snap.run.activeItem && sameItem(browsed, snap.run.activeItem));
+  const viewed = viewingLive ? snap.run.activeItem : (browsed ?? null);
+  const viewedAnsweredCount =
+    viewed?.type === 'question' && viewed.phase !== 'reading'
+      ? Object.values(viewed.answers).filter((answer) => answer.answerId != null).length
+      : null;
+  const canShowThis = snap.run.status === 'in_progress' || snap.run.status === 'paused';
+
   const sortedTeams = useMemo(
     () =>
       Object.keys(snap.teams).sort((a, b) => {
@@ -259,8 +289,10 @@ export const Run = () => {
 
   const isConnected = snap.connectionState === 'connected';
   const hasQuestions = snap.items.some((item) => item.type === 'question');
-  const isFirstItem = snap.currentIndex === 0;
-  const isLastItem = snap.currentIndex === snap.items.length - 1;
+  // Browsing, Previous and Next stop only at the chosen steps (#24): the ends are where none is left.
+  const stepsForMoving = snap.detached ? snap.browseSteps : QUESTION_PHASES;
+  const isFirstItem = adjacentIndex(snap.items, snap.currentIndex, -1, stepsForMoving) === -1;
+  const isLastItem = adjacentIndex(snap.items, snap.currentIndex, 1, stepsForMoving) === -1;
   const isPrompting = snap.run.activeItem?.type === 'question' && snap.run.activeItem.phase === 'prompt';
   // Next is allowed once the time is up, straight away when the question has no timer, or any time when the host
   // allows Next before time is up (#23; the server checks it too).
@@ -274,7 +306,19 @@ export const Run = () => {
     <RunValtContext.Provider value={valt}>
       <div className='Run bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
         <div className='flex-1 overflow-auto p-8 pt-4 flex flex-wrap justify-center items-start gap-4'>
-          <div className='w-200'>
+          {snap.initialized && hasQuestions && <RunNavigator alignTo={screenColumnRef} />}
+
+          <div ref={screenColumnRef} className='w-200'>
+            {detached && (
+              <NotLiveBanner
+                viewingLive={viewingLive}
+                onLock={handleLockQuestion}
+                onUnlock={handleUnlockQuestion}
+                onRemoveTimer={handleRemoveTimer}
+                onRestartTimer={handleRestartTimer}
+              />
+            )}
+
             {/* Nothing to run yet (#52): say what's missing instead of showing a run with no controls. */}
             {snap.initialized && !hasQuestions && (
               <div role='alert' className='alert alert-info w-200 mb-4'>
@@ -300,14 +344,20 @@ export const Run = () => {
             )}
 
             {/* Current Slide */}
-            <div className='card shadow-md w-200 h-150 bg-primary relative flex items-center justify-center'>
+            <section
+              aria-label={detached ? 'Not live' : 'On screen'}
+              className={`card shadow-md w-200 h-150 bg-primary relative flex items-center justify-center ${
+                detached ? 'outline-[6px] outline-offset-4 outline-dashed outline-amber-700' : ''
+              }`}
+            >
               <img src={logo} className='opacity-10' />
               <ActiveItemScreen
-                activeItem={snap.run.activeItem}
+                activeItem={viewed}
                 languages={snap.languages}
-                runStatus={snap.run.status}
+                runStatus={viewingLive ? snap.run.status : 'in_progress'}
+                preview={!viewingLive}
               />
-            </div>
+            </section>
 
             {/* Team connection status */}
             <div
@@ -513,16 +563,16 @@ export const Run = () => {
                 </ul>
               </div>
             )}
-            {isConnected && snap.run.status === 'in_progress' && (
+            {isConnected && (detached || snap.run.status === 'in_progress') && (
               <button className='btn btn-neutral' disabled={isFirstItem} onClick={handlePreviousEvent}>
                 <Icon name='chevron-left' className='size-4' />
                 Previous
               </button>
             )}
-            {isConnected && snap.run.status === 'in_progress' && (
+            {isConnected && (detached || snap.run.status === 'in_progress') && (
               <button
                 className='btn btn-neutral'
-                disabled={isLastItem || (isPrompting && !isTimeUp)}
+                disabled={isLastItem || (!detached && isPrompting && !isTimeUp)}
                 onClick={handleNextEvent}
               >
                 Next
@@ -530,7 +580,25 @@ export const Run = () => {
               </button>
             )}
 
+            {isConnected && detached && (
+              <>
+                <button
+                  className='btn btn-primary'
+                  disabled={!canShowThis}
+                  title={canShowThis ? undefined : 'Start the run to show it'}
+                  onClick={handleShowThis}
+                >
+                  <Icon name='presentation-chart-bar' className='size-4' />
+                  Show this
+                </button>
+                <button className='btn btn-outline' onClick={handleBackToLive}>
+                  Back to live
+                </button>
+              </>
+            )}
+
             {isConnected &&
+              !detached &&
               snap.run.activeItem?.type === 'question' &&
               snap.run.activeItem.phase !== 'reading' &&
               !snap.run.activeItem.locked && (
@@ -545,6 +613,7 @@ export const Run = () => {
               )}
 
             {isConnected &&
+              !detached &&
               snap.run.activeItem?.type === 'question' &&
               snap.run.activeItem.phase !== 'reading' &&
               snap.run.activeItem.locked &&
@@ -559,7 +628,7 @@ export const Run = () => {
                 </button>
               )}
 
-            {isConnected && answeredCount !== null && answeredCount > 0 && (
+            {isConnected && viewedAnsweredCount !== null && viewedAnsweredCount > 0 && (
               <button
                 className='btn btn-outline tooltip tooltip-neutral font-normal border-error'
                 data-tip='Clear Answers'
@@ -598,6 +667,7 @@ export const Run = () => {
 
           <div className='flex gap-2'>
             {isConnected &&
+              !detached &&
               snap.run.activeItem &&
               snap.run.activeItem.type === 'question' &&
               snap.run.activeItem.phase === 'prompt' &&
@@ -614,6 +684,7 @@ export const Run = () => {
               )}
 
             {isConnected &&
+              !detached &&
               snap.run.activeItem &&
               snap.run.activeItem.type === 'question' &&
               snap.run.activeItem.phase === 'prompt' &&

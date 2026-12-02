@@ -5,12 +5,20 @@ import type { Snapshot } from 'valtio';
 
 interface Props {
   item: Snapshot<Extract<ActiveItem, { type: 'question'; phase: 'prompt' }>>;
+  // A host browsing away from the live item (#24): the question's full time, not running.
+  preview?: boolean;
 }
 
-export const QuestionPrompt = ({ item }: Props) => {
+export const QuestionPrompt = ({ item, preview = false }: Props) => {
   return (
     <div className='absolute inset-0 flex flex-col text-base-100 gap-8 px-10'>
-      <QuestionTimer active locked={item.locked} seconds={item.seconds} endsAt={item.endsAt} pausedMs={item.pausedMs} />
+      <QuestionTimer
+        active={!preview}
+        locked={item.locked}
+        seconds={item.seconds}
+        endsAt={item.endsAt}
+        pausedMs={item.pausedMs}
+      />
       <div className='flex items-center gap-10 mt-10'>
         <img src={logo} className='h-28' />
         <h1 className='text-5xl uppercase text-center font-serif'>Question #{item.number}</h1>

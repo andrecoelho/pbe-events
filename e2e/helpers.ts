@@ -15,7 +15,7 @@
 // test. Set its timers with `test.use({ eventOptions: { seconds: 3 } })`, its run settings (#23) with
 // `eventOptions: { settings: { autoLock: false } }`. Wait on what the page shows
 // (expect(...).toBeVisible()), never on fixed sleeps.
-import { test as base, expect, type Browser, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import type { TestEvent, TestEventOptions } from '../src/server/testing/testEvent';
 
@@ -177,7 +177,8 @@ export class RunHost {
 
   private async expectItem() {
     const item = this.item();
-    const page = this.page;
+    // The live screen, not the event outline beside it (#24), which repeats slide and question text.
+    const page = this.page.getByRole('region', { name: 'On screen' });
 
     if (item.kind === 'title') {
       await expect(page.getByRole('heading', { name: 'PATHFINDER BIBLE EXPERIENCE' })).toBeVisible();
@@ -188,7 +189,7 @@ export class RunHost {
     } else {
       await expect(questionHeading(page, item.number)).toBeVisible();
 
-      const restartTimer = page.getByRole('button', { name: 'Restart Timer' });
+      const restartTimer = this.page.getByRole('button', { name: 'Restart Timer' });
 
       if (item.phase === 'prompt') {
         await expect(restartTimer).toBeVisible();
@@ -203,7 +204,7 @@ export class RunHost {
 }
 
 // The "Question #N" heading the presenter, team and Run screens show in every phase of question `number`.
-export const questionHeading = (page: Page, number: number) =>
+export const questionHeading = (page: Page | Locator, number: number) =>
   page.getByRole('heading', { name: new RegExp(`^Question #${number}$`, 'i') });
 
 // The question timer on a screen ("3 seconds left", "Locked", "No time limit").

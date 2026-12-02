@@ -10,7 +10,9 @@
 //             Later staging runs keep the existing password unless SEED_DEMO_PASSWORD is set again.
 // The demo user is a super admin, so the admin page (/admin) can be tried and tested.
 import { sql } from 'bun';
-import { DEMO_QUESTIONS, DEMO_SLIDES, DEMO_TEAMS, insertDemoEvent } from '@/server/testing/demoEvent';
+import { DEMO_SLIDES, DEMO_TEAMS, insertDemoEvent } from '@/server/testing/demoEvent';
+
+const QUESTION_COUNT = 90;
 import { requireLocalDatabase, requireStagingTunnel } from './local-db';
 
 export const DEMO_EMAIL = 'demo@example.com';
@@ -49,10 +51,10 @@ await sql.begin(async (tx) => {
     INSERT INTO users (id, email, password, first_name, last_name, is_super_admin)
     VALUES (${userId}, ${DEMO_EMAIL}, ${passwordHash}, 'Demo', 'Organizer', true)
   `;
-  await insertDemoEvent(tx, { eventId, prefix: 'seed', ownerId: userId });
+  await insertDemoEvent(tx, { eventId, prefix: 'seed', ownerId: userId, questionCount: QUESTION_COUNT });
 });
 
 console.log(
-  `Seeded ${target}: ${DEMO_EMAIL} owns "Demo Event" (${DEMO_QUESTIONS.length} questions, ${DEMO_TEAMS.length} teams, ${DEMO_SLIDES.length} slides)`
+  `Seeded ${target}: ${DEMO_EMAIL} owns "Demo Event" (${QUESTION_COUNT} questions, ${DEMO_TEAMS.length} teams, ${DEMO_SLIDES.length} slides)`
 );
 await sql.end();

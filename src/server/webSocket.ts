@@ -1463,13 +1463,14 @@ export class WebSocketServer {
       return refused('Teams still have time to answer. Wait until the time is up, or allow Next before time is up.');
     }
 
-    // Auto-lock (#23): moving on from a question's answer locks it.
+    // Auto-lock (#23): moving the screen away from a question that was open for answers (its prompt or its answer)
+    // locks it, wherever it goes (#24: the host may jump to any item). Its own steps don't count.
     if (
       settings.autoLock &&
-      nextActiveItem?.type === 'question' &&
-      nextActiveItem.phase === 'reading' &&
       currentActiveItem?.type === 'question' &&
-      currentActiveItem.phase === 'answer'
+      currentActiveItem.phase !== 'reading' &&
+      !currentActiveItem.locked &&
+      (nextActiveItem?.type !== 'question' || nextActiveItem.id !== currentActiveItem.id)
     ) {
       await this.handleSET_QUESTION_LOCKED(connection, currentActiveItem.id, true);
     }

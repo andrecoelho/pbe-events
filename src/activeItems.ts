@@ -67,7 +67,13 @@ export function itemRef(item: ActiveItem): ActiveItemRef {
   return { type: 'question', id: item.id, phase: item.phase };
 }
 
-export function sameItem(a: ActiveItem, b: ActiveItem) {
+// What tells items apart; a Valtio snapshot of an item fits too.
+type ItemKey =
+  | { readonly type: 'title' }
+  | { readonly type: 'slide'; readonly number: number }
+  | { readonly type: 'question'; readonly id: string; readonly phase: QuestionPhase };
+
+export function sameItem(a: ItemKey, b: ItemKey) {
   if (a.type === 'question' && b.type === 'question') {
     return a.id === b.id && a.phase === b.phase;
   }

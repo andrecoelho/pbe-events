@@ -13,6 +13,8 @@ export const ActiveItemScreen = (props: {
   runStatus: 'not_started' | 'in_progress' | 'paused' | 'completed';
   languages: Snapshot<Record<string, { id: string; code: string; name: string }>>;
   activeItem: Snapshot<ActiveItem> | null;
+  // The Run page showing an item that isn't live (#24).
+  preview?: boolean;
 }) => {
   const activeItem = props.activeItem;
 
@@ -41,7 +43,7 @@ export const ActiveItemScreen = (props: {
   }
 
   if (activeItem?.type === 'question' && activeItem.phase === 'prompt') {
-    return <QuestionPrompt item={activeItem} />;
+    return <QuestionPrompt item={activeItem} preview={props.preview} />;
   }
 
   if (activeItem?.type === 'question' && activeItem.phase === 'answer') {

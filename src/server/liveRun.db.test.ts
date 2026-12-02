@@ -295,6 +295,43 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       expect((await sql`SELECT locked FROM questions WHERE id = ${q1}`)[0].locked).toBe(true);
     });
 
+    // The Run page's navigator (#24): the host jumps to any question or step.
+    test('a jump goes anywhere; leaving an open question locks it, and jumping back never unlocks it', async () => {
+      const { host, teams, event, show, openQuestion } = await open({ teams: 1 });
+      const [q1, q2, q3] = event.questionIds;
+      const locked = async (id: string) => (await sql`SELECT locked FROM questions WHERE id = ${id}`)[0].locked;
+
+      // Straight to question 2 open for answers: its full timer starts and the team can answer.
+      await openQuestion(2);
+      await teams[0]!.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q2!, 'prompt', (i) => 'endsAt' in i && i.endsAt !== null)
+      );
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+      expect(await locked(q1!)).toBe(false);
+
+      // Back to the title: question 2 locks.
+      await show({ type: 'title' });
+      await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q2 && m.locked);
+      expect(await locked(q2!)).toBe(true);
+
+      // Back to question 2 open for answers: still locked, no timer, answers refused.
+      await openQuestion(2);
+      const reopened = promptItem(host);
+      expect(reopened).toMatchObject({ locked: true, endsAt: null });
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Eleven' })).ok).toBe(false);
+
+      // A question's own steps don't lock it: question 3 open, then back to its reading.
+      await openQuestion(3);
+      await show({ type: 'question', id: q3!, phase: 'reading' });
+      expect(await locked(q3!)).toBe(false);
+
+      // Its answer, then a slide: locked.
+      await show({ type: 'question', id: q3!, phase: 'answer' });
+      await show({ type: 'slide', number: 1 });
+      await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q3 && m.locked);
+    });
+
     test('an edit to an unanswered question on screen reaches every screen; an answered one keeps its prompt', async () => {
       const { host, presenter, judge, teams, owner, event, openQuestion } = await open({ teams: 2 });
       const [q1] = event.questionIds;

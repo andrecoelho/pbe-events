@@ -6,7 +6,7 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import { itemRef, QUESTION_PHASES, questionItem, RUN_TITLE, sameItem } from '@/activeItems';
+import { itemRef, QUESTION_PHASES, questionItem, RUN_TITLE, sameItem, type QuestionPhase } from '@/activeItems';
 import { DEFAULT_RUN_SETTINGS, type RunSettings, type RunSettingsUpdate } from '@/runSettings';
 import type { ActiveItem, Grader, HostClientMessage, RunQuestion, ServerMessage } from '@/types';
 import { createContext, useContext } from 'react';
@@ -53,7 +53,13 @@ interface RunStore {
   settings: RunSettings;
   connectionState: WebSocketStatus;
   items: ActiveItem[];
+  // The item this device is looking at, as an index into `items`. Attached, it's the live item (what the presenter
+  // and teams see); detached (#24), the host browses without changing anything live. Local to this device.
   currentIndex: number;
+  detached: boolean;
+  // The question steps Previous and Next stop at while browsing (#24); the title and slides always count. Kept on
+  // this device.
+  browseSteps: QuestionPhase[];
   languages: Record<string, { id: string; code: string; name: string }>;
   teams: Record<string, TeamStatus>;
 }
@@ -76,6 +82,8 @@ export class RunValt {
       connectionState: 'init',
       items: [],
       currentIndex: -1,
+      detached: false,
+      browseSteps: loadBrowseSteps(),
       languages: {},
       teams: {}
     });
@@ -136,7 +144,10 @@ export class RunValt {
     const activeItem = response.run.activeItem;
     const index = activeItem ? items.findIndex((item) => sameItem(item, activeItem)) : -1;
 
-    this.store.currentIndex = index !== -1 ? index : 0;
+    if (!this.store.detached || this.store.currentIndex >= items.length) {
+      this.store.detached = false;
+      this.store.currentIndex = index !== -1 ? index : 0;
+    }
 
     return { ok: true } as const;
   };
@@ -246,16 +257,100 @@ export class RunValt {
     return await this.send({ type: 'UPDATE_SETTINGS', settings });
   };
 
+  // The live item's index in `items`, or -1 when nothing is on screen.
+  liveIndex = () => {
+    const live = this.store.run.activeItem;
+
+    return live ? this.store.items.findIndex((item) => sameItem(item, live)) : -1;
+  };
+
+  // Attached, Next and Previous move the live item one step; detached, only this device's view, stopping at the
+  // steps chosen in browseSteps (#24).
   next = async () => {
-    if (this.store.currentIndex < this.store.items.length - 1) {
-      await this.step(this.store.currentIndex + 1);
-    }
+    await this.move(1);
   };
 
   previous = () => {
-    if (this.store.currentIndex > 0) {
-      void this.step(this.store.currentIndex - 1);
+    void this.move(-1);
+  };
+
+  private move = async (direction: 1 | -1) => {
+    const { detached, items, currentIndex, browseSteps } = this.store;
+    const index = adjacentIndex(items, currentIndex, direction, detached ? browseSteps : QUESTION_PHASES);
+
+    if (index === -1) {
+      return;
     }
+
+    if (detached) {
+      this.view(index);
+    } else {
+      await this.step(index);
+    }
+  };
+
+  // Turns a step on or off for browsing; at least one stays on.
+  toggleBrowseStep = (phase: QuestionPhase) => {
+    const steps = this.store.browseSteps;
+
+    if (steps.includes(phase)) {
+      if (steps.length > 1) {
+        this.store.browseSteps = steps.filter((step) => step !== phase);
+      }
+    } else {
+      this.store.browseSteps = QUESTION_PHASES.filter((step) => step === phase || steps.includes(step));
+    }
+
+    localStorage.setItem(BROWSE_STEPS_KEY, JSON.stringify(this.store.browseSteps));
+  };
+
+  // Looks at item `index` without changing what the presenter and teams see (#24): detaches this device. It stays
+  // detached, even on the live item, until Show this or Back to live, so stepping through the live question while
+  // browsing never moves the event.
+  view = (index: number) => {
+    if (index < 0 || index >= this.store.items.length) {
+      return;
+    }
+
+    this.store.currentIndex = index;
+    this.store.detached = true;
+  };
+
+  // Question `number`'s reading step; false when the event has no such question.
+  goToQuestion = (number: number) => {
+    const index = this.store.items.findIndex(
+      (item) => item.type === 'question' && item.number === number && item.phase === 'reading'
+    );
+
+    if (index !== -1) {
+      this.view(index);
+    }
+
+    return index !== -1;
+  };
+
+  // Sends the viewed item live and attaches again. The server builds it from the database: a locked question stays
+  // locked, and one opened for answers starts its timer only when unlocked.
+  showThis = async () => {
+    // Already live: attach without sending it again (which would restart an open question's timer).
+    if (this.store.currentIndex === this.liveIndex()) {
+      this.store.detached = false;
+      return;
+    }
+
+    const result = await this.step(this.store.currentIndex);
+
+    if (result.ok) {
+      this.store.detached = false;
+    }
+  };
+
+  // Back to what the presenter and teams see, changing nothing live.
+  backToLive = () => {
+    const index = this.liveIndex();
+
+    this.store.detached = false;
+    this.store.currentIndex = index !== -1 ? index : 0;
   };
 
   // Shows item `index`; when the server refuses (the time isn't up yet, #23), the list stays where it was.
@@ -266,9 +361,11 @@ export class RunValt {
 
     const result = await this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[index]!) });
 
-    if (!result.ok && this.store.currentIndex === index) {
+    if (!result.ok && this.store.currentIndex === index && !this.store.detached) {
       this.store.currentIndex = from;
     }
+
+    return result;
   };
 
   removeTimer = async () => {
@@ -313,10 +410,11 @@ export class RunValt {
     this.store.run.activeItem = activeItem;
 
     if (activeItem) {
-      // The server may move on by itself (auto-advance, #23): Next and Previous step from what's on screen.
+      // The server may move on by itself (auto-advance, #23): Next and Previous step from what's on screen. Detached
+      // (#24), the view stays where the host is browsing until Show this or Back to live.
       const index = this.store.items.findIndex((item) => sameItem(item, activeItem));
 
-      if (index !== -1) {
+      if (index !== -1 && !this.store.detached) {
         this.store.currentIndex = index;
       }
 
@@ -427,6 +525,38 @@ export class RunValt {
       }
     }
   };
+}
+
+const BROWSE_STEPS_KEY = 'pbe.run.browseSteps';
+
+// Reading only, unless this device chose otherwise.
+function loadBrowseSteps(): QuestionPhase[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(BROWSE_STEPS_KEY) ?? 'null');
+    const steps = Array.isArray(saved) ? QUESTION_PHASES.filter((phase) => saved.includes(phase)) : [];
+
+    return steps.length > 0 ? steps : ['reading'];
+  } catch {
+    return ['reading'];
+  }
+}
+
+// The next item before or after `from` that's the title, a slide or a question step in `steps`; -1 when none.
+export function adjacentIndex(
+  items: readonly { type: string; phase?: string }[],
+  from: number,
+  direction: 1 | -1,
+  steps: readonly QuestionPhase[]
+) {
+  for (let index = from + direction; index >= 0 && index < items.length; index += direction) {
+    const item = items[index]!;
+
+    if (item.type !== 'question' || steps.includes(item.phase as QuestionPhase)) {
+      return index;
+    }
+  }
+
+  return -1;
 }
 
 export const RunValtContext = createContext<RunValt | null>(null);

@@ -89,12 +89,18 @@ export const DEMO_SLIDES = [
   '## Rules\n\n- Answer before the timer runs out\n- One answer per team'
 ];
 
+// `count` questions: the demo's five, repeated (the seeded Demo Event has 90, about a real event's size).
+export const demoQuestions = (count = DEMO_QUESTIONS.length) =>
+  Array.from({ length: count }, (_, i) => DEMO_QUESTIONS[i % DEMO_QUESTIONS.length]!);
+
 export type DemoEventOptions = {
   eventId: string;
   // Every other row's id starts with it: `${prefix}-lang-en`, `${prefix}-question-1`, `${prefix}-team-1`, …
   prefix: string;
   ownerId: string;
   name?: string;
+  // How many questions (default: the demo's five; more repeat them).
+  questionCount?: number;
   // Overrides every question's time limit (the tests use short timers).
   seconds?: number;
   // The run's settings (#23); the rest keep their defaults.
@@ -119,7 +125,7 @@ export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOpti
     `;
   }
 
-  for (const [i, question] of DEMO_QUESTIONS.entries()) {
+  for (const [i, question] of demoQuestions(options.questionCount).entries()) {
     const questionId = `${prefix}-question-${i + 1}`;
 
     // A TF question's answer lives on the question (#9); its translations carry none.
