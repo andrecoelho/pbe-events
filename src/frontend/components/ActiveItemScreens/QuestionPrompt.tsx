@@ -7,9 +7,11 @@ interface Props {
   item: Snapshot<Extract<ActiveItem, { type: 'question'; phase: 'prompt' }>>;
   // A host browsing away from the live item (#24): the question's full time, not running.
   preview?: boolean;
+  // 0 on plain red through the grace period instead of counting it up (the presenter).
+  hideGrace?: boolean;
 }
 
-export const QuestionPrompt = ({ item, preview = false }: Props) => {
+export const QuestionPrompt = ({ item, preview = false, hideGrace = false }: Props) => {
   return (
     <div className='absolute inset-0 flex flex-col text-base-100 gap-8 px-10'>
       <QuestionTimer
@@ -20,6 +22,7 @@ export const QuestionPrompt = ({ item, preview = false }: Props) => {
         pausedMs={item.pausedMs}
         gracePeriod={item.gracePeriod}
         isTimeUp={item.isTimeUp}
+        hideGrace={hideGrace}
       />
       <div className='flex items-center gap-10 mt-10'>
         <img src={logo} className='h-28' />

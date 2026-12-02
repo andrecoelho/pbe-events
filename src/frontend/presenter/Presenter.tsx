@@ -67,6 +67,7 @@ export const Presenter = () => {
           languages={snap.languages}
           runStatus={snap.runStatus}
           pause={snap.pause}
+          hideGrace
         />
         {snap.connectionState !== 'connected' && (
           <div className='absolute bottom-2 left-2'>

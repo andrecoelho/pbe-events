@@ -16,7 +16,7 @@ import {
   type UnsentAbsence
 } from '@/frontend/team/awayStorage';
 import { serverNow } from '@/frontend/utils/serverClock';
-import type { ActiveItem, AwayAbsence, ServerMessage, TeamClientMessage } from '@/types';
+import type { ActiveItem, ServerMessage, TeamClientMessage } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 
@@ -46,7 +46,7 @@ interface TeamStore {
   connectionState: WebSocketStatus;
   // Away detection (#97): whether it's on, its grace period (seconds), the team's counted time away (ms), and the
   // last absence that counted, shown once the page is back until dismissed.
-  away: { enabled: boolean; gracePeriod: number; awayMs: number; notice: AwayAbsence | null };
+  away: { enabled: boolean; gracePeriod: number; awayMs: number };
 }
 
 // An open absence ends now (#97). Measured on this device's clock from when it started, since a page that just loaded
@@ -92,7 +92,7 @@ export class TeamValt {
       runStatus: 'not_started',
       pause: { message: DEFAULT_PAUSE_MESSAGE, endsAt: null, pausedMs: null, replaced: false },
       connectionState: 'init',
-      away: { enabled: false, gracePeriod: 0, awayMs: 0, notice: null }
+      away: { enabled: false, gracePeriod: 0, awayMs: 0 }
     });
   }
 
@@ -192,10 +192,6 @@ export class TeamValt {
     }
   }
 
-  dismissAwayNotice = () => {
-    this.store.away.notice = null;
-  };
-
   connect = () => {
     this.store.errorMessage = undefined;
 
@@ -289,22 +285,10 @@ export class TeamValt {
         this.store.away.enabled = message.enabled;
         this.store.away.gracePeriod = message.gracePeriod;
         this.restoreAbsences();
-
-        if (!message.enabled) {
-          this.store.away.notice = null;
-        }
-
         this.checkAway();
         break;
       case 'AWAY_TOTAL':
         this.store.away.awayMs = message.awayMs;
-
-        if (message.absence && message.absence.countedMs > 0) {
-          this.store.away.notice = message.absence;
-        } else if (message.awayMs === 0) {
-          this.store.away.notice = null;
-        }
-
         break;
     }
   };

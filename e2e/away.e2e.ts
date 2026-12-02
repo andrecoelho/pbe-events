@@ -40,8 +40,8 @@ test(
     await setHidden(eagles, false);
     await expect(host.page.getByTitle('Away from the app now')).toHaveCount(0);
     await expect(host.page.getByTitle(/^Time away from the app detected/)).toHaveText(/^0:0[1-9]$/);
-    await expect(eagles.getByRole('status')).toHaveText(/^You were away \d+ s; \d+ s counted \(1 s grace\)\.$/);
     await expect(eagles.getByText(/^Time away: [1-9] s$/)).toBeVisible();
+    await expect(eagles.getByText(/^You were away/)).toHaveCount(0);
   }
 );
 
@@ -83,10 +83,7 @@ test(
     await setHidden(eagles, false);
     await eagles.context().setOffline(false);
 
-    const notice = eagles.getByRole('status');
-    await expect(notice).toHaveText(/^You were away \d+ s; [3-9] s counted \(1 s grace\)\.$/);
-    const counted = (await notice.textContent())!.match(/; (\d+) s counted/)![1];
-    await expect(eagles.getByText(`Time away: ${counted} s`, { exact: true })).toBeVisible();
+    await expect(eagles.getByText(/^Time away: [3-9] s$/)).toBeVisible();
   }
 );
 
@@ -98,8 +95,8 @@ test.describe('an absence survives the team page going away', () => {
   };
 
   const expectCounted = async (eagles: Page) => {
-    await expect(eagles.getByRole('status')).toHaveText(/^You were away \d+ s; [1-9]\d* s counted \(1 s grace\)\.$/);
     await expect(eagles.getByText(/^Time away: [1-9]\d* s$/)).toBeVisible();
+    await expect(eagles.getByText(/^You were away/)).toHaveCount(0);
   };
 
   test('a search typed in the team page’s own tab, then Back', { tag: '@team' }, async ({ browser, event }) => {

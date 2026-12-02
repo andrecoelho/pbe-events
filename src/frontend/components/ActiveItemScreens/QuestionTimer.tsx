@@ -12,6 +12,8 @@ interface Props {
   // Seconds after `endsAt` that answers are still taken, and whether the server has said they're over (#21).
   gracePeriod?: number;
   isTimeUp?: boolean;
+  // The team page and presenter show 0 on plain red through the grace period instead of counting it up.
+  hideGrace?: boolean;
 }
 
 const RED = 'from-orange-500 via-red-500 to-rose-600';
@@ -27,7 +29,8 @@ export const QuestionTimer = ({
   endsAt = null,
   pausedMs = null,
   gracePeriod = 0,
-  isTimeUp = false
+  isTimeUp = false,
+  hideGrace = false
 }: Props) => {
   const now = useServerNow(active && !locked && !isTimeUp && endsAt !== null);
   const hasStartTime = endsAt !== null || pausedMs !== null;
@@ -57,6 +60,10 @@ export const QuestionTimer = ({
     gradientClass = RED;
     timerContent = <Icon name='clock-slash' className='size-10 text-base-100' />;
     label = 'Time is up';
+  } else if (inGrace && hideGrace) {
+    gradientClass = RED;
+    timerContent = 0;
+    label = '0 seconds left';
   } else if (inGrace) {
     const graceSeconds = Math.min(Math.floor(overMs / 1000), gracePeriod);
 

@@ -1,5 +1,5 @@
 // The question timer (#21): pausing, restarting at a custom value and ending it from the Run page's timer buttons, then the grace
-// period counting up (striped) and the time-up icon, on the presenter and the team page.
+// period (0 on plain red, no count-up, on the presenter and the team page) and the time-up icon.
 import { expect, joinAsTeam, openPresenter, openRunPage, RunHost, test, timer } from './helpers';
 
 test.use({ eventOptions: { seconds: 30, gracePeriod: 3 } });
@@ -34,10 +34,14 @@ test(
     await host.page.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(host.page.getByRole('form', { name: 'Custom time' })).toBeHidden();
 
-    // Past the second: the grace period counts up on striped red, then the time-up icon on plain red.
+    // Past the second: 0 on plain red through the grace period (the Run page alone counts it up), then the time-up
+    // icon on plain red.
+    await expect(timer(host.page)).toHaveAccessibleName(/^Grace period: [0-2] of 3 seconds$/);
     for (const page of screens) {
-      await expect(timer(page)).toHaveAccessibleName(/^Grace period: [0-2] of 3 seconds$/);
-      await expect(timer(page).getByTestId('grace-stripes')).toBeVisible();
+      await expect(timer(page)).toHaveAccessibleName('0 seconds left');
+      await expect(timer(page)).toHaveText('0');
+      await expect(timer(page)).toHaveClass(/from-orange-500 via-red-500/);
+      await expect(timer(page).getByTestId('grace-stripes')).toHaveCount(0);
     }
     for (const page of screens) {
       await expect(timer(page)).toHaveAccessibleName('Time is up');

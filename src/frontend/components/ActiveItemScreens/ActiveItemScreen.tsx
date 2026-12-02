@@ -15,6 +15,8 @@ export const ActiveItemScreen = (props: {
   pause: Snapshot<RunPause>;
   // The Run page showing an item that isn't live (#24).
   preview?: boolean;
+  // The presenter shows 0 on plain red through the grace period; only the Run page counts it up.
+  hideGrace?: boolean;
 }) => {
   const activeItem = props.activeItem;
 
@@ -40,7 +42,7 @@ export const ActiveItemScreen = (props: {
   }
 
   if (activeItem?.type === 'question' && activeItem.phase === 'prompt') {
-    return <QuestionPrompt item={activeItem} preview={props.preview} />;
+    return <QuestionPrompt item={activeItem} preview={props.preview} hideGrace={props.hideGrace} />;
   }
 
   if (activeItem?.type === 'question' && activeItem.phase === 'answer') {

@@ -251,6 +251,7 @@ export const TeamQuestionPrompt = () => {
         pausedMs={activeItem.pausedMs}
         gracePeriod={activeItem.gracePeriod}
         isTimeUp={activeItem.isTimeUp}
+        hideGrace
       />
       <div className='flex items-center gap-10 mt-10'>
         <img src={logo} className='h-28' />
