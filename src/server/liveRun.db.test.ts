@@ -591,6 +591,100 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
 
       await show(null);
     });
+
+    test('the host can restart the timer at a custom value (#21)', async () => {
+      const { host, presenter, teams, event, openQuestion } = await open({ teams: 1, seconds: 30, gracePeriod: 1 });
+      const [q1] = event.questionIds;
+
+      await openQuestion(1);
+
+      // Out of range or not a whole number: refused, and the timer is untouched.
+      const { endsAt: fullEndsAt } = promptItem(host);
+      for (const seconds of [0, 3601, 1.5]) {
+        expect((await host.send({ type: 'START_TIMER', seconds })).ok).toBe(false);
+      }
+      expect(promptItem(host).endsAt).toBe(fullEndsAt);
+
+      // 1 second instead of 30: every screen gets the new deadline, with the run's grace period.
+      const before = Date.now();
+      await host.ok({ type: 'START_TIMER', seconds: 1 });
+      const { endsAt, gracePeriod } = promptItem(host);
+      expect(endsAt).toBeGreaterThanOrEqual(before + 1000);
+      expect(endsAt).toBeLessThanOrEqual(Date.now() + 1000);
+      expect(gracePeriod).toBe(1);
+      await presenter.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'endsAt' in i && i.endsAt === endsAt)
+      );
+
+      // Answers are taken past the new deadline, within the grace period, then refused once it's over.
+      await Bun.sleep(endsAt! - Date.now() + 100);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+      await teams[0]!.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'isTimeUp' in i && i.isTimeUp),
+        3000
+      );
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Later' })).ok).toBe(false);
+
+      // A restart at a custom value after time-up opens it again.
+      await host.ok({ type: 'START_TIMER', seconds: 20 });
+      expect(promptItem(host)).toMatchObject({ isTimeUp: false });
+      expect(promptItem(host).endsAt).toBeGreaterThan(Date.now() + 19000);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Again' })).ok).toBe(true);
+    });
+  });
+
+  describe('pausing the timer only (#21)', () => {
+    test('the host pauses and resumes the countdown; the run’s pause and resume leave it paused', async () => {
+      const { host, presenter, teams, event, openQuestion } = await open({ teams: 1, seconds: 30, gracePeriod: 1 });
+      const [q1] = event.questionIds;
+
+      // Nothing to pause or resume before a question is open.
+      expect((await host.send({ type: 'PAUSE_TIMER' })).ok).toBe(false);
+
+      await openQuestion(1);
+      expect((await host.send({ type: 'RESUME_TIMER' })).ok).toBe(false);
+
+      // Paused: the time left is kept, every screen gets it, and answers are still taken.
+      await host.ok({ type: 'PAUSE_TIMER' });
+      const paused = promptItem(host);
+      expect(paused).toMatchObject({ endsAt: null, timerPaused: true, isTimeUp: false });
+      expect(paused.pausedMs).toBeGreaterThan(28000);
+      expect(paused.pausedMs).toBeLessThanOrEqual(30000);
+      await presenter.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'timerPaused' in i && !!i.timerPaused)
+      );
+      expect((await host.send({ type: 'PAUSE_TIMER' })).ok).toBe(false);
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+
+      // Pausing and resuming the run doesn't restart it.
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'paused' });
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      expect(promptItem(host)).toMatchObject({ endsAt: null, pausedMs: paused.pausedMs, timerPaused: true });
+
+      // Resumed: a new deadline the time left from now.
+      const before = Date.now();
+      await host.ok({ type: 'RESUME_TIMER' });
+      const resumed = promptItem(host);
+      expect(resumed).toMatchObject({ pausedMs: null, timerPaused: false });
+      expect(resumed.endsAt).toBeGreaterThanOrEqual(before + paused.pausedMs!);
+      expect(resumed.endsAt).toBeLessThanOrEqual(Date.now() + paused.pausedMs!);
+
+      // Resumed while the run is paused: it waits for the run.
+      await host.ok({ type: 'PAUSE_TIMER' });
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'paused' });
+      await host.ok({ type: 'RESUME_TIMER' });
+      expect(promptItem(host)).toMatchObject({ endsAt: null, timerPaused: false });
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      expect(promptItem(host).endsAt).toBeGreaterThan(Date.now() + 25000);
+
+      // Once the countdown reaches 0, the grace period can't be paused.
+      await host.ok({ type: 'START_TIMER', seconds: 1 });
+      await Bun.sleep(promptItem(host).endsAt! - Date.now() + 50);
+      expect((await host.send({ type: 'PAUSE_TIMER' })).ok).toBe(false);
+    });
   });
 
   describe('settings (#23)', () => {

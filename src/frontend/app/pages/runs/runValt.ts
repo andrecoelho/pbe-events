@@ -415,8 +415,18 @@ export class RunValt {
     await this.send({ type: 'REMOVE_TIMER' });
   };
 
-  startTimer = async () => {
-    await this.send({ type: 'START_TIMER' });
+  // The countdown only, not the run (#21).
+  pauseTimer = async () => {
+    await this.send({ type: 'PAUSE_TIMER' });
+  };
+
+  resumeTimer = async () => {
+    await this.send({ type: 'RESUME_TIMER' });
+  };
+
+  // At the question's full time, or at `seconds` (#21).
+  startTimer = async (seconds?: number) => {
+    await this.send(seconds === undefined ? { type: 'START_TIMER' } : { type: 'START_TIMER', seconds });
   };
 
   // Sends a host action; when the server refuses it (or the connection is down), says why in a toast.

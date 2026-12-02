@@ -66,6 +66,8 @@ describe.skipIf(!hasLocalDatabase)('live run: hosts', () => {
       { type: 'SET_QUESTION_LOCKED', questionId, locked: true },
       { type: 'START_TIMER' },
       { type: 'REMOVE_TIMER' },
+      { type: 'PAUSE_TIMER' },
+      { type: 'RESUME_TIMER' },
       { type: 'RELEASE_TEAM_DEVICE', teamId },
       { type: 'RENEW_JOIN_CODE', teamId },
       { type: 'RESET_AWAY', teamId }

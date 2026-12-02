@@ -18,6 +18,8 @@ export const QuestionPrompt = ({ item, preview = false }: Props) => {
         seconds={item.seconds}
         endsAt={item.endsAt}
         pausedMs={item.pausedMs}
+        gracePeriod={item.gracePeriod}
+        isTimeUp={item.isTimeUp}
       />
       <div className='flex items-center gap-10 mt-10'>
         <img src={logo} className='h-28' />

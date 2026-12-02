@@ -757,9 +757,13 @@ export class WebSocketServer {
         case 'SET_QUESTION_LOCKED':
           return await this.handleSET_QUESTION_LOCKED(connection, msg.questionId, msg.locked);
         case 'START_TIMER':
-          return await this.handleSTART_TIMER(connection);
+          return await this.handleSTART_TIMER(connection, msg.seconds);
         case 'REMOVE_TIMER':
           return await this.handleREMOVE_TIMER(connection);
+        case 'PAUSE_TIMER':
+          return await this.handlePAUSE_TIMER(connection);
+        case 'RESUME_TIMER':
+          return await this.handleRESUME_TIMER(connection);
         case 'RELEASE_TEAM_DEVICE':
           return await this.handleRELEASE_TEAM_DEVICE(connection, msg.teamId);
         case 'RENEW_JOIN_CODE':
@@ -1088,16 +1092,17 @@ export class WebSocketServer {
     }
   }
 
-  // Starts (or restarts) the prompt's full time, with the run's grace period. While the run is paused it waits,
-  // paused, with its full time.
-  private startTimer(connection: EventConnection, item: PromptItem): void {
-    const ms = item.seconds * 1000;
+  // Starts (or restarts) the prompt's full time, or `seconds` (#21), with the run's grace period. While the run is
+  // paused it waits, paused, with that time.
+  private startTimer(connection: EventConnection, item: PromptItem, seconds = item.seconds): void {
+    const ms = seconds * 1000;
     const paused = connection.run.status === 'paused';
 
     item.endsAt = paused ? null : Date.now() + ms;
     item.pausedMs = paused ? ms : null;
     item.gracePeriod = connection.run.settings.gracePeriod;
     item.isTimeUp = false;
+    item.timerPaused = false;
   }
 
   // Whether the open question's time (and grace period) is still running.
@@ -1109,7 +1114,8 @@ export class WebSocketServer {
   private async pauseOrResumeTimer(connection: EventConnection, status: RunStatus): Promise<void> {
     const item = this.promptItem(connection);
 
-    if (!item || item.isTimeUp) {
+    // A timer the host paused on its own (#21) stays paused until they resume it.
+    if (!item || item.isTimeUp || item.timerPaused) {
       return;
     }
 
@@ -1637,14 +1643,14 @@ export class WebSocketServer {
     }
   }
 
-  private async handleSTART_TIMER(connection: EventConnection): Promise<MessageResult | void> {
+  private async handleSTART_TIMER(connection: EventConnection, seconds?: number): Promise<MessageResult | void> {
     const item = this.promptItem(connection);
 
     if (!item) {
       return refused('The timer only runs while a question is open for answers.');
     }
 
-    this.startTimer(connection, item);
+    this.startTimer(connection, item, seconds);
     await this.saveActiveItem(connection, item);
     this.scheduleTimeUp(connection);
     this.broadcastActiveItemToAll(connection);
@@ -1662,7 +1668,57 @@ export class WebSocketServer {
     item.endsAt = null;
     item.pausedMs = null;
     item.isTimeUp = false;
+    item.timerPaused = false;
     await this.saveActiveItem(connection, item);
+    this.broadcastActiveItemToAll(connection);
+  }
+
+  // Pauses the open question's countdown only (#21), keeping the time left. Not once the countdown has reached 0:
+  // the grace period runs on.
+  private async handlePAUSE_TIMER(connection: EventConnection): Promise<MessageResult | void> {
+    const item = this.promptItem(connection);
+
+    if (!item || !this.isTimeRunning(item)) {
+      return refused('No timer is running.');
+    }
+
+    if (item.timerPaused) {
+      return refused('The timer is already paused.');
+    }
+
+    if (item.endsAt !== null) {
+      if (item.endsAt <= Date.now()) {
+        return refused('The time is up; the grace period can’t be paused.');
+      }
+
+      item.pausedMs = item.endsAt - Date.now();
+      item.endsAt = null;
+    }
+
+    item.timerPaused = true;
+    await this.saveActiveItem(connection, item);
+    this.scheduleTimeUp(connection);
+    this.broadcastActiveItemToAll(connection);
+  }
+
+  // Resumes a timer the host paused (#21): every page gets the same new deadline. While the run is paused, it stays
+  // paused with the run and resumes with it.
+  private async handleRESUME_TIMER(connection: EventConnection): Promise<MessageResult | void> {
+    const item = this.promptItem(connection);
+
+    if (!item?.timerPaused) {
+      return refused('The timer isn’t paused.');
+    }
+
+    item.timerPaused = false;
+
+    if (connection.run.status !== 'paused' && item.pausedMs !== null) {
+      item.endsAt = Date.now() + item.pausedMs;
+      item.pausedMs = null;
+    }
+
+    await this.saveActiveItem(connection, item);
+    this.scheduleTimeUp(connection);
     this.broadcastActiveItemToAll(connection);
   }
 

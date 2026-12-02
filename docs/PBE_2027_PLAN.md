@@ -162,7 +162,7 @@ Replanned Nov 30 (details in the issues). In order:
 - [x] #97 Away detection: the host sees a team leave its tab at once; time beyond the grace period, for every absence, adds to the team's total, shown to the host and the team; the host can reset a team's counter. Network drops never count: only a hidden or unfocused page is away. On/off and grace period in #23.
 - [x] #24 Navigator (an outline list, "Go to question n") and detach: browse any question or step without changing the presenter or teams, then Show this or Back to live. Jumps land on reading, never unlock, and the host keeps control.
 - [x] #93 One controlling host; other host devices observe (follow live or browse detached) and can Take control. Settings and away resets are controller-only.
-- [ ] #21 Grace period countdown, restart the timer at a custom value (auto-advance moved to #23).
+- [x] #21 Grace period countdown, restart the timer at a custom value (auto-advance moved to #23).
 - [ ] #25 Pause also pauses the timer, with a synchronized resume; pause slide with editable text.
 - [ ] #94 Results: a live screen to project (or a Results item on the presenter), reveal/freeze, and a clearer chart.
 - → #101 Dropdowns in grid tables (listed under Phase 5): before #28, which reuses it as a multi-select.

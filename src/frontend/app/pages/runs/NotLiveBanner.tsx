@@ -91,7 +91,7 @@ export const NotLiveBanner = ({ viewingLive, onLock, onUnlock, onRemoveTimer, on
             </button>
           )}
           {prompt && (
-            <button className='btn btn-xs btn-outline' onClick={onRestartTimer}>
+            <button className='btn btn-xs btn-outline' onClick={() => onRestartTimer()}>
               <Icon name='arrow-path' className='size-3' />
               Restart live timer
             </button>

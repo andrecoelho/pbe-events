@@ -8,6 +8,7 @@ import { HostControl } from '@/frontend/app/pages/runs/HostControl';
 import { NotLiveBanner } from '@/frontend/app/pages/runs/NotLiveBanner';
 import { RunNavigator } from '@/frontend/app/pages/runs/RunNavigator';
 import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
+import { TimerControls } from '@/frontend/app/pages/runs/TimerControls';
 import { TeamAway, TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
 import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/ActiveItemScreen';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
@@ -169,8 +170,8 @@ const init = () => {
     valt.removeTimer();
   };
 
-  const handleRestartTimer = async () => {
-    valt.startTimer();
+  const handleRestartTimer = async (seconds?: number) => {
+    valt.startTimer(seconds);
   };
 
   const handleReconnect = () => {
@@ -500,7 +501,11 @@ export const Run = () => {
               </div>
               <div className='flex items-center gap-2'>
                 <Icon name='key' className='size-4' />
-                <span>Click a team for its join code, or to release its device</span>
+                <span>
+                  Click a team for its join code,
+                  <br />
+                  or to release its device
+                </span>
               </div>
             </div>
           </div>
@@ -697,14 +702,17 @@ export const Run = () => {
               snap.run.activeItem.type === 'question' &&
               snap.run.activeItem.phase === 'prompt' &&
               !isQuestionGraded(snap.run.activeItem.answers) && (
-                <button
-                  className='btn btn-outline tooltip tooltip-neutral font-normal border-sky-600'
-                  data-tip='Restart Timer'
-                  aria-label='Restart Timer'
-                  onClick={handleRestartTimer}
-                >
-                  <Icon name='clock' variant='solid' className='size-6 text-sky-600' />
-                </button>
+                <TimerControls
+                  seconds={snap.run.activeItem.seconds}
+                  canPause={
+                    !snap.run.activeItem.isTimeUp &&
+                    (snap.run.activeItem.endsAt !== null || snap.run.activeItem.pausedMs !== null)
+                  }
+                  paused={!!snap.run.activeItem.timerPaused}
+                  onPause={valt.pauseTimer}
+                  onResume={valt.resumeTimer}
+                  onRestart={handleRestartTimer}
+                />
               )}
           </div>
         </footer>

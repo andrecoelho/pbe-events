@@ -83,6 +83,9 @@ export type ActiveItem =
       gracePeriod: number;
       // Set by the server once the time and the grace period have passed; answers are refused from then on.
       isTimeUp: boolean;
+      // The host paused the timer itself (#21), apart from the run: it keeps `pausedMs` until RESUME_TIMER, even when
+      // the run is paused and resumed meanwhile. Answers are still taken.
+      timerPaused?: boolean;
       translations: Array<{ languageCode: string; prompt: string }>;
       answers: Record<string, RunAnswer>; // by team id
     }
@@ -204,8 +207,12 @@ export type HostClientMessage =
   // Which item to show (#95); the server builds it from the database, with its timer (#47) and answers (#54).
   | { type: 'SET_ACTIVE_ITEM'; item: ActiveItemRef | null }
   | { type: 'SET_QUESTION_LOCKED'; questionId: string; locked: boolean }
-  | { type: 'START_TIMER' }
+  // Restarts the open question's timer at its full time, or at `seconds` (1–3600, #21).
+  | { type: 'START_TIMER'; seconds?: number }
   | { type: 'REMOVE_TIMER' }
+  // Pauses / resumes the open question's countdown only (#21); the run's status doesn't change.
+  | { type: 'PAUSE_TIMER' }
+  | { type: 'RESUME_TIMER' }
   | { type: 'RELEASE_TEAM_DEVICE'; teamId: string }
   | { type: 'RENEW_JOIN_CODE'; teamId: string }
   // Sets the team's counted time away back to 0 (#97).
