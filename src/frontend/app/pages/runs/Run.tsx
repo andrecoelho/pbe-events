@@ -6,7 +6,7 @@ import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
 import { adjacentIndex, isInControl, RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
 import { HostControl } from '@/frontend/app/pages/runs/HostControl';
 import { NotLiveBanner } from '@/frontend/app/pages/runs/NotLiveBanner';
-import { RunNavigator } from '@/frontend/app/pages/runs/RunNavigator';
+import { LOCKED_COLOR, RunNavigator, UNLOCKED_COLOR } from '@/frontend/app/pages/runs/RunNavigator';
 import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
 import { TimerControls } from '@/frontend/app/pages/runs/TimerControls';
 import { TeamAway, TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
@@ -607,12 +607,12 @@ export const Run = () => {
               snap.run.activeItem.phase !== 'reading' &&
               !snap.run.activeItem.locked && (
                 <button
-                  className='btn btn-outline tooltip tooltip-neutral font-normal border-amber-600'
+                  className={`btn tooltip tooltip-neutral font-normal ${UNLOCKED_COLOR}`}
                   data-tip='Lock Question'
                   aria-label='Lock Question'
                   onClick={handleLockQuestion}
                 >
-                  <Icon name='lock-open' variant='solid' className='size-6 text-amber-600' />
+                  <Icon name='lock-open' variant='solid' className='size-6' />
                 </button>
               )}
 
@@ -623,12 +623,12 @@ export const Run = () => {
               snap.run.activeItem.locked &&
               !isQuestionGraded(snap.run.activeItem.answers) && (
                 <button
-                  className='btn btn-outline tooltip tooltip-neutral font-normal border-indigo-400'
+                  className={`btn tooltip tooltip-neutral font-normal ${LOCKED_COLOR}`}
                   data-tip='Unlock Question'
                   aria-label='Unlock Question'
                   onClick={handleUnlockQuestion}
                 >
-                  <Icon name='lock-closed' variant='solid' className='size-6 text-indigo-400' />
+                  <Icon name='lock-closed' variant='solid' className='size-6' />
                 </button>
               )}
 

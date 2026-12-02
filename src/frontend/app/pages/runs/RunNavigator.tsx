@@ -26,6 +26,13 @@ const STEP_COLORS: Record<QuestionPhase, string> = {
   answer: 'bg-violet-100 text-violet-900 border-violet-500'
 };
 
+// A locked question's Unlock button, in the step buttons' style (the Run page's own Unlock button matches), and the
+// grey lock an observer sees (#93).
+export const LOCKED_COLOR = 'bg-red-100 text-red-900 border-red-500';
+// An unlocked question's Lock button (the Run page's own Lock button matches).
+export const UNLOCKED_COLOR = 'bg-amber-100 text-amber-900 border-amber-600';
+const LOCKED_COLOR_OBSERVER = 'bg-gray-100 text-gray-800 border-gray-500';
+
 // The first line of a slide or prompt, without Markdown marks (blanks stay), for a one-line excerpt.
 // The texts in the outline scroll sideways together (a trackpad, or Shift + wheel), like one column: each row's number,
 // type, badges and buttons stay put. The offset is a CSS variable on the list, so scrolling doesn't re-render it.
@@ -300,13 +307,14 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
               const isLive = liveQuestionId === item.id;
               const isViewedQuestion = viewedQuestionId === item.id;
               const locked = answers?.locked ?? false;
+              const hasStatus = graded || answered > 0;
+              const canLock = canControl && answers !== null;
               const lockLabel = `${locked ? 'Unlock' : 'Lock'} question ${item.number}`;
 
               return (
                 <li key={item.id} data-row={item.id}>
                   {/* The row's button holds the number, type and text; the text scrolls sideways with every other row's.
-                      The step buttons float over this row's text and status icons, just left of its Lock / Unlock
-                      button, while the pointer is on the row (or keyboard focus is in it); they take no room. */}
+                      Its actions float over the right end of the text and take no room. */}
                   <div
                     className={`group flex w-full min-w-0 cursor-pointer items-center gap-1 ${rowClass(isLive, isViewedQuestion)}`}
                     onClick={() => valt.view(index)}
@@ -329,24 +337,32 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
                         </span>
                       </span>
                     </button>
-                    <span className='flex shrink-0 items-center gap-1'>
-                      {graded && (
-                        <span className='shrink-0 text-success' title='Graded'>
-                          <Icon name='check' className='size-3' />
-                          <span className='sr-only'>graded</span>
-                        </span>
-                      )}
-                      {answered > 0 && (
-                        <span className='badge badge-neutral badge-xs shrink-0' title={`${answered} answered`}>
-                          {answered}
-                          <span className='sr-only'> answered</span>
-                        </span>
-                      )}
-                      {/* The row's actions, always last so they line up down the list: the step buttons (shown while
-                          the pointer is on the row) and Lock / Unlock. Unlock stays shown on a locked row: it's the
-                          lock indicator too. Only the device in control can use it (#93). */}
-                      <span data-outline-actions className='relative flex shrink-0'>
-                        <span className='invisible absolute right-full top-1/2 mr-0.5 flex -translate-y-1/2 gap-0.5 rounded-field bg-base-100 px-0.5 group-hover:visible group-has-[:focus-visible]:visible'>
+                    {hasStatus && (
+                      <span className={`flex shrink-0 items-center gap-1 ${locked ? 'mr-4' : ''}`}>
+                        {graded && (
+                          <span className='shrink-0 text-success' title='Graded'>
+                            <Icon name='check' className='size-3' />
+                            <span className='sr-only'>graded</span>
+                          </span>
+                        )}
+                        {answered > 0 && (
+                          <span className='badge badge-neutral badge-xs shrink-0' title={`${answered} answered`}>
+                            {answered}
+                            <span className='sr-only'> answered</span>
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    {/* The row's actions float over its text, flush with the row's right edge (menu-sm rows have 0.625rem
+                        of padding), so they line up down the list: the step buttons and Lock while the pointer is on
+                        the row, and Unlock always on a locked row (it's the lock indicator too). Only the device in
+                        control can lock (#93); the others see it at full contrast. */}
+                    <span className='relative -ml-1 w-0 shrink-0 self-stretch'>
+                      <span
+                        data-outline-actions
+                        className='absolute -right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5'
+                      >
+                        <span className='invisible flex gap-0.5 group-hover:visible group-has-[:focus-visible]:visible'>
                           {STEPS.map((phase, offset) => {
                             const stepIsLive = isLive && live?.type === 'question' && live.phase === phase;
                             const stepIsViewed = snap.currentIndex === index + offset;
@@ -375,20 +391,30 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
                             );
                           })}
                         </span>
-                        <button
-                          className={`btn btn-xs btn-square btn-ghost ${
-                            locked ? '' : 'invisible group-hover:visible group-has-[:focus-visible]:visible'
-                          }`}
-                          title={lockLabel}
-                          aria-label={lockLabel}
-                          disabled={!canControl || !answers}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void valt.lockQuestion(item.id, !locked);
-                          }}
-                        >
-                          <Icon name={locked ? 'lock-closed' : 'lock-open'} className='size-3' />
-                        </button>
+                        {/* An observer only sees the lock on a locked row, in grey, and can't use it. */}
+                        {(canLock || locked) && (
+                          <button
+                            className={`btn btn-xs btn-square ${
+                              !canLock
+                                ? `${LOCKED_COLOR_OBSERVER} cursor-default`
+                                : locked
+                                  ? LOCKED_COLOR
+                                  : `invisible ${UNLOCKED_COLOR} group-hover:visible group-has-[:focus-visible]:visible`
+                            }`}
+                            title={lockLabel}
+                            aria-label={lockLabel}
+                            aria-disabled={!canLock}
+                            onClick={(event) => {
+                              event.stopPropagation();
+
+                              if (canLock) {
+                                void valt.lockQuestion(item.id, !locked);
+                              }
+                            }}
+                          >
+                            <Icon name={locked ? 'lock-closed' : 'lock-open'} className='size-3' />
+                          </button>
+                        )}
                       </span>
                     </span>
                   </div>
