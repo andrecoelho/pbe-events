@@ -68,9 +68,10 @@ const Seconds = ({
   return (
     <label className='flex items-center justify-between gap-3 py-1' title={hint}>
       <span className='text-sm'>{label}</span>
-      <span className='input input-sm w-24'>
+      <span className='input input-sm w-auto gap-1'>
         <input
           type='number'
+          className='w-14'
           min={0}
           max={MAX_SECONDS}
           step={1}
@@ -80,7 +81,7 @@ const Seconds = ({
           onChange={(event) => handleChange(event.target.value)}
           onBlur={() => setDraft(null)}
         />
-        <span className='label'>s</span>
+        <span className='opacity-60'>s</span>
       </span>
     </label>
   );
