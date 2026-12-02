@@ -51,9 +51,9 @@ interface AwayProps {
   awayDetection: boolean;
 }
 
-// Under a team's badge (#97): "away 0:12" while its page is away, else its counted time away once it has some.
-// "left page" when its page closed the connection as it went away (closed, reloaded, navigated elsewhere) rather than
-// the connection dropping.
+// Under a team's badge (#97): while its page is away, how long so far, on a yellow background; once back, its
+// counted time away (if any) without it. The tooltip says which. "left page" when its page closed the connection as it
+// went away (closed, reloaded, navigated elsewhere) rather than the connection dropping.
 export function TeamAway({ team, awayDetection }: AwayProps) {
   const away = awayNow(team, useServerNow(team.status === 'connected' && Boolean(team.awaySince), 1000));
 
@@ -61,19 +61,20 @@ export function TeamAway({ team, awayDetection }: AwayProps) {
     return <span className='text-xs font-semibold text-error whitespace-nowrap'>left page</span>;
   }
 
-  if (!awayDetection) {
+  if (!awayDetection || (!away && !team.awayMs)) {
     return null;
   }
 
-  if (away) {
-    return <span className='text-xs font-semibold text-warning whitespace-nowrap'>away {away}</span>;
-  }
-
-  return team.awayMs ? (
-    <span className='text-xs text-base-content/60 whitespace-nowrap' title='Time away (counted)'>
-      {formatAwayClock(team.awayMs)}
+  return (
+    <span
+      className={`rounded px-1.5 text-xs tabular-nums whitespace-nowrap ${
+        away ? 'bg-warning text-warning-content font-semibold' : 'text-base-content/60'
+      }`}
+      title={away ? 'Away from the app now' : 'Time away from the app detected (beyond the grace period)'}
+    >
+      {away ?? formatAwayClock(team.awayMs!)}
     </span>
-  ) : null;
+  );
 }
 
 export function TeamMenu({ team, children, awayDetection }: Props) {

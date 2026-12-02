@@ -34,12 +34,12 @@ test(
 
     // Away: the host sees it at once, counting up.
     await setHidden(eagles, true);
-    await expect(host.page.getByText(/^away 0:0[2-9]$/)).toBeVisible();
+    await expect(host.page.getByTitle('Away from the app now')).toHaveText(/^0:0[2-9]$/);
 
     // Back: the time beyond the 1 s grace period counts, on both screens.
     await setHidden(eagles, false);
-    await expect(host.page.getByText(/^away /)).toHaveCount(0);
-    await expect(host.page.getByTitle('Time away (counted)')).toHaveText(/^0:0[1-9]$/);
+    await expect(host.page.getByTitle('Away from the app now')).toHaveCount(0);
+    await expect(host.page.getByTitle(/^Time away from the app detected/)).toHaveText(/^0:0[1-9]$/);
     await expect(eagles.getByRole('status')).toHaveText(/^You were away \d+ s; \d+ s counted \(1 s grace\)\.$/);
     await expect(eagles.getByText(/^Time away: [1-9] s$/)).toBeVisible();
   }
@@ -70,13 +70,13 @@ test(
     // The page checks again (as it does when it reconnects or gets an event) while still away.
     await setHidden(eagles, true);
     await waitMs(2500);
-    await expect(host.page.getByText(/^away /)).toHaveCount(0);
+    await expect(host.page.getByTitle('Away from the app now')).toHaveCount(0);
     await setHidden(eagles, false);
 
     // Away while connected, then the network drops: the whole absence counts once the team is back online, and only
     // this one.
     await setHidden(eagles, true);
-    await expect(host.page.getByText(/^away 0:0[2-9]$/)).toBeVisible();
+    await expect(host.page.getByTitle('Away from the app now')).toHaveText(/^0:0[2-9]$/);
     await eagles.context().setOffline(true);
     await expect(notConnected).toBeVisible();
     await waitMs(2500);
@@ -115,7 +115,7 @@ test.describe('an absence survives the team page going away', () => {
     await eagles.goto(teamUrl);
 
     await expectCounted(eagles);
-    await expect(host.page.getByTitle('Time away (counted)')).toHaveText(/^0:0[1-9]$/);
+    await expect(host.page.getByTitle(/^Time away from the app detected/)).toHaveText(/^0:0[1-9]$/);
   });
 
   test(
@@ -134,7 +134,7 @@ test.describe('an absence survives the team page going away', () => {
       // a tab closed straight away.)
       if (browserName === 'webkit') {
         await setHidden(eagles, true);
-        await expect(host.page.getByText(/^away /)).toBeVisible();
+        await expect(host.page.getByTitle('Away from the app now')).toBeVisible();
       }
 
       await eagles.close({ runBeforeUnload: true });
@@ -151,7 +151,7 @@ test.describe('an absence survives the team page going away', () => {
       await reopened.bringToFront();
 
       await expectCounted(reopened);
-      await expect(host.page.getByTitle('Time away (counted)')).toHaveText(/^0:0[1-9]$/);
+      await expect(host.page.getByTitle(/^Time away from the app detected/)).toHaveText(/^0:0[1-9]$/);
     }
   );
 });

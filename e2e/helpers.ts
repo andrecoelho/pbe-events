@@ -113,7 +113,8 @@ export async function joinAsTeam(browser: Browser, event: TestEvent, number: num
   const page = await newPage(browser);
 
   await page.goto(`/join/${team.joinCode}`);
-  await page.waitForURL('**/event-run/team');
+  // Retries until the join page's redirect lands (WebKit's waitForURL can fail with "Frame load interrupted").
+  await expect(page).toHaveURL(/\/event-run\/team$/);
   await expect(page.getByText(`Team: ${team.name}`)).toBeVisible();
 
   return page;

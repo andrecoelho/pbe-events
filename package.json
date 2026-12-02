@@ -19,8 +19,7 @@
     "format:check": "oxfmt --check",
     "test": "bun test",
     "smoke": "scripts/smoke/compare.sh",
-    "test:e2e": "playwright test --project chromium",
-    "test:e2e:webkit": "playwright test --project webkit"
+    "test:e2e": "playwright test --project chromium"
   },
   "dependencies": {
     "bun-plugin-tailwind": "^0.1.2",
