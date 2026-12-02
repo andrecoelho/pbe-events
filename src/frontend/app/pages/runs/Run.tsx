@@ -449,7 +449,7 @@ export const Run = () => {
 
             {/* Team connection status legend */}
             <div
-              className={`px-1 text-xs text-neutral flex flex-wrap gap-x-6 gap-y-2 min-[75rem]:flex-col ${
+              className={`px-1 text-xs text-base-content/70 flex flex-wrap gap-x-6 gap-y-2 min-[75rem]:flex-col ${
                 snap.connectionState !== 'connected' ? 'opacity-50' : ''
               }`}
             >
