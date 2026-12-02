@@ -45,9 +45,10 @@ export const HostControl = () => {
         <div className='font-semibold'>Observing</div>
         <div className='text-sm'>
           {controller
-            ? `${describeController(controller)} is in control of the run. Browse freely: nothing here changes it.`
+            ? `${describeController(controller)} is in control of the run.`
             : 'No device is in control of the run.'}
         </div>
+        {controller && <div className='text-sm'>Browse freely: nothing here changes it.</div>}
       </div>
       <button className='btn btn-sm btn-primary' onClick={handleTakeControl}>
         Take control
