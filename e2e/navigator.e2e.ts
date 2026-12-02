@@ -3,7 +3,7 @@
 import { expect, joinAsTeam, openPresenter, openRunPage, questionHeading, RunHost, test, timer } from './helpers';
 
 test(
-  'the host browses detached, shows a jumped-to step, and jumping back never unlocks',
+  'the host browses detached, shows a jumped-to step, jumping back never unlocks, and the outline locks any question',
   { tag: '@team' },
   async ({ browser, event }) => {
     const host = new RunHost(await openRunPage(browser, event));
@@ -19,6 +19,10 @@ test(
     // A question's step buttons, shown while the pointer is on its row; the viewed step is pressed.
     const step = (n: number, name: 'Reading' | 'Open' | 'Answer') =>
       outline.getByRole('button', { name: `Question ${n}: ${name}`, includeHidden: true });
+    // A question's Lock / Unlock button: Unlock is always shown (it marks the question locked), Lock while the pointer
+    // is on the row.
+    const lockButton = (n: number, name: 'Lock' | 'Unlock') =>
+      outline.getByRole('button', { name: `${name} question ${n}`, exact: true, includeHidden: true });
     const pick = async (n: number, name: 'Reading' | 'Open' | 'Answer') => {
       await row(n).hover();
       await step(n, name).click();
@@ -79,14 +83,27 @@ test(
     await expect(questionHeading(presenter, 2)).toBeVisible();
     await expect(questionHeading(eagles, 2)).toBeVisible();
     await expect(row(2)).toContainText('Live');
-    await expect(
-      outline.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Question 1\s/ }) })
-    ).toContainText('locked');
+    await expect(lockButton(1, 'Unlock')).toBeVisible();
 
     // Back to question 1 open for answers: still locked, no timer, and the team can't answer.
     await pick(1, 'Open');
     await page.getByRole('button', { name: 'Show this' }).click();
     await expect(timer(presenter)).toHaveAccessibleName('Locked');
     await expect(eagles.getByPlaceholder('Type your answer here...')).toBeDisabled();
+
+    // Unlock it from the outline: the team can answer again.
+    await lockButton(1, 'Unlock').click();
+    await expect(lockButton(1, 'Lock')).toBeAttached();
+    await expect(eagles.getByPlaceholder('Type your answer here...')).toBeEnabled();
+
+    // Lock question 3, which isn't live, then unlock it: question 1 stays live and open.
+    await row(3).hover();
+    await lockButton(3, 'Lock').click();
+    await expect(lockButton(3, 'Unlock')).toBeVisible();
+    await expect(questionHeading(presenter, 1)).toBeVisible();
+    await expect(eagles.getByPlaceholder('Type your answer here...')).toBeEnabled();
+    await lockButton(3, 'Unlock').click();
+    await expect(lockButton(3, 'Lock')).toBeAttached();
+    await expect(questionHeading(presenter, 1)).toBeVisible();
   }
 );

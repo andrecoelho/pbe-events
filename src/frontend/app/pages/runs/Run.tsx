@@ -612,7 +612,7 @@ export const Run = () => {
                   aria-label='Lock Question'
                   onClick={handleLockQuestion}
                 >
-                  <Icon name='lock-closed' variant='solid' className='size-6 text-amber-600' />
+                  <Icon name='lock-open' variant='solid' className='size-6 text-amber-600' />
                 </button>
               )}
 
@@ -628,7 +628,7 @@ export const Run = () => {
                   aria-label='Unlock Question'
                   onClick={handleUnlockQuestion}
                 >
-                  <Icon name='lock-open' variant='solid' className='size-6 text-indigo-400' />
+                  <Icon name='lock-closed' variant='solid' className='size-6 text-indigo-400' />
                 </button>
               )}
 

@@ -332,6 +332,34 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q3 && m.locked);
     });
 
+    test('the host locks and unlocks a question that isn’t live; the live one carries on', async () => {
+      const { host, teams, event, openQuestion } = await open({ teams: 1 });
+      const [q1, q2] = event.questionIds;
+      const locked = async (id: string) => (await sql`SELECT locked FROM questions WHERE id = ${id}`)[0].locked;
+      const team = teams[0]!;
+
+      await openQuestion(1);
+
+      // Question 2 locks from the outline (#24); question 1 stays live and open for answers.
+      await host.ok({ type: 'SET_QUESTION_LOCKED', questionId: q2, locked: true });
+      await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q2 && m.locked);
+      expect(await locked(q2!)).toBe(true);
+      expect(promptItem(host)).toMatchObject({ id: q1, locked: false });
+      expect((await team.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+
+      // Unlocking it doesn't make it live.
+      await host.ok({ type: 'SET_QUESTION_LOCKED', questionId: q2, locked: false });
+      await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q2 && !m.locked);
+      expect(await locked(q2!)).toBe(false);
+      expect(promptItem(host)).toMatchObject({ id: q1, locked: false });
+
+      // Locked again, then opened: no timer, and answers are refused.
+      await host.ok({ type: 'SET_QUESTION_LOCKED', questionId: q2, locked: true });
+      await openQuestion(2);
+      expect(promptItem(host)).toMatchObject({ id: q2, locked: true, endsAt: null });
+      expect((await team.send({ type: 'SUBMIT_ANSWER', answer: 'Eleven' })).ok).toBe(false);
+    });
+
     test('an edit to an unanswered question on screen reaches every screen; an answered one keeps its prompt', async () => {
       const { host, presenter, judge, teams, owner, event, openQuestion } = await open({ teams: 2 });
       const [q1] = event.questionIds;

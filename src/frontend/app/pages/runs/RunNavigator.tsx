@@ -1,6 +1,6 @@
 // The Run page's outline of the event (#24): the title, the slides and every question with its state. Clicking a row
 // shows that item on this device only (detached); Show this sends it live. The live row is always highlighted.
-import { useRunValt } from '@/frontend/app/pages/runs/runValt';
+import { isInControl, useRunValt } from '@/frontend/app/pages/runs/runValt';
 import { Icon } from '@/frontend/components/Icon';
 import { isQuestionGraded } from '@/grading';
 import type { QuestionPhase } from '@/activeItems';
@@ -147,6 +147,7 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
   const viewed = snap.items[snap.currentIndex];
   const liveQuestionId = live?.type === 'question' ? live.id : null;
   const viewedQuestionId = viewed?.type === 'question' ? viewed.id : null;
+  const canControl = snap.connectionState === 'connected' && isInControl(snap);
 
   // The questions' numbers for Go to question, and which is live or viewed.
   const questionNumbers = snap.items.flatMap((item) =>
@@ -298,12 +299,14 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
               const graded = answers !== null && isQuestionGraded(answers.answers);
               const isLive = liveQuestionId === item.id;
               const isViewedQuestion = viewedQuestionId === item.id;
+              const locked = answers?.locked ?? false;
+              const lockLabel = `${locked ? 'Unlock' : 'Lock'} question ${item.number}`;
 
               return (
                 <li key={item.id} data-row={item.id}>
                   {/* The row's button holds the number, type and text; the text scrolls sideways with every other row's.
-                      The step buttons float over this row's text, just left of its status icons, while the pointer is
-                      on the row (or keyboard focus is in it); they take no room, so nothing moves. */}
+                      The step buttons float over this row's text and status icons, just left of its Lock / Unlock
+                      button, while the pointer is on the row (or keyboard focus is in it); they take no room. */}
                   <div
                     className={`group flex w-full min-w-0 cursor-pointer items-center gap-1 ${rowClass(isLive, isViewedQuestion)}`}
                     onClick={() => valt.view(index)}
@@ -326,42 +329,7 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
                         </span>
                       </span>
                     </button>
-                    <span className='relative flex shrink-0 items-center gap-1'>
-                      <span className='invisible absolute right-full top-1/2 mr-1 flex -translate-y-1/2 gap-0.5 rounded-field bg-base-100 px-0.5 group-hover:visible group-has-[:focus-visible]:visible'>
-                        {STEPS.map((phase, offset) => {
-                          const stepIsLive = isLive && live?.type === 'question' && live.phase === phase;
-                          const stepIsViewed = snap.currentIndex === index + offset;
-
-                          return (
-                            <button
-                              key={phase}
-                              className={`btn btn-xs btn-square ${STEP_COLORS[phase]} ${
-                                stepIsViewed
-                                  ? 'ring-2 ring-base-content ring-offset-1'
-                                  : stepIsLive
-                                    ? 'ring-2 ring-success ring-offset-1'
-                                    : ''
-                              }`}
-                              title={stepIsLive ? `${STEP_NAMES[phase]} (live)` : STEP_NAMES[phase]}
-                              aria-label={`Question ${item.number}: ${STEP_NAMES[phase]}`}
-                              aria-pressed={stepIsViewed}
-                              onClick={(event) => {
-                                // Not the row's click too, which picks the reading step.
-                                event.stopPropagation();
-                                valt.view(index + offset);
-                              }}
-                            >
-                              {STEP_NAMES[phase][0]}
-                            </button>
-                          );
-                        })}
-                      </span>
-                      {answers?.locked && (
-                        <span className='shrink-0' title='Locked'>
-                          <Icon name='lock-closed' className='size-3' />
-                          <span className='sr-only'>locked</span>
-                        </span>
-                      )}
+                    <span className='flex shrink-0 items-center gap-1'>
                       {graded && (
                         <span className='shrink-0 text-success' title='Graded'>
                           <Icon name='check' className='size-3' />
@@ -374,6 +342,54 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
                           <span className='sr-only'> answered</span>
                         </span>
                       )}
+                      {/* The row's actions, always last so they line up down the list: the step buttons (shown while
+                          the pointer is on the row) and Lock / Unlock. Unlock stays shown on a locked row: it's the
+                          lock indicator too. Only the device in control can use it (#93). */}
+                      <span data-outline-actions className='relative flex shrink-0'>
+                        <span className='invisible absolute right-full top-1/2 mr-0.5 flex -translate-y-1/2 gap-0.5 rounded-field bg-base-100 px-0.5 group-hover:visible group-has-[:focus-visible]:visible'>
+                          {STEPS.map((phase, offset) => {
+                            const stepIsLive = isLive && live?.type === 'question' && live.phase === phase;
+                            const stepIsViewed = snap.currentIndex === index + offset;
+
+                            return (
+                              <button
+                                key={phase}
+                                className={`btn btn-xs btn-square ${STEP_COLORS[phase]} ${
+                                  stepIsViewed
+                                    ? 'ring-2 ring-base-content ring-offset-1'
+                                    : stepIsLive
+                                      ? 'ring-2 ring-success ring-offset-1'
+                                      : ''
+                                }`}
+                                title={stepIsLive ? `${STEP_NAMES[phase]} (live)` : STEP_NAMES[phase]}
+                                aria-label={`Question ${item.number}: ${STEP_NAMES[phase]}`}
+                                aria-pressed={stepIsViewed}
+                                onClick={(event) => {
+                                  // Not the row's click too, which picks the reading step.
+                                  event.stopPropagation();
+                                  valt.view(index + offset);
+                                }}
+                              >
+                                {STEP_NAMES[phase][0]}
+                              </button>
+                            );
+                          })}
+                        </span>
+                        <button
+                          className={`btn btn-xs btn-square btn-ghost ${
+                            locked ? '' : 'invisible group-hover:visible group-has-[:focus-visible]:visible'
+                          }`}
+                          title={lockLabel}
+                          aria-label={lockLabel}
+                          disabled={!canControl || !answers}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void valt.lockQuestion(item.id, !locked);
+                          }}
+                        >
+                          <Icon name={locked ? 'lock-closed' : 'lock-open'} className='size-3' />
+                        </button>
+                      </span>
                     </span>
                   </div>
                 </li>
