@@ -13,7 +13,9 @@ test(
     const outline = page.getByRole('navigation', { name: 'Event outline' });
     const notLive = page.getByRole('status', { name: 'Not live' });
     const viewed = page.getByRole('region', { name: 'Not live' });
-    const row = (n: number) => outline.getByRole('button', { name: new RegExp(`^Question ${n}\\b`) });
+    // A question's row ("Question 1 P Live …"), not the Go to question picker's "Question 1", which can still count
+    // as visible while it fades out.
+    const row = (n: number) => outline.getByRole('button', { name: new RegExp(`^Question ${n}\\s`) });
     // A question's step buttons, shown while the pointer is on its row; the viewed step is pressed.
     const step = (n: number, name: 'Reading' | 'Open' | 'Answer') =>
       outline.getByRole('button', { name: `Question ${n}: ${name}`, includeHidden: true });
@@ -79,7 +81,7 @@ test(
     await expect(questionHeading(eagles, 2)).toBeVisible();
     await expect(row(2)).toContainText('Live');
     await expect(
-      outline.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Question 1\b/ }) })
+      outline.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Question 1\s/ }) })
     ).toContainText('locked');
 
     // Back to question 1 open for answers: still locked, no timer, and the team can't answer.
