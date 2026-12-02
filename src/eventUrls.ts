@@ -5,7 +5,6 @@ export const EVENT_SECTIONS = [
   'languages',
   'questions',
   'teams',
-  'slides',
   'permissions',
   'run',
   'connections',

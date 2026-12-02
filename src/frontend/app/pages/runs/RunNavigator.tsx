@@ -4,6 +4,7 @@ import { isInControl, useRunValt } from '@/frontend/app/pages/runs/runValt';
 import { Icon } from '@/frontend/components/Icon';
 import { isQuestionGraded } from '@/grading';
 import type { QuestionPhase } from '@/activeItems';
+import { formatDuration } from '@/frontend/app/pages/questions/questionsGrid';
 import type { QuestionType } from '@/types';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useSnapshot } from 'valtio';
@@ -124,12 +125,7 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
 
   // Keeps the viewed item's row in view (Previous, Next, Go to question), scrolling the list as little as needed.
   const viewedItem = snap.items[snap.currentIndex];
-  const viewedRow =
-    viewedItem?.type === 'question'
-      ? viewedItem.id
-      : viewedItem?.type === 'slide'
-        ? `slide-${viewedItem.number}`
-        : 'title';
+  const viewedRow = viewedItem?.type === 'question' ? viewedItem.id : `slide-${viewedItem?.number}`;
 
   useEffect(() => {
     const list = listElement.current;
@@ -256,33 +252,24 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
             {snap.items.map((item, index) => {
               const isViewed = index === snap.currentIndex;
 
-              if (item.type === 'title') {
-                const isLive = live?.type === 'title';
+              // Slides (#25), a pause slide with its countdown.
+              if (item.type !== 'question') {
+                const isLive = live?.type !== 'question' && live?.id === item.id;
 
                 return (
-                  <li key='title' data-row='title'>
-                    <button
-                      className={`flex gap-2 cursor-pointer ${rowClass(isLive, isViewed)}`}
-                      onClick={() => valt.view(index)}
-                    >
-                      <span className='flex w-14 shrink-0 items-center gap-2'>Title</span>
-                      {isLive && liveBadge}
-                    </button>
-                  </li>
-                );
-              }
-
-              if (item.type === 'slide') {
-                const isLive = live?.type === 'slide' && live.number === item.number;
-
-                return (
-                  <li key={`slide-${item.number}`} data-row={`slide-${item.number}`}>
+                  <li key={item.id} data-row={`slide-${item.number}`}>
                     <button
                       className={`flex gap-2 cursor-pointer ${rowClass(isLive, isViewed)}`}
                       onClick={() => valt.view(index)}
                     >
                       <span className='flex w-14 shrink-0 items-center gap-2'>Slide {item.number}</span>
                       {isLive && liveBadge}
+                      {item.type === 'pause' && (
+                        <span className='badge badge-xs badge-warning shrink-0 gap-1' title='Pauses the event'>
+                          <Icon name='pause' variant='solid' className='size-3' />
+                          {formatDuration(item.seconds) || 'Pause'}
+                        </span>
+                      )}
                       <span className='flex-1 min-w-0 overflow-hidden whitespace-nowrap opacity-60'>
                         <span data-outline-text className='inline-block translate-x-(--outline-text-x)'>
                           {excerpt(item.content)}

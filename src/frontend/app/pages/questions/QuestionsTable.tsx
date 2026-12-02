@@ -18,10 +18,21 @@ import {
   isQuestionColumn,
   planPaste,
   QUESTION_COLUMNS,
+  rowStarts,
+  slideCellText,
   type Column,
+  type GridItem,
   type Rect
 } from './questionsGrid';
-import { canEdit, fillInTheBlankIssues, isFrozen, useQuestionsValt, type Question } from './questionsValt';
+import {
+  canEdit,
+  fillInTheBlankIssues,
+  gridItems,
+  isFrozen,
+  useQuestionsValt,
+  type Question,
+  type Slide
+} from './questionsValt';
 
 // The questions table (#66): every question and language at once, as plain text. Dragging across cells selects
 // them (shaded whole, like a spreadsheet) and Cmd+C copies them as rows; clicking a cell edits just that cell.
@@ -61,7 +72,10 @@ export const QuestionsTable = memo(() => {
   const [rect, setRect] = useState<Rect | null>(null);
 
   const languages = Object.keys(snap.languages);
-  const questions = Object.values(snap.questions).sort((a, b) => a.number - b.number);
+  // Questions and slides (#25) in order, and the table row each starts on.
+  const items = gridItems(snap.questions, snap.slides);
+  const starts = rowStarts(items as GridItem[], languages.length);
+  const questionCount = Object.keys(snap.questions).length;
   const n = languages.length;
   // Questions can't be added, deleted or moved (#95).
   const frozen = isFrozen(snap.freeze);
@@ -79,9 +93,9 @@ export const QuestionsTable = memo(() => {
     return result.ok && languages[0] ? cellKey(result.id, 'prompt', languages[0]) : null;
   });
 
-  const latest = useRef({ questions, languages, rect });
+  const latest = useRef({ items, languages, rect });
   useLayoutEffect(() => {
-    latest.current = { questions, languages, rect };
+    latest.current = { items, languages, rect };
   });
 
   // Shade the cells between where a drag started and where it is, and copy exactly those.
@@ -98,11 +112,11 @@ export const QuestionsTable = memo(() => {
     };
 
     const handleCopy = (e: ClipboardEvent) => {
-      const { rect: selected, questions: rows, languages: codes } = latest.current;
+      const { rect: selected, items: rows, languages: codes } = latest.current;
 
       if (selected && e.clipboardData) {
         e.preventDefault();
-        e.clipboardData.setData('text/plain', encodeTsv(copyRows(rows as Question[], codes, selected)));
+        e.clipboardData.setData('text/plain', encodeTsv(copyRows(rows as GridItem[], codes, selected)));
       }
     };
 
@@ -122,9 +136,9 @@ export const QuestionsTable = memo(() => {
   const pasteBlock = async (text: string, row: number, column: number) => {
     setEditing(null);
 
-    const plan = planPaste(text, { row, column }, questions as Question[], languages);
+    const plan = planPaste(text, { row, column }, items as GridItem[], languages);
 
-    if (plan.questions.length === 0 && plan.warnings.length === 0) {
+    if (plan.questions.length === 0 && plan.slides.length === 0 && plan.warnings.length === 0) {
       toast.show({ type: 'info', message: 'Nothing to change: the pasted values are already there.' });
       return;
     }
@@ -135,13 +149,17 @@ export const QuestionsTable = memo(() => {
     if (plan.warnings.length > 0) {
       alertModal.open(`Pasted, with these problems:\n\n${plan.warnings.join('\n')}`);
     } else if (result.ok) {
-      const added = plan.newQuestions > 0 ? `, ${plan.newQuestions} of them new` : '';
-      const count = plan.questions.length;
+      const added = plan.newQuestions + plan.newSlides > 0 ? `, ${plan.newQuestions + plan.newSlides} of them new` : '';
+      const questions = plan.questions.length;
+      const slides = plan.slides.length;
+      const what = [
+        questions ? `${questions} ${questions === 1 ? 'question' : 'questions'}` : '',
+        slides ? `${slides} ${slides === 1 ? 'slide' : 'slides'}` : ''
+      ]
+        .filter(Boolean)
+        .join(' and ');
 
-      toast.show({
-        type: 'success',
-        message: `Pasted into ${count} ${count === 1 ? 'question' : 'questions'}${added}.`
-      });
+      toast.show({ type: 'success', message: `Pasted into ${what}${added}.` });
     }
   };
 
@@ -173,16 +191,104 @@ export const QuestionsTable = memo(() => {
     }
   };
 
+  const handleDeleteSlide = async (slide: Snapshot<Slide>) => {
+    if (await confirmModal.open(`Delete slide ${slide.number}? This can’t be undone.`)) {
+      reportFailure(await valt.deleteSlide(slide));
+    }
+  };
+
+  // A slide's row (#25): its own number, type and countdown, then its text across Language, Prompt and Answer.
+  const renderSlideRow = (slide: Snapshot<Slide>, row: number) => {
+    const columns: Column[] = ['number', 'type', 'maxPoints', 'seconds', 'trueFalse', 'prompt'];
+
+    return (
+      <tbody key={slide.id} className={`slide ${slide.type === 'pause' ? 'pause' : ''}`}>
+        <tr className='question-end'>
+          {columns.map((column) => {
+            const c = column === 'prompt' ? COLUMNS.indexOf('language') : COLUMNS.indexOf(column);
+            const key = `${slide.id}:${column}:`;
+            const editable =
+              column === 'number'
+                ? !frozen
+                : ['type', 'prompt'].includes(column) || (column === 'seconds' && slide.type === 'pause');
+            const span = column === 'prompt' ? 3 : 1;
+            const selected = !!rect && c + span - 1 >= rect.c0 && c <= rect.c1 && row >= rect.r0 && row <= rect.r1;
+            const text = slideCellText(slide as Slide, column);
+            // # edits which question it comes before.
+            const editText = column === 'number' ? String(slide.beforeQuestion ?? questionCount + 1) : text;
+            const classes = [
+              `col-${column}`,
+              editable ? 'editable' : '',
+              selected ? 'selected' : '',
+              editing?.key === key ? 'editing' : ''
+            ].join(' ');
+
+            return (
+              <td
+                key={column}
+                colSpan={span}
+                data-r={row}
+                data-c={c}
+                data-s={1}
+                data-key={editable ? key : undefined}
+                data-placeholder={
+                  editable
+                    ? column === 'seconds'
+                      ? 'm:ss'
+                      : column === 'prompt'
+                        ? 'Slide text'
+                        : undefined
+                    : undefined
+                }
+                className={classes}
+                title={column === 'number' && editable ? 'Type the number of the question it comes before' : undefined}
+              >
+                {column === 'number' && editing?.key !== key && (
+                  <div className='flex flex-col items-center gap-1'>
+                    <span className='number'>{text}</span>
+                    {!frozen && (
+                      <button
+                        type='button'
+                        className='btn btn-ghost btn-xs btn-square text-error delete'
+                        aria-label={`Delete slide ${slide.number}`}
+                        onClick={() => handleDeleteSlide(slide)}
+                      >
+                        <Icon name='trash' className='size-3.5' />
+                      </button>
+                    )}
+                  </div>
+                )}
+                {editing?.key === key ? (
+                  <CellEditor
+                    text={editText}
+                    caret={editing.caret}
+                    onDone={async (value) => reportFailure(await valt.saveSlideCell(slide.id, column, value))}
+                    multiline={column === 'prompt'}
+                    onClose={() => close(key)}
+                    onMove={move}
+                    onPaste={(value) => pasteIfBlock(value, row, c)}
+                  />
+                ) : (
+                  column !== 'number' && text
+                )}
+              </td>
+            );
+          })}
+        </tr>
+      </tbody>
+    );
+  };
+
   const renderCell = (
     question: Snapshot<Question>,
-    questionIndex: number,
+    start: number,
     column: Column,
     language: string,
     languageIndex: number
   ) => {
     const c = COLUMNS.indexOf(column);
     const merged = isQuestionColumn(c);
-    const row = questionIndex * n + (merged ? 0 : languageIndex);
+    const row = start + (merged ? 0 : languageIndex);
     const span = merged ? n : 1;
     const key = cellKey(question.id, column, language);
     const text = cellText(question as Question, column, language);
@@ -327,22 +433,26 @@ export const QuestionsTable = memo(() => {
             <th>Answer / Clarification</th>
           </tr>
         </thead>
-        {/* One tbody per question, so hovering any of its rows shows its delete button. */}
-        {questions.map((question, questionIndex) => (
-          <tbody key={question.id} className={question.answered ? 'answered' : undefined}>
-            {languages.map((language, languageIndex) => (
-              <tr key={language} className={languageIndex === n - 1 ? 'question-end' : ''}>
-                {languageIndex === 0 &&
-                  COLUMNS.slice(0, QUESTION_COLUMNS).map((column) =>
-                    renderCell(question, questionIndex, column, language, languageIndex)
+        {/* One tbody per question (and slide), so hovering any of its rows shows its delete button. */}
+        {items.map((item, index) =>
+          item.kind === 'slide' ? (
+            renderSlideRow(item, starts[index]!)
+          ) : (
+            <tbody key={item.id} className={item.answered ? 'answered' : undefined}>
+              {languages.map((language, languageIndex) => (
+                <tr key={language} className={languageIndex === n - 1 ? 'question-end' : ''}>
+                  {languageIndex === 0 &&
+                    COLUMNS.slice(0, QUESTION_COLUMNS).map((column) =>
+                      renderCell(item, starts[index]!, column, language, languageIndex)
+                    )}
+                  {COLUMNS.slice(QUESTION_COLUMNS).map((column) =>
+                    renderCell(item, starts[index]!, column, language, languageIndex)
                   )}
-                {COLUMNS.slice(QUESTION_COLUMNS).map((column) =>
-                  renderCell(question, questionIndex, column, language, languageIndex)
-                )}
-              </tr>
-            ))}
-          </tbody>
-        ))}
+                </tr>
+              ))}
+            </tbody>
+          )
+        )}
       </table>
     </div>
   );

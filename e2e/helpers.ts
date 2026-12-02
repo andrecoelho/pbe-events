@@ -11,7 +11,9 @@
 //   });
 //
 // `event` is a fresh copy of the demo event (src/server/testing/testEvent.ts: 5 questions — 1 and 2 Points,
-// 3 True/False, 4 and 5 Fill in the blank — 3 teams, 2 slides, an owner, an admin and a judge), deleted after the
+// 3 True/False, 4 and 5 Fill in the blank — 3 teams, 3 slides before question 1 (the title, a welcome and the rules),
+// an owner, an admin and a judge; `eventOptions: { pauseBefore: n }` adds a pause slide and a "get ready" slide before
+// question n, #25), deleted after the
 // test. Set its timers with `test.use({ eventOptions: { seconds: 3 } })`, its run settings (#23) with
 // `eventOptions: { settings: { autoLock: false } }`. Wait on what the page shows
 // (expect(...).toBeVisible()), never on fixed sleeps.
@@ -30,7 +32,9 @@ export function createEvent(options: TestEventOptions = {}): TestEvent {
   const args = [
     ...(options.seconds === undefined ? [] : ['--seconds', String(options.seconds)]),
     ...(options.gracePeriod === undefined ? [] : ['--grace', String(options.gracePeriod)]),
-    ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)])
+    ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)]),
+    ...(options.pauseBefore === undefined ? [] : ['--pause-before', String(options.pauseBefore)]),
+    ...(options.pauseSeconds === undefined ? [] : ['--pause-seconds', String(options.pauseSeconds)])
   ];
 
   return JSON.parse(
@@ -125,11 +129,14 @@ export async function joinAsTeam(browser: Browser, event: TestEvent, number: num
 
 export type Phase = 'reading' | 'prompt' | 'answer';
 
-// The host stepping through the run on the Run page, as the Start and Next buttons do: the title, the two slides,
-// then each question's reading, prompt and answer. Each step waits until the Run page shows the new item.
+// Text each of the demo event's slides shows (#25: the title is the first slide).
+export const SLIDE_TEXT = ['PATHFINDER BIBLE EXPERIENCE', 'Welcome to the Demo Event', 'One answer per team'];
+
+// The host stepping through the run on the Run page, as the Start and Next buttons do: the three slides (the first is
+// the title), then each question's reading, prompt and answer (an event without a pause slide). Each step waits until the Run page shows the new item.
 //
 //   const host = new RunHost(await openRunPage(browser, event));
-//   await host.start();                 // the title
+//   await host.start();                 // the title slide
 //   await host.goTo(3, 'prompt');       // question 3 open for answers
 export class RunHost {
   // The item on screen, as an index into the run's items (-1 before the start).
@@ -138,7 +145,7 @@ export class RunHost {
   constructor(readonly page: Page) {}
 
   async start() {
-    await this.page.getByRole('button', { name: 'Start' }).click();
+    await this.page.getByRole('button', { name: 'Start', exact: true }).click();
     this.index = 0;
     await this.expectItem();
   }
@@ -165,9 +172,8 @@ export class RunHost {
     while (this.index < target) await this.next();
   }
 
-  private item(index = this.index): { kind: 'title' | 'slide' | 'question'; number: number; phase?: Phase } {
-    if (index === 0) return { kind: 'title', number: 0 };
-    if (index <= 2) return { kind: 'slide', number: index };
+  private item(index = this.index): { kind: 'slide' | 'question'; number: number; phase?: Phase } {
+    if (index <= 2) return { kind: 'slide', number: index + 1 };
 
     const n = index - 3;
 
@@ -183,12 +189,8 @@ export class RunHost {
     // The live screen, not the event outline beside it (#24), which repeats slide and question text.
     const page = this.page.getByRole('region', { name: 'On screen' });
 
-    if (item.kind === 'title') {
-      await expect(page.getByRole('heading', { name: 'PATHFINDER BIBLE EXPERIENCE' })).toBeVisible();
-    } else if (item.kind === 'slide') {
-      await expect(
-        page.getByText(item.number === 1 ? 'Welcome to the Demo Event' : 'One answer per team')
-      ).toBeVisible();
+    if (item.kind === 'slide') {
+      await expect(page.getByText(SLIDE_TEXT[item.number - 1]!)).toBeVisible();
     } else {
       await expect(questionHeading(page, item.number)).toBeVisible();
 

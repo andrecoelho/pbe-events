@@ -51,10 +51,16 @@ await sql.begin(async (tx) => {
     INSERT INTO users (id, email, password, first_name, last_name, is_super_admin)
     VALUES (${userId}, ${DEMO_EMAIL}, ${passwordHash}, 'Demo', 'Organizer', true)
   `;
-  await insertDemoEvent(tx, { eventId, prefix: 'seed', ownerId: userId, questionCount: QUESTION_COUNT });
+  await insertDemoEvent(tx, {
+    eventId,
+    prefix: 'seed',
+    ownerId: userId,
+    questionCount: QUESTION_COUNT,
+    pauseBefore: 46
+  });
 });
 
 console.log(
-  `Seeded ${target}: ${DEMO_EMAIL} owns "Demo Event" (${QUESTION_COUNT} questions, ${DEMO_TEAMS.length} teams, ${DEMO_SLIDES.length} slides)`
+  `Seeded ${target}: ${DEMO_EMAIL} owns "Demo Event" (${QUESTION_COUNT} questions, ${DEMO_TEAMS.length} teams, ${DEMO_SLIDES.length + 2} slides, a pause before question 46)`
 );
 await sql.end();

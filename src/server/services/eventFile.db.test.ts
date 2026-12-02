@@ -3,6 +3,7 @@
 import { encodeEventFile, parseEventFile, type EventFile } from '@/server/eventFile';
 import { HttpError } from '@/server/http/route';
 import { getEventFileData, importEventFile, importNewEvent, type ImportOptions } from '@/server/services/eventFile';
+import { listSlides } from '@/server/services/slides';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
@@ -23,6 +24,15 @@ afterEach(async () => {
 const english = { code: 'en', name: 'English' };
 const spanish = { code: 'es', name: 'Spanish' };
 
+// A slide row of the file (#25), before the file's question `beforeQuestion` (past the last: the end).
+const fileSlide = (content: string, beforeQuestion: number, type: 'slide' | 'pause' = 'slide', seconds = 0) => ({
+  type,
+  content,
+  seconds,
+  beforeQuestion,
+  row: 1
+});
+
 const question = (prompt: string, codes: string[], row = 1) => ({
   type: 'P' as const,
   maxPoints: 2,
@@ -41,7 +51,7 @@ async function makeUser(label: string) {
   return { id, email };
 }
 
-// An event owned by a new user, with English and Spanish, a team on each, one question and one slide.
+// An event owned by a new user, with English and Spanish, a team on each, one question and a slide before it.
 async function makeEvent() {
   const eventId = `test-event-file-${Bun.randomUUIDv7()}`;
   events.push(eventId);
@@ -59,10 +69,10 @@ async function makeEvent() {
         { name: 'Team En', language: 'en', row: 1 },
         { name: 'Team Es', language: 'es', row: 2 }
       ],
-      slides: [{ content: 'Welcome' }],
-      questions: [question('First', ['en', 'es'])]
+      questions: [question('First', ['en', 'es'])],
+      slides: [fileSlide('Welcome', 1)]
     },
-    { sections: ['languages', 'teams', 'slides', 'questions'] }
+    { sections: ['languages', 'teams', 'questions'] }
   );
 
   const ids: { id: string; code: string }[] = await sql`SELECT id, code FROM languages WHERE event_id = ${eventId}`;
@@ -160,20 +170,24 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: adding (the default)', () =
     expect(new Set(codes.map((c) => c.join_code)).size).toBe(3);
   });
 
-  test('appends questions and slides after the existing ones', async () => {
+  test('appends questions and their slides after the existing ones (#25)', async () => {
     const { eventId, owner } = await makeEvent();
+    // A slide after the last question stays before the added ones.
+    await sql`
+      INSERT INTO slides (id, event_id, number, content) VALUES (${`${eventId}-end`}, ${eventId}, 2, 'Was at the end')
+    `;
 
     const summary = await run(
       eventId,
       owner.id,
       {
         questions: [question('Second', ['en', 'es']), question('Third', ['en', 'es'], 2)],
-        slides: [{ content: 'Rules' }]
+        slides: [fileSlide('Rules', 1), fileSlide('Break', 2, 'pause', 300), fileSlide('Bye', 3)]
       },
-      { sections: ['questions', 'slides'] }
+      { sections: ['questions'] }
     );
 
-    expect(summary.questions).toEqual({ added: 2, removed: 0, firstNumber: 2 });
+    expect(summary.questions).toEqual({ added: 2, removed: 0, firstNumber: 2, slidesAdded: 3, slidesRemoved: 0 });
     const questions: { number: number; prompt: string }[] = await sql`
       SELECT q.number, t.prompt FROM questions q JOIN translations t ON t.question_id = q.id
       JOIN languages l ON l.id = t.language_id WHERE q.event_id = ${eventId} AND l.code = 'en' ORDER BY q.number
@@ -183,12 +197,12 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: adding (the default)', () =
       [2, 'Second (en)'],
       [3, 'Third (en)']
     ]);
-    const slides: { number: number; content: string }[] = await sql`
-      SELECT number, content FROM slides WHERE event_id = ${eventId} ORDER BY number
-    `;
-    expect(slides.map((s) => [s.number, s.content])).toEqual([
-      [1, 'Welcome'],
-      [2, 'Rules']
+    expect((await listSlides(eventId)).map((s) => [s.number, s.type, s.content, s.seconds, s.beforeQuestion])).toEqual([
+      [1, 'slide', 'Welcome', 0, 1],
+      [2, 'slide', 'Was at the end', 0, 2],
+      [3, 'slide', 'Rules', 0, 2],
+      [4, 'pause', 'Break', 300, 3],
+      [5, 'slide', 'Bye', 0, null]
     ]);
   });
 
@@ -220,31 +234,25 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: adding (the default)', () =
     const summary = await run(
       eventId,
       owner.id,
-      { slides: [{ content: 'More' }] },
-      { sections: ['slides'], dryRun: true }
+      { questions: [question('More', ['en', 'es'])], slides: [fileSlide('More', 1)] },
+      { sections: ['questions'], dryRun: true }
     );
 
-    expect(summary).toMatchObject({ saved: false, slides: { added: 1, removed: 0 } });
+    expect(summary).toMatchObject({ saved: false, questions: { added: 1, slidesAdded: 1, slidesRemoved: 0 } });
     const [{ count }] = (await sql`SELECT COUNT(*)::int AS count FROM slides WHERE event_id = ${eventId}`) as [
       { count: number }
     ];
     expect(count).toBe(1);
   });
 
-  test('sets the event’s name and title remarks', async () => {
+  test('sets the event’s name', async () => {
     const { eventId, owner } = await makeEvent();
 
-    const summary = await run(
-      eventId,
-      owner.id,
-      { event: { name: 'Renamed', titleRemarks: 'Hello' } },
-      { sections: ['event'] }
-    );
+    const summary = await run(eventId, owner.id, { event: { name: 'Renamed' } }, { sections: ['event'] });
 
-    expect(summary.event!.changes.map((c) => c.field)).toEqual(['name', 'titleRemarks']);
-    const [event]: { name: string; title_remarks: string }[] =
-      await sql`SELECT name, title_remarks FROM events WHERE id = ${eventId}`;
-    expect(event).toEqual({ name: 'Renamed', title_remarks: 'Hello' });
+    expect(summary.event!.changes.map((c) => c.field)).toEqual(['name']);
+    const [event]: { name: string }[] = await sql`SELECT name FROM events WHERE id = ${eventId}`;
+    expect(event).toEqual({ name: 'Renamed' });
   });
 });
 
@@ -317,25 +325,26 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: permissions', () => {
 });
 
 describe.skipIf(!hasLocalDatabase)('importEventFile: replacing', () => {
-  test('replaces only the checked sections', async () => {
+  test('replaces only the checked sections; replacing questions replaces their slides (#25)', async () => {
     const { eventId, owner } = await makeEvent();
 
     const summary = await run(
       eventId,
       owner.id,
-      { questions: [question('New', ['en', 'es'])], slides: [{ content: 'S' }] },
+      { questions: [question('New', ['en', 'es'])], slides: [fileSlide('S', 2)], teams: [] },
       {
         sections: ['questions'],
         replace: true
       }
     );
 
-    expect(summary.questions).toEqual({ added: 1, removed: 1, firstNumber: 1 });
-    expect(summary.slides).toBeUndefined();
-    const [{ count }] = (await sql`SELECT COUNT(*)::int AS count FROM slides WHERE event_id = ${eventId}`) as [
+    expect(summary.questions).toEqual({ added: 1, removed: 1, firstNumber: 1, slidesAdded: 1, slidesRemoved: 1 });
+    expect(summary.teams).toBeUndefined();
+    expect((await listSlides(eventId)).map((s) => [s.content, s.beforeQuestion])).toEqual([['S', null]]);
+    const [{ count }] = (await sql`SELECT COUNT(*)::int AS count FROM teams WHERE event_id = ${eventId}`) as [
       { count: number }
     ];
-    expect(count).toBe(1);
+    expect(count).toBe(2);
   });
 
   test('replacing teams removes the old ones', async () => {
@@ -439,15 +448,10 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: the lock', () => {
     const { eventId, owner } = await makeEvent();
     await sql`UPDATE runs SET status = 'paused' WHERE event_id = ${eventId}`;
 
-    const preview = await run(
-      eventId,
-      owner.id,
-      { slides: [{ content: 'X' }] },
-      { sections: ['slides'], dryRun: true }
-    );
+    const preview = await run(eventId, owner.id, { event: { name: 'X' } }, { sections: ['event'], dryRun: true });
     expect(preview.lock).toEqual({ runInProgress: true, answerCount: 0 });
 
-    const error = await rejection(run(eventId, owner.id, { slides: [{ content: 'X' }] }, { sections: ['slides'] }));
+    const error = await rejection(run(eventId, owner.id, { event: { name: 'X' } }, { sections: ['event'] }));
     expect(error.status).toBe(423);
   });
 
@@ -456,7 +460,7 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: the lock', () => {
     await addAnswer(eventId, teamId('Team En'));
     await sql`UPDATE runs SET status = 'completed' WHERE event_id = ${eventId}`;
 
-    const error = await rejection(run(eventId, owner.id, { slides: [{ content: 'X' }] }, { sections: ['slides'] }));
+    const error = await rejection(run(eventId, owner.id, { event: { name: 'X' } }, { sections: ['event'] }));
     expect(error.status).toBe(423);
     expect(error.details).toEqual({ lock: { runInProgress: false, answerCount: 1 } });
   });
@@ -464,7 +468,7 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: the lock', () => {
 
 describe.skipIf(!hasLocalDatabase)('importNewEvent', () => {
   const file = (ownerEmail: string, judgeEmail: string): EventFile => ({
-    event: { name: 'From the file', titleRemarks: 'Remarks' },
+    event: { name: 'From the file' },
     languages: [english],
     teams: [{ name: 'Team En', language: 'en', row: 1 }],
     questions: [question('First', ['en'])],
@@ -486,8 +490,8 @@ describe.skipIf(!hasLocalDatabase)('importNewEvent', () => {
     expect(summary.saved).toBe(true);
     expect(summary.permissions?.skipped.map((p) => p.email)).toEqual([other.email]);
 
-    const [event] = await sql`SELECT name, title_remarks FROM events WHERE id = ${eventId}`;
-    expect(event).toEqual({ name: 'Edited name', title_remarks: 'Remarks' });
+    const [event] = await sql`SELECT name FROM events WHERE id = ${eventId}`;
+    expect(event).toEqual({ name: 'Edited name' });
 
     const roles = await sql`SELECT user_id, role_id FROM permissions WHERE event_id = ${eventId} ORDER BY role_id`;
     expect(roles).toEqual([
@@ -530,7 +534,7 @@ describe.skipIf(!hasLocalDatabase)('importNewEvent', () => {
 describe.skipIf(!hasLocalDatabase)('getEventFileData', () => {
   test('round-trips through the file', async () => {
     const { eventId, owner } = await makeEvent();
-    const data = await getEventFileData(eventId, ['event', 'languages', 'teams', 'slides', 'questions', 'permissions']);
+    const data = await getEventFileData(eventId, ['event', 'languages', 'teams', 'questions', 'permissions']);
     const { file } = parseEventFile(encodeEventFile(data));
 
     expect(file.languages).toEqual([english, spanish]);
@@ -539,6 +543,9 @@ describe.skipIf(!hasLocalDatabase)('getEventFileData', () => {
       ['Team Es', 'es']
     ]);
     expect(file.permissions).toEqual([{ email: owner.email, role: 'owner' }]);
+    expect(file.slides!.map(({ row: _row, ...slide }) => slide)).toEqual([
+      { type: 'slide', content: 'Welcome', seconds: 0, beforeQuestion: 1 }
+    ]);
     expect(file.questions!.map(({ row: _row, ...q }) => q)).toEqual([
       {
         type: 'P',

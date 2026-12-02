@@ -2,6 +2,7 @@
 import { fillInTheBlankPoints } from '@/fillInTheBlank';
 import { badRequest } from '@/server/http/route';
 import { regradeAnswers } from '@/server/services/answers';
+import { reanchorSlides, renumberSlides } from '@/server/services/slides';
 import { sql } from 'bun';
 
 import type { QuestionType } from '@/types';
@@ -236,6 +237,11 @@ export async function updateQuestion(
       WHERE id = ${question.id}
     `;
 
+    // Its slides move with it (#25), so the slides' order may change.
+    if (number !== undefined && number !== question.number) {
+      await renumberSlides(tx, question.event_id);
+    }
+
     // A question that becomes FB is worth its blanks.
     await syncBlankPoints({ questionId: question.id }, tx);
     // A new TF answer, type or points changes the automatic grades (#64).
@@ -243,9 +249,10 @@ export async function updateQuestion(
   });
 }
 
-// Deletes the question and moves the later ones up one.
+// Deletes the question and moves the later ones up one. Its slides (#25) go before the next question.
 export async function deleteQuestion(question: Question) {
   await sql.begin(async (tx) => {
+    await reanchorSlides(tx, question.event_id, question);
     await tx`DELETE FROM questions WHERE id = ${question.id}`;
     await shiftNumbers(tx, question.event_id, question.number + 1, Number.MAX_SAFE_INTEGER, -1);
   });

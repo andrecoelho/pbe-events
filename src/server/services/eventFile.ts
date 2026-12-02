@@ -9,6 +9,7 @@ import {
 import { badRequest, conflict, locked } from '@/server/http/route';
 import { roleChangeError, type Role } from '@/server/services/permissions';
 import { syncBlankPoints } from '@/server/services/questions';
+import { listSlides, renumberSlides } from '@/server/services/slides';
 import { insertEvent } from '@/server/services/events';
 import { importLock } from '@/server/services/runs';
 import { sql } from 'bun';
@@ -21,10 +22,8 @@ export async function getEventFileData(eventId: string, sections: SectionName[])
   const data: EventFileData = {};
 
   if (want.has('event')) {
-    const [event]: { name: string; title_remarks: string | null }[] = await sql`
-      SELECT name, title_remarks FROM events WHERE id = ${eventId}
-    `;
-    data.event = { name: event?.name ?? '', titleRemarks: event?.title_remarks ?? null };
+    const [event]: { name: string }[] = await sql`SELECT name FROM events WHERE id = ${eventId}`;
+    data.event = { name: event?.name ?? '' };
   }
 
   if (want.has('languages')) {
@@ -38,11 +37,9 @@ export async function getEventFileData(eventId: string, sections: SectionName[])
     `;
   }
 
-  if (want.has('slides')) {
-    data.slides = await sql`SELECT number, content FROM slides WHERE event_id = ${eventId} ORDER BY number`;
-  }
-
   if (want.has('questions')) {
+    data.slides = await listSlides(eventId);
+
     const questions: {
       id: string;
       number: number;
@@ -123,11 +120,11 @@ export interface ImportSummary {
   saved: boolean;
   sections: SectionName[];
   replace: boolean;
-  event?: { changes: { field: 'name' | 'titleRemarks'; from: string; to: string }[] };
+  event?: { changes: { field: 'name'; from: string; to: string }[] };
   languages?: { added: LanguageDefinition[]; kept: LanguageDefinition[]; removed: LanguageDefinition[] };
   teams?: { added: string[]; skipped: string[]; removed: number };
-  slides?: { added: number; removed: number };
-  questions?: { added: number; removed: number; firstNumber: number };
+  // Slides (#25) come with the questions.
+  questions?: { added: number; removed: number; firstNumber: number; slidesAdded: number; slidesRemoved: number };
   permissions?: {
     added: { email: string; role: Role }[];
     changed: { email: string; from: Role; to: Role }[];
@@ -365,17 +362,11 @@ async function plan(
   };
 
   if (has('event')) {
-    const [event]: { name: string; title_remarks: string | null }[] = await tx`
-      SELECT name, title_remarks FROM events WHERE id = ${eventId}
-    `;
+    const [event]: { name: string }[] = await tx`SELECT name FROM events WHERE id = ${eventId}`;
     const changes: NonNullable<ImportSummary['event']>['changes'] = [];
 
     if (file.event!.name && file.event!.name !== event!.name) {
       changes.push({ field: 'name', from: event!.name, to: file.event!.name });
-    }
-
-    if (file.event!.titleRemarks !== undefined && file.event!.titleRemarks !== (event!.title_remarks ?? '')) {
-      changes.push({ field: 'titleRemarks', from: event!.title_remarks ?? '', to: file.event!.titleRemarks });
     }
 
     summary.event = { changes };
@@ -436,25 +427,21 @@ async function plan(
     summary.teams = { added, skipped, removed: replace ? current.teams.length : 0 };
   }
 
-  if (has('slides')) {
-    const [{ count }] = (await tx`SELECT COUNT(*)::int AS count FROM slides WHERE event_id = ${eventId}`) as [
-      { count: number }
-    ];
-
-    summary.slides = { added: file.slides!.length, removed: replace ? count : 0 };
-  }
-
   if (has('questions')) {
     checkedQuestions(file, current, has);
 
-    const [{ count, max }] = (await tx`
-      SELECT COUNT(*)::int AS count, COALESCE(MAX(number), 0)::int AS max FROM questions WHERE event_id = ${eventId}
-    `) as [{ count: number; max: number }];
+    const [{ count, max, slides }] = (await tx`
+      SELECT COUNT(*)::int AS count, COALESCE(MAX(number), 0)::int AS max,
+        (SELECT COUNT(*)::int FROM slides WHERE event_id = ${eventId}) AS slides
+      FROM questions WHERE event_id = ${eventId}
+    `) as [{ count: number; max: number; slides: number }];
 
     summary.questions = {
       added: file.questions!.length,
       removed: replace ? count : 0,
-      firstNumber: replace ? 1 : max + 1
+      firstNumber: replace ? 1 : max + 1,
+      slidesAdded: file.slides?.length ?? 0,
+      slidesRemoved: replace ? slides : 0
     };
   }
 
@@ -555,8 +542,9 @@ async function apply(
   const { replace } = options;
   const current = await readCurrent(tx, eventId, file, replace, has);
 
-  // Deleting questions also deletes their translations (the lock means they have no answers).
+  // Deleting questions also deletes their translations (the lock means they have no answers), and their slides.
   if (has('questions') && replace) {
+    await tx`DELETE FROM slides WHERE event_id = ${eventId}`;
     await tx`DELETE FROM questions WHERE event_id = ${eventId}`;
   }
 
@@ -614,27 +602,16 @@ async function apply(
     }
   }
 
-  if (has('slides')) {
-    if (replace) {
-      await tx`DELETE FROM slides WHERE event_id = ${eventId}`;
-    }
-
-    for (const slide of file.slides!) {
-      await tx`
-        INSERT INTO slides (id, event_id, number, content)
-        VALUES (${Bun.randomUUIDv7()}, ${eventId},
-          (SELECT COALESCE(MAX(number), 0) + 1 FROM slides WHERE event_id = ${eventId}), ${slide.content})
-      `;
-    }
-  }
-
   if (has('questions')) {
     const [{ max }] = (await tx`
       SELECT COALESCE(MAX(number), 0)::int AS max FROM questions WHERE event_id = ${eventId}
     `) as [{ max: number }];
 
+    const questionIds: string[] = [];
+
     for (const [index, question] of checkedQuestions(file, current, has).entries()) {
       const questionId = Bun.randomUUIDv7();
+      questionIds.push(questionId);
 
       await tx`
         INSERT INTO questions (id, number, type, max_points, seconds, true_false_answer, event_id)
@@ -650,17 +627,33 @@ async function apply(
         `;
       }
     }
+
+    // Slides (#25): the event's slides after its last question stay before the added ones; the file's go before the
+    // questions they came before in the file.
+    if (questionIds.length > 0) {
+      await tx`
+        UPDATE slides SET before_question_id = ${questionIds[0]!}
+        WHERE event_id = ${eventId} AND before_question_id IS NULL
+      `;
+    }
+
+    for (const slide of file.slides ?? []) {
+      await tx`
+        INSERT INTO slides (id, event_id, number, type, content, seconds, before_question_id)
+        VALUES (${Bun.randomUUIDv7()}, ${eventId},
+          (SELECT COALESCE(MAX(number), 0) + 1 FROM slides WHERE event_id = ${eventId}), ${slide.type},
+          ${slide.content}, ${slide.seconds}, ${questionIds[slide.beforeQuestion - 1] ?? null})
+      `;
+    }
+
+    await renumberSlides(tx, eventId);
   }
 
   if (has('event')) {
-    const { name, titleRemarks } = file.event!;
+    const { name } = file.event!;
 
     if (name) {
       await tx`UPDATE events SET name = ${name} WHERE id = ${eventId}`;
-    }
-
-    if (titleRemarks !== undefined) {
-      await tx`UPDATE events SET title_remarks = ${titleRemarks} WHERE id = ${eventId}`;
     }
   }
 

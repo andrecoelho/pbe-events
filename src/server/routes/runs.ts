@@ -27,7 +27,6 @@ export function createRunsRoutes(wsServer: WebSocketServer): Routes {
 
         return {
           eventName: event.name,
-          titleRemarks: event.title_remarks,
           run: { status: run.status, settings: run.settings, activeItem: run.active_item },
           questions,
           slides,

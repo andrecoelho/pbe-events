@@ -6,9 +6,26 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import { itemRef, QUESTION_PHASES, questionItem, RUN_TITLE, sameItem, type QuestionPhase } from '@/activeItems';
-import { DEFAULT_RUN_SETTINGS, type RunSettings, type RunSettingsUpdate } from '@/runSettings';
-import type { ActiveItem, Grader, HostClientMessage, RunController, RunQuestion, ServerMessage } from '@/types';
+import {
+  interleave,
+  itemRef,
+  QUESTION_PHASES,
+  questionItem,
+  sameItem,
+  slideItem,
+  type QuestionPhase
+} from '@/activeItems';
+import { DEFAULT_PAUSE_MESSAGE, DEFAULT_RUN_SETTINGS, type RunSettings, type RunSettingsUpdate } from '@/runSettings';
+import type {
+  ActiveItem,
+  Grader,
+  HostClientMessage,
+  RunController,
+  RunPause,
+  RunQuestion,
+  RunSlide,
+  ServerMessage
+} from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 
@@ -33,15 +50,13 @@ export interface TeamStatus {
 
 export type Question = RunQuestion;
 
-export interface Slide {
-  id: string;
-  number: number;
-  content: string;
-}
+export type Slide = RunSlide;
 
 interface Run {
   status: 'not_started' | 'in_progress' | 'paused' | 'completed';
   activeItem: ActiveItem | null;
+  // What screens show while paused (#25).
+  pause: RunPause;
 }
 
 interface RunStore {
@@ -57,7 +72,7 @@ interface RunStore {
   // and teams see); detached (#24), the host browses without changing anything live. Local to this device.
   currentIndex: number;
   detached: boolean;
-  // The question steps Previous and Next stop at while browsing (#24); the title and slides always count. Kept on
+  // The question steps Previous and Next stop at while browsing (#24); slides always count. Kept on
   // this device.
   browseSteps: QuestionPhase[];
   languages: Record<string, { id: string; code: string; name: string }>;
@@ -88,7 +103,8 @@ export class RunValt {
       eventName: '',
       run: {
         status: 'not_started',
-        activeItem: null
+        activeItem: null,
+        pause: { message: DEFAULT_PAUSE_MESSAGE, endsAt: null, pausedMs: null, replaced: false }
       },
       settings: { ...DEFAULT_RUN_SETTINGS },
       connectionState: 'init',
@@ -128,7 +144,6 @@ export class RunValt {
 
     const response = result.data as {
       eventName: string;
-      titleRemarks: string | null;
       run: Run & { settings: RunSettings };
       questions: Question[];
       slides: Slide[];
@@ -137,21 +152,15 @@ export class RunValt {
 
     this.store.eventId = eventId;
     this.store.eventName = response.eventName;
-    this.store.run = { status: response.run.status, activeItem: response.run.activeItem };
+    this.store.run = { ...this.store.run, status: response.run.status, activeItem: response.run.activeItem };
     this.store.settings = response.run.settings;
     this.store.languages = response.languages;
 
-    // Every item the host steps through: the title, the slides, then each question's three steps. The server
-    // builds what's on screen from the database (#95); these are for the list and its counts.
-    const items: ActiveItem[] = [{ type: 'title', title: RUN_TITLE, remarks: response.titleRemarks }];
-
-    for (const slide of response.slides) {
-      items.push({ type: 'slide', number: slide.number, content: slide.content });
-    }
-
-    for (const question of response.questions) {
-      items.push(...QUESTION_PHASES.map((phase) => questionItem(question, phase)));
-    }
+    // Every item the host steps through: the slides (#25) and each question's three steps, in the event's order. The
+    // server builds what's on screen from the database (#95); these are for the list and its counts.
+    const items: ActiveItem[] = interleave(response.questions, response.slides).flatMap(({ question, slide }) =>
+      slide ? [slideItem(slide)] : QUESTION_PHASES.map((phase) => questionItem(question!, phase))
+    );
 
     this.store.items = items;
 
@@ -220,6 +229,13 @@ export class RunValt {
       case 'RUN_STATUS':
         this.store.run.status = message.status;
         break;
+      case 'PAUSE':
+        this.store.run.pause = message.pause;
+        break;
+      case 'SLIDES_CHANGED':
+        // Slides were added, edited or moved (#25): the list is built again.
+        void this.loadEventData(this.store.eventId);
+        break;
       case 'SETTINGS':
         this.store.settings = message.settings;
         break;
@@ -281,17 +297,39 @@ export class RunValt {
 
     await this.send({ type: 'UPDATE_RUN_STATUS', status });
 
-    if (status === 'in_progress' && currentStatus === 'not_started') {
-      // Start at the first item (title)
+    if (status === 'in_progress' && currentStatus === 'not_started' && this.store.items[0]) {
+      // Start at the first item.
       this.store.currentIndex = 0;
 
-      await this.send({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
+      await this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[0]) });
     } else if (status === 'completed') {
       // The server locks the question on screen and every answered question (#23).
       await this.send({ type: 'SET_ACTIVE_ITEM', item: null });
     }
 
     return { ok: true } as const;
+  };
+
+  // The pause message's own countdown (#25), while the event is paused.
+  startPauseTimer = async (seconds: number) => {
+    return await this.send({ type: 'START_PAUSE_TIMER', seconds });
+  };
+
+  removePauseTimer = async () => {
+    return await this.send({ type: 'REMOVE_PAUSE_TIMER' });
+  };
+
+  pausePauseTimer = async () => {
+    return await this.send({ type: 'PAUSE_PAUSE_TIMER' });
+  };
+
+  resumePauseTimer = async () => {
+    return await this.send({ type: 'RESUME_PAUSE_TIMER' });
+  };
+
+  // Shows the pause message instead of the pause slide on screen (#25).
+  replacePauseSlide = async () => {
+    return await this.send({ type: 'REPLACE_PAUSE_SLIDE' });
   };
 
   // Changes some of the run's settings (#23). Every host screen gets them back (SETTINGS), this one included.
@@ -599,7 +637,7 @@ function loadBrowseSteps(): QuestionPhase[] {
   }
 }
 
-// The next item before or after `from` that's the title, a slide or a question step in `steps`; -1 when none.
+// The next item before or after `from` that's a slide or a question step in `steps`; -1 when none.
 export function adjacentIndex(
   items: readonly { type: string; phase?: string }[],
   from: number,

@@ -1,4 +1,5 @@
-// The demo event's content: two languages, one question of each type, three teams and two slides. Used by
+// The demo event's content: two languages, one question of each type, three teams and three slides (the title, a
+// welcome and the rules) before the questions, optionally a pause slide among them (#25). Used by
 // `bun run db:seed` (the "Demo Event" to try the app with) and by the live-run tests, which insert fresh copies
 // with their own ids (src/server/testing/testEvent.ts).
 import type { RunSettingsUpdate } from '@/runSettings';
@@ -85,6 +86,7 @@ export const DEMO_TEAMS = [
 ] as const;
 
 export const DEMO_SLIDES = [
+  'PATHFINDER BIBLE EXPERIENCE\n\nDaniel 1–6 · Practice round',
   '# Welcome to the Demo Event\n\nGet ready: questions start in a moment.',
   '## Rules\n\n- Answer before the timer runs out\n- One answer per team'
 ];
@@ -105,15 +107,21 @@ export type DemoEventOptions = {
   seconds?: number;
   // The run's settings (#23); the rest keep their defaults.
   settings?: RunSettingsUpdate;
+  // A pause slide (#25) before this question number, counting down `pauseSeconds` (default 300; 0: none), followed by
+  // a "get ready" slide.
+  pauseBefore?: number;
+  pauseSeconds?: number;
 };
+
+export const DEMO_PAUSE_SLIDE = 'Break time\n\nWe’ll be back soon.';
+export const DEMO_READY_SLIDE = 'Get ready: the questions start again.';
 
 // Inserts the demo event (its run, languages, questions, teams and slides) owned by `ownerId`, an existing user.
 export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOptions) {
   const { eventId, prefix, ownerId } = options;
 
   await tx`
-    INSERT INTO events (id, name, title_remarks)
-    VALUES (${eventId}, ${options.name ?? 'Demo Event'}, 'Daniel 1–6 · Practice round')
+    INSERT INTO events (id, name) VALUES (${eventId}, ${options.name ?? 'Demo Event'})
   `;
   await tx`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${ownerId}, ${eventId}, 'owner')`;
   await tx`INSERT INTO runs (event_id, status, settings) VALUES (${eventId}, 'not_started', ${options.settings ?? {}}::jsonb)`;
@@ -159,8 +167,23 @@ export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOpti
 
   for (const [i, content] of DEMO_SLIDES.entries()) {
     await tx`
-      INSERT INTO slides (id, event_id, number, content)
-      VALUES (${`${prefix}-slide-${i + 1}`}, ${eventId}, ${i + 1}, ${content})
+      INSERT INTO slides (id, event_id, number, content, before_question_id)
+      VALUES (${`${prefix}-slide-${i + 1}`}, ${eventId}, ${i + 1}, ${content}, ${`${prefix}-question-1`})
+    `;
+  }
+
+  if (options.pauseBefore !== undefined) {
+    const before = `${prefix}-question-${options.pauseBefore}`;
+    const number = DEMO_SLIDES.length + 1;
+
+    await tx`
+      INSERT INTO slides (id, event_id, number, type, content, seconds, before_question_id)
+      VALUES (${`${prefix}-pause`}, ${eventId}, ${number}, 'pause', ${DEMO_PAUSE_SLIDE}, ${options.pauseSeconds ?? 300},
+        ${before})
+    `;
+    await tx`
+      INSERT INTO slides (id, event_id, number, content, before_question_id)
+      VALUES (${`${prefix}-ready`}, ${eventId}, ${number + 1}, ${DEMO_READY_SLIDE}, ${before})
     `;
   }
 }

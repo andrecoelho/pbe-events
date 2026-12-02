@@ -31,10 +31,11 @@ export const Questions = memo(() => {
   const { valt } = useMemo(init, []);
   const snap = useSnapshot(valt.store);
   const frozen = isFrozen(snap.freeze);
+  const hasRows = Object.keys(snap.questions).length + Object.keys(snap.slides).length > 0;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleCopyAll = async () => {
-    const text = encodeTsv(copyAllRows(valt.sortedQuestions(), Object.keys(valt.store.languages)));
+    const text = encodeTsv(copyAllRows(valt.items(), Object.keys(valt.store.languages)));
 
     try {
       await navigator.clipboard.writeText(text);
@@ -46,6 +47,17 @@ export const Questions = memo(() => {
 
   const handleAddQuestion = async () => {
     reportFailure(await valt.addQuestion('P', 1, 30));
+  };
+
+  // Slides (#25) are added at the end; their # cell moves them before a question.
+  const handleAddSlide = async (type: 'slide' | 'pause') => {
+    reportFailure(
+      await valt.addSlide(
+        type,
+        type === 'pause' ? 'Break. We’ll be back soon.' : 'New slide',
+        type === 'pause' ? 300 : 0
+      )
+    );
   };
 
   const handleImportClick = () => {
@@ -110,7 +122,7 @@ export const Questions = memo(() => {
             </div>
           )}
 
-          {Object.keys(snap.languages).length > 0 && Object.keys(snap.questions).length === 0 && (
+          {Object.keys(snap.languages).length > 0 && !hasRows && (
             <div className='text-center py-8'>
               <p className='text-neutral mb-4'>
                 No questions yet.{!frozen && ' Add your first question to get started.'}
@@ -118,7 +130,7 @@ export const Questions = memo(() => {
             </div>
           )}
 
-          {Object.keys(snap.languages).length > 0 && Object.keys(snap.questions).length > 0 && (
+          {Object.keys(snap.languages).length > 0 && hasRows && (
             <>
               <div className='flex items-center gap-4 mb-3'>
                 <div className='flex-1' />
@@ -146,20 +158,38 @@ export const Questions = memo(() => {
             <Icon name='arrow-down-tray' className='size-4' />
             Import
           </button>
-          <button className='btn btn-accent' onClick={handleExport} disabled={Object.keys(snap.questions).length === 0}>
+          <button className='btn btn-accent' onClick={handleExport} disabled={!hasRows}>
             <Icon name='arrow-up-tray' className='size-4' />
             Export
           </button>
 
           {!frozen && (
-            <button
-              className='btn btn-primary'
-              onClick={handleAddQuestion}
-              disabled={!snap.initialized || Object.keys(snap.languages).length === 0}
-            >
-              <Icon name='plus' className='size-4' />
-              Add Question
-            </button>
+            <>
+              <button
+                className='btn btn-outline border-sky-700 text-sky-800 hover:bg-sky-700 hover:border-sky-700 hover:text-white'
+                onClick={() => handleAddSlide('slide')}
+                disabled={!snap.initialized}
+              >
+                <Icon name='plus' className='size-4' />
+                Add Slide
+              </button>
+              <button
+                className='btn btn-outline border-amber-700 text-amber-800 hover:bg-amber-700 hover:border-amber-700 hover:text-white'
+                onClick={() => handleAddSlide('pause')}
+                disabled={!snap.initialized}
+              >
+                <Icon name='pause' className='size-4' />
+                Add Pause Slide
+              </button>
+              <button
+                className='btn btn-primary'
+                onClick={handleAddQuestion}
+                disabled={!snap.initialized || Object.keys(snap.languages).length === 0}
+              >
+                <Icon name='plus' className='size-4' />
+                Add Question
+              </button>
+            </>
           )}
         </footer>
       </div>
@@ -176,8 +206,8 @@ const FrozenBanner = ({ eventId, freeze }: { eventId: string; freeze: Freeze }) 
     <span>
       <strong>
         {freeze.runInProgress
-          ? 'The event is running, so questions can’t be added, deleted or moved.'
-          : 'Teams have answered, so questions can’t be added, deleted or moved.'}
+          ? 'The event is running, so questions and slides can’t be added, deleted or moved.'
+          : 'Teams have answered, so questions and slides can’t be added, deleted or moved.'}
       </strong>{' '}
       Answered questions are read-only, except their answer key until they’re graded; questions nobody answered can
       still be edited. To change the list again, set the run back to the start and erase all answers on the{' '}

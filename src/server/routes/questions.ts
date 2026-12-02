@@ -25,6 +25,7 @@ import {
   updateTranslation,
   type Question
 } from '@/server/services/questions';
+import { listSlides } from '@/server/services/slides';
 import type { Routes } from '@/server/types';
 import type { WebSocketServer } from '@/server/webSocket';
 import { z } from 'zod';
@@ -126,11 +127,12 @@ export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
   return {
     '/api/events/:eventId/questions': {
       GET: route(managers(), async ({ event }) => {
-        const [languages, questions, states, freeze] = await Promise.all([
+        const [languages, questions, states, freeze, slides] = await Promise.all([
           listLanguages(event.id),
           listQuestionsForEditor(event.id),
           answerStates(event.id),
-          structureLock(event.id)
+          structureLock(event.id),
+          listSlides(event.id)
         ]);
 
         for (const [id, question] of Object.entries(questions)) {
@@ -142,7 +144,9 @@ export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
           // Whether questions can be added, deleted or moved, and why not.
           freeze,
           languages: Object.fromEntries(languages.map((language) => [language.code, language.name])),
-          questions
+          questions,
+          // Slides among the questions (#25).
+          slides
         };
       }),
 

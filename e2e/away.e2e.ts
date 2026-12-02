@@ -13,10 +13,10 @@ const setHidden = (page: Page, hidden: boolean) =>
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
 
-// The team page is on the title screen, which it gets after away detection's settings, and shows no time away yet
+// The team page is on the title slide, which it gets after away detection's settings, and shows no time away yet
 // (the badge appears once some has counted).
 const expectNothingCounted = async (page: Page) => {
-  await expect(page.getByRole('heading', { name: 'PATHFINDER BIBLE EXPERIENCE' })).toBeVisible();
+  await expect(page.getByText('PATHFINDER BIBLE EXPERIENCE')).toBeVisible();
   await expect(page.getByText(/^Time away/)).toHaveCount(0);
 };
 

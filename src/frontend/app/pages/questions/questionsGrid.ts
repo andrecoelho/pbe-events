@@ -3,7 +3,7 @@
 // pasting turns such rows back into changes. Pure functions, so the table component only renders and saves.
 
 import { parseTsv } from '@/delimited';
-import type { QuestionType } from '@/types';
+import { MAX_PAUSE_SECONDS, type QuestionType, type SlideType } from '@/types';
 
 export { encodeTsv, parseTsv } from '@/delimited';
 
@@ -34,12 +34,56 @@ export interface GridTranslation {
 }
 
 export interface GridQuestion {
+  kind?: undefined;
   number: number;
   type: QuestionType;
   maxPoints: number;
   seconds: number;
   trueFalseAnswer: boolean | null;
   translations: Record<string, GridTranslation | undefined>;
+}
+
+// A slide among the questions (#25): one row, its text across Language, Prompt and Answer.
+export interface GridSlide {
+  kind: 'slide';
+  number: number;
+  type: SlideType;
+  content: string;
+  seconds: number;
+}
+
+// The table's rows in order: each question takes one row per language, each slide one.
+export type GridItem = GridQuestion | GridSlide;
+
+export const isSlide = (item: GridItem | undefined): item is GridSlide => item?.kind === 'slide';
+
+export const itemRows = (item: GridItem, languageCount: number) => (isSlide(item) ? 1 : Math.max(1, languageCount));
+
+// The first row of each item.
+export function rowStarts(items: readonly GridItem[], languageCount: number) {
+  let row = 0;
+
+  return items.map((item) => {
+    const start = row;
+    row += itemRows(item, languageCount);
+    return start;
+  });
+}
+
+// What a slide's cell shows: "S2" in #, a pause slide's countdown as m:ss, its text in Prompt.
+export function slideCellText(slide: GridSlide, column: Column) {
+  switch (column) {
+    case 'number':
+      return `S${slide.number}`;
+    case 'type':
+      return SLIDE_TYPE_LABELS[slide.type];
+    case 'seconds':
+      return slide.type === 'pause' ? formatDuration(slide.seconds) : '';
+    case 'prompt':
+      return slide.content;
+    default:
+      return '';
+  }
 }
 
 // What a cell shows. A True/False question's Answer column holds its clarification: its answer is the same in
@@ -88,6 +132,43 @@ export function parseType(value: string): QuestionType | null {
   return null;
 }
 
+// Slides among the questions (#25).
+export const SLIDE_TYPE_LABELS: Record<SlideType, string> = { slide: 'Slide', pause: 'Pause' };
+
+export function parseSlideType(value: string): SlideType | null {
+  const key = letters(value);
+
+  if (['s', 'slide'].includes(key)) {
+    return 'slide';
+  }
+
+  if (['pause', 'pauseslide', 'break'].includes(key)) {
+    return 'pause';
+  }
+
+  return null;
+}
+
+// A pause slide's countdown as m:ss (empty for none).
+export function formatDuration(seconds: number) {
+  return seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '';
+}
+
+// A countdown typed as m:ss, minutes and seconds both optional (`5:`, `:30`), or plain seconds; empty is 0.
+// Null when it isn't one.
+export function parseDuration(value: string): number | null {
+  const text = value.trim();
+  const match = /^(\d*)(?::(\d*))?$/.exec(text);
+
+  if (!match) {
+    return null;
+  }
+
+  const [, minutes = '', seconds] = match;
+
+  return seconds === undefined ? Number(minutes || 0) : Number(minutes || 0) * 60 + Number(seconds || 0);
+}
+
 export function parseTrueFalse(value: string): boolean | null {
   const key = letters(value) || value.trim();
 
@@ -119,39 +200,41 @@ export interface Rect {
 }
 
 // The selected cells as rows. Rows are languages, with the question's fields repeated on each; a selection of
-// only question columns is one row per question, so pasting it back fills one question per row.
-export function copyRows(questions: GridQuestion[], languages: string[], rect: Rect): string[][] {
+// only question columns is one row per question, so pasting it back fills one question per row. A slide is one row.
+export function copyRows(items: GridItem[], languages: string[], rect: Rect): string[][] {
   const n = languages.length;
   const columns = COLUMNS.slice(rect.c0, rect.c1 + 1);
-
-  if (isQuestionColumn(rect.c1)) {
-    const first = Math.floor(rect.r0 / n);
-    const last = Math.floor(rect.r1 / n);
-
-    return questions
-      .slice(first, last + 1)
-      .map((question) => columns.map((column) => cellText(question, column, languages[0] ?? '')));
-  }
-
+  const starts = rowStarts(items, n);
   const rows: string[][] = [];
 
-  for (let r = rect.r0; r <= rect.r1; r++) {
-    const question = questions[Math.floor(r / n)];
-    const language = languages[r % n];
+  items.forEach((item, index) => {
+    const start = starts[index]!;
 
-    if (question && language) {
-      rows.push(columns.map((column) => cellText(question, column, language)));
+    if (start + itemRows(item, n) - 1 < rect.r0 || start > rect.r1) {
+      return;
     }
-  }
+
+    if (isSlide(item)) {
+      rows.push(columns.map((column) => slideCellText(item, column)));
+    } else if (isQuestionColumn(rect.c1)) {
+      rows.push(columns.map((column) => cellText(item, column, languages[0] ?? '')));
+    } else {
+      languages.forEach((language, l) => {
+        if (start + l >= rect.r0 && start + l <= rect.r1) {
+          rows.push(columns.map((column) => cellText(item, column, language)));
+        }
+      });
+    }
+  });
 
   return rows;
 }
 
-// Every question, with a header row: what "Copy all" puts on the clipboard.
-export function copyAllRows(questions: GridQuestion[], languages: string[]) {
-  const rect = { r0: 0, r1: questions.length * languages.length - 1, c0: 0, c1: COLUMNS.length - 1 };
+// Every question and slide, with a header row: what "Copy all" puts on the clipboard.
+export function copyAllRows(items: GridItem[], languages: string[]) {
+  const rect = { r0: 0, r1: Number.MAX_SAFE_INTEGER, c0: 0, c1: COLUMNS.length - 1 };
 
-  return [COLUMNS.map((column) => HEADERS[column]), ...copyRows(questions, languages, rect)];
+  return [COLUMNS.map((column) => HEADERS[column]), ...copyRows(items, languages, rect)];
 }
 
 export interface QuestionChanges {
@@ -168,19 +251,33 @@ export interface TranslationChanges {
 }
 
 export interface PastedQuestion {
-  // Position in the table; past the last question means a new one.
+  // Position in the table (among questions and slides); past the last row means a new one.
   index: number;
   changes: QuestionChanges;
   translations: Record<string, TranslationChanges>;
 }
 
+export interface SlideChanges {
+  type?: SlideType;
+  content?: string;
+  seconds?: number;
+}
+
+export interface PastedSlide {
+  index: number;
+  changes: SlideChanges;
+}
+
 export interface PastePlan {
   questions: PastedQuestion[];
   newQuestions: number;
+  // Slides (#25): pasted rows of type Slide or Pause.
+  slides: PastedSlide[];
+  newSlides: number;
   warnings: string[];
 }
 
-// One pasted value aimed at a cell. `language` is null for the question's own columns.
+// One pasted value aimed at a cell. `language` is null for the question's own columns (and for slides).
 interface Target {
   index: number;
   column: Column;
@@ -232,20 +329,26 @@ function headerColumns(row: string[], languages: string[]) {
 }
 
 // Where each pasted value goes when the block has a header row: columns by name, rows by their # and language
-// columns (or, for a sheet with a column per language, one row per question).
+// columns (or, for a sheet with a column per language, one row per question). A # of S2 is slide 2; a row of type
+// Slide or Pause is a slide of its own.
 function targetsFromHeader(
   rows: string[][],
   header: ({ column: Column; language: string | null } | null)[],
   startIndex: number,
-  existing: number,
+  items: GridItem[],
   languages: string[],
   warnings: string[]
-): Target[] {
+): { targets: Target[]; newSlides: Set<number> } {
   const targets: Target[] = [];
+  const newSlides = new Set<number>();
   const numberAt = header.findIndex((h) => h?.column === 'number');
   const languageAt = header.findIndex((h) => h?.column === 'language');
+  const typeAt = header.findIndex((h) => h?.column === 'type');
   const wide = header.some((h) => h?.language);
   const unknown = header.filter((h) => h?.language?.startsWith('?')).map((h) => h!.language!.slice(1));
+  const questionIndexes = items.flatMap((item, index) => (isSlide(item) ? [] : [index]));
+  const slideIndexes = items.flatMap((item, index) => (isSlide(item) ? [index] : []));
+  const slideAt = (index: number) => isSlide(items[index]) || newSlides.has(index);
 
   if (unknown.length > 0) {
     warnings.push(`Columns for ${unknown.join(', ')} weren’t pasted: the event has no such language.`);
@@ -253,25 +356,56 @@ function targetsFromHeader(
 
   // Numbers past the last question become new questions, in the order they first appear.
   const newIndexes = new Map<number, number>();
+  let next = items.length;
   let index = startIndex - 1;
   let seen = new Set<string>();
 
   rows.forEach((row) => {
-    const number = numberAt >= 0 ? parsePositive(row[numberAt] ?? '') : null;
+    const numberText = numberAt >= 0 ? (row[numberAt] ?? '').trim() : '';
+    const slideNumber = /^s(\d+)$/i.exec(numberText);
+    const number = parsePositive(numberText);
+    const rowIsSlide = typeAt >= 0 && parseSlideType(row[typeAt] ?? '') !== null;
     const rowLanguage =
       languageAt >= 0 ? languages.find((code) => code.toLowerCase() === row[languageAt]?.trim().toLowerCase()) : null;
 
-    if (number !== null && Number.isInteger(number)) {
-      if (number <= existing) {
-        index = number - 1;
+    if (slideNumber && slideIndexes[Number(slideNumber[1]) - 1] !== undefined) {
+      index = slideIndexes[Number(slideNumber[1]) - 1]!;
+    } else if (!slideNumber && !rowIsSlide && number !== null && Number.isInteger(number)) {
+      if (questionIndexes[number - 1] !== undefined) {
+        index = questionIndexes[number - 1]!;
       } else {
-        index = newIndexes.get(number) ?? existing + newIndexes.size;
+        index = newIndexes.get(number) ?? next++;
         newIndexes.set(number, index);
       }
-    } else if (wide || languageAt < 0 || index < startIndex || !rowLanguage || seen.has(rowLanguage)) {
-      // No #: a row starts the next question unless it's another language of the current one.
-      index++;
+    } else if (
+      rowIsSlide ||
+      slideAt(index) ||
+      wide ||
+      languageAt < 0 ||
+      index < startIndex ||
+      !rowLanguage ||
+      seen.has(rowLanguage)
+    ) {
+      // No #: a row starts the next question unless it's another language of the current one; a slide is one row.
+      index = index + 1 < items.length ? index + 1 : next++;
       seen = new Set();
+    }
+
+    if (rowIsSlide && index >= items.length) {
+      newSlides.add(index);
+    }
+
+    if (slideAt(index)) {
+      // A slide's text is in Prompt (or any language's column).
+      row.forEach((value, i) => {
+        const h = header[i];
+
+        if (h && ['type', 'seconds', 'prompt'].includes(h.column) && !h.language?.startsWith('?')) {
+          targets.push({ index, column: h.column, language: null, value });
+        }
+      });
+
+      return;
     }
 
     if (rowLanguage) {
@@ -296,18 +430,36 @@ function targetsFromHeader(
     });
   });
 
-  return targets;
+  return { targets, newSlides };
+}
+
+// The item and language at a row of the table; rows past the end are new questions.
+function itemAt(items: GridItem[], languages: string[], row: number) {
+  const n = Math.max(1, languages.length);
+  const starts = rowStarts(items, languages.length);
+  const total = items.reduce((sum, item) => sum + itemRows(item, languages.length), 0);
+
+  if (row >= total) {
+    return { index: items.length + Math.floor((row - total) / n), language: languages[(row - total) % n] ?? null };
+  }
+
+  const index = starts.findLastIndex((start) => start <= row);
+
+  return {
+    index,
+    language: isSlide(items[index]) ? null : (languages[row - starts[index]!] ?? null)
+  };
 }
 
 // Where each pasted value goes when the block has no header: it spreads right and down from the cell it was
-// pasted into. A block of only question columns fills one question per row; anything else fills language rows.
+// pasted into. A block of only question columns fills one question (or slide) per row; anything else fills rows.
 function targetsFromPosition(
   rows: string[][],
   anchor: { row: number; column: number },
+  items: GridItem[],
   languages: string[],
   warnings: string[]
 ): Target[] {
-  const n = languages.length;
   const width = Math.max(...rows.map((row) => row.length));
   const overflow = anchor.column + width - COLUMNS.length;
 
@@ -318,43 +470,59 @@ function targetsFromPosition(
   }
 
   const byQuestion = isQuestionColumn(anchor.column + width - 1);
+  const first = itemAt(items, languages, anchor.row);
   const targets: Target[] = [];
 
   rows.forEach((row, i) => {
-    const visualRow = byQuestion ? (Math.floor(anchor.row / n) + i) * n : anchor.row + i;
-    const index = Math.floor(visualRow / n);
-    const language = languages[visualRow % n] ?? null;
+    const { index, language } = byQuestion
+      ? { index: first.index + i, language: null }
+      : itemAt(items, languages, anchor.row + i);
 
     row.forEach((value, j) => {
       const column = COLUMNS[anchor.column + j];
 
-      if (column && column !== 'number' && column !== 'language') {
-        targets.push({ index, column, language: isQuestionColumn(anchor.column + j) ? null : language, value });
+      if (!column || column === 'number' || column === 'language') {
+        return;
       }
+
+      if (isSlide(items[index])) {
+        // A slide's text spans Language, Prompt and Answer.
+        const slideColumn = column === 'answer' ? null : column;
+
+        if (slideColumn && ['type', 'seconds', 'prompt'].includes(slideColumn)) {
+          targets.push({ index, column: slideColumn, language: null, value });
+        }
+
+        return;
+      }
+
+      targets.push({ index, column, language: isQuestionColumn(anchor.column + j) ? null : language, value });
     });
   });
 
   return targets;
 }
 
-// Turns pasted text into the changes to save. `anchor` is the cell it was pasted into: its row counts language
-// rows (question index × languages + language index) and its column indexes COLUMNS.
+// Turns pasted text into the changes to save. `anchor` is the cell it was pasted into: its row counts the table's
+// rows (one per question and language, one per slide) and its column indexes COLUMNS.
 export function planPaste(
   text: string,
   anchor: { row: number; column: number },
-  questions: GridQuestion[],
+  items: GridItem[],
   languages: string[]
 ): PastePlan {
   const warnings: string[] = [];
   const rows = parseTsv(text);
   const header = headerColumns(rows[0] ?? [], languages);
-  const startIndex = Math.floor(anchor.row / Math.max(1, languages.length));
+  const startIndex = itemAt(items, languages, anchor.row).index;
 
-  const targets = header
-    ? targetsFromHeader(rows.slice(1), header, startIndex, questions.length, languages, warnings)
-    : targetsFromPosition(rows, anchor, languages, warnings);
+  const { targets, newSlides } = header
+    ? targetsFromHeader(rows.slice(1), header, startIndex, items, languages, warnings)
+    : { targets: targetsFromPosition(rows, anchor, items, languages, warnings), newSlides: new Set<number>() };
+  const slideAt = (index: number) => isSlide(items[index]) || newSlides.has(index);
 
   const planned = new Map<number, PastedQuestion>();
+  const plannedSlides = new Map<number, PastedSlide>();
   const questionValues = new Map<string, string>();
   const plan = (index: number) => {
     let entry = planned.get(index);
@@ -367,14 +535,46 @@ export function planPaste(
     return entry;
   };
 
+  // Slides (#25): their type (Slide or Pause), countdown and text.
+  for (const target of targets.filter((t) => slideAt(t.index))) {
+    const entry = plannedSlides.get(target.index) ?? { index: target.index, changes: {} };
+    const value = target.value.trim();
+    const name = isSlide(items[target.index]) ? `Slide ${items[target.index]!.number}` : 'A new slide';
+
+    plannedSlides.set(target.index, entry);
+
+    if (target.column === 'type' && value) {
+      const type = parseSlideType(value);
+
+      if (type) {
+        entry.changes.type = type;
+      } else {
+        warnings.push(`${name} can’t become a question: “${value}” wasn’t pasted.`);
+      }
+    } else if (target.column === 'seconds' && value) {
+      const seconds = parseDuration(value);
+
+      if (seconds === null || seconds > MAX_PAUSE_SECONDS) {
+        warnings.push(`${name}: “${value}” isn’t a countdown (m:ss, up to 99:59).`);
+      } else {
+        entry.changes.seconds = seconds;
+      }
+    } else if (target.column === 'prompt' && value) {
+      entry.changes.content = value;
+    }
+  }
+
+  const questionTargets = targets.filter((t) => !slideAt(t.index));
+
   // The question's own fields first: the type decides what the other columns mean.
-  for (const target of targets.filter((t) => t.language === null)) {
+  for (const target of questionTargets.filter((t) => t.language === null)) {
     const key = `${target.index}:${target.column}`;
     const earlier = questionValues.get(key);
+    const name = `Question ${questionNumber(items, target.index)}`;
 
     if (earlier !== undefined) {
       if (earlier.trim() !== target.value.trim()) {
-        warnings.push(`Question ${target.index + 1}’s rows disagree on ${HEADERS[target.column]}: kept “${earlier}”.`);
+        warnings.push(`${name}’s rows disagree on ${HEADERS[target.column]}: kept “${earlier}”.`);
       }
 
       continue;
@@ -394,23 +594,29 @@ export function planPaste(
 
       if (type) {
         entry.changes.type = type;
+      } else if (parseSlideType(value)) {
+        warnings.push(`${name} can’t become a slide: “${value}” wasn’t pasted.`);
       } else {
-        warnings.push(`Question ${target.index + 1}: “${value}” isn’t a type (Points, True/False, Fill in the blank).`);
+        warnings.push(`${name}: “${value}” isn’t a type (Points, True/False, Fill in the blank).`);
       }
     } else if (target.column === 'maxPoints' || target.column === 'seconds') {
       const number = parsePositive(value);
 
       if (number === null) {
-        warnings.push(`Question ${target.index + 1}: ${HEADERS[target.column]} must be a positive number.`);
+        warnings.push(`${name}: ${HEADERS[target.column]} must be a positive number.`);
       } else {
         entry.changes[target.column] = number;
       }
     }
   }
 
-  const typeOf = (index: number) => planned.get(index)?.changes.type ?? questions[index]?.type ?? 'P';
+  const typeOf = (index: number) => {
+    const item = items[index];
 
-  for (const target of targets) {
+    return planned.get(index)?.changes.type ?? (item && !isSlide(item) ? item.type : 'P');
+  };
+
+  for (const target of questionTargets) {
     const entry = plan(target.index);
     const type = typeOf(target.index);
 
@@ -422,7 +628,7 @@ export function planPaste(
       const answer = parseTrueFalse(target.value);
 
       if (answer === null) {
-        warnings.push(`Question ${target.index + 1}: True/False must be True or False.`);
+        warnings.push(`Question ${questionNumber(items, target.index)}: True/False must be True or False.`);
       } else {
         entry.changes.trueFalseAnswer = answer;
       }
@@ -438,9 +644,9 @@ export function planPaste(
 
   // Values that are already there aren't changes: pasting copied rows back saves nothing.
   for (const entry of planned.values()) {
-    const question = questions[entry.index];
+    const question = items[entry.index];
 
-    if (!question) {
+    if (!question || isSlide(question)) {
       continue;
     }
 
@@ -465,13 +671,47 @@ export function planPaste(
     }
   }
 
+  for (const entry of plannedSlides.values()) {
+    const slide = items[entry.index];
+
+    if (isSlide(slide)) {
+      for (const field of Object.keys(entry.changes) as (keyof SlideChanges)[]) {
+        if (entry.changes[field] === slide[field]) {
+          delete entry.changes[field];
+        }
+      }
+    }
+  }
+
   const result = [...planned.values()]
     .filter((entry) => Object.keys(entry.changes).length > 0 || Object.keys(entry.translations).length > 0)
     .sort((a, b) => a.index - b.index);
+  const slides = [...plannedSlides.values()]
+    .filter((entry) => (entry.index >= items.length ? !!entry.changes.content : Object.keys(entry.changes).length > 0))
+    .sort((a, b) => a.index - b.index);
+
+  for (const entry of plannedSlides.values()) {
+    if (entry.index >= items.length && !entry.changes.content) {
+      warnings.push('A new slide without text wasn’t added.');
+    }
+  }
 
   return {
     questions: result,
-    newQuestions: result.filter((entry) => entry.index >= questions.length).length,
+    newQuestions: result.filter((entry) => entry.index >= items.length).length,
+    slides,
+    newSlides: slides.filter((entry) => entry.index >= items.length).length,
     warnings: [...new Set(warnings)]
   };
+}
+
+// The question number of the item at `index`: its own, or (for a new one) the next after the questions before it.
+function questionNumber(items: GridItem[], index: number) {
+  const item = items[index];
+
+  if (item && !isSlide(item)) {
+    return item.number;
+  }
+
+  return items.slice(0, index).filter((i) => !isSlide(i)).length + 1;
 }

@@ -6,6 +6,28 @@ export type { RunSettings, RunSettingsUpdate };
 // P = Points, TF = True/False, FB = Fill in the Blank
 export type QuestionType = 'P' | 'TF' | 'FB';
 
+// A slide among the questions (#25): a regular slide, or a pause slide that pauses the event and counts down.
+export type SlideType = 'slide' | 'pause';
+
+// A slide as the Questions and Run pages load it. It sits right before question `beforeQuestion` (its number), or
+// after the last question when that's null. Slides are numbered in that order, apart from the questions. `seconds`:
+// a pause slide's countdown (0: none).
+export type RunSlide = {
+  id: string;
+  number: number;
+  type: SlideType;
+  content: string;
+  seconds: number;
+  beforeQuestion: number | null;
+  beforeQuestionId: string | null;
+};
+
+// What screens show while the run is paused (#25), sent to every page: the pause message (a run setting) with the
+// host's own countdown for it (`endsAt`, server time, while it runs; `pausedMs`, the time left, while the host has
+// paused it; both null with none), unless the item on screen is a pause slide that the host hasn't replaced with the
+// message (`replaced`).
+export type RunPause = { message: string; endsAt: number | null; pausedMs: number | null; replaced: boolean };
+
 // Who graded an answer and when (#106): a person who gave or changed its points, or marked its question graded.
 // `userId` and `name` are null when unknown (graded before this was recorded, or the account is gone). `at` is ms
 // since the epoch.
@@ -46,14 +68,15 @@ export type RunQuestion = {
 
 // Which item the host puts on screen (#95): the server builds the ActiveItem itself from the database.
 export type ActiveItemRef =
-  | { type: 'title' }
-  | { type: 'slide'; number: number }
+  | { type: 'slide'; id: string }
   | { type: 'question'; id: string; phase: 'reading' | 'prompt' | 'answer' };
 
 // The item on screen, built by the server from the database (#95) and stored in runs.active_item.
 export type ActiveItem =
-  | { type: 'title'; title: string; remarks: string | null }
-  | { type: 'slide'; number: number; content: string }
+  | { type: 'slide'; id: string; number: number; content: string }
+  // A pause slide (#25): showing it pauses the run, and it counts down from when it was shown (`endsAt`, server time;
+  // null with no countdown). Resuming goes on to the next item.
+  | { type: 'pause'; id: string; number: number; content: string; seconds: number; endsAt: number | null }
   | {
       type: 'question';
       id: string;
@@ -98,6 +121,9 @@ export type ActiveItem =
       translations: Array<{ languageCode: string; answer: string; clarification?: string | null }>;
       answers: Record<string, RunAnswer>; // by team id
     };
+
+// A pause slide's countdown, and the pause message's (#25), go up to 99:59.
+export const MAX_PAUSE_SECONDS = 5999;
 
 // WebSocket close code for a host, judge or presenter socket whose session logged out or expired.
 export const SESSION_ENDED_CLOSE_CODE = 4001;
@@ -156,6 +182,8 @@ export type ServerMessage =
   | { type: 'EVENT_INFO'; event: { id: string; name: string } }
   | { type: 'TEAM_INFO'; team: { id: string; name: string; languageId: string; languageCode: string | null } }
   | { type: 'RUN_STATUS'; status: RunStatus }
+  // Every page (#25): what to show while the run is paused, on connect and whenever it changes.
+  | { type: 'PAUSE'; pause: RunPause }
   // Hosts only (#23): the run's settings, on connect and whenever a host changes them.
   | { type: 'SETTINGS'; settings: RunSettings }
   | { type: 'LANGUAGES'; languages: Record<string, LanguageInfo> }
@@ -175,6 +203,8 @@ export type ServerMessage =
   // Hosts and judges (#95): a question was edited, added, moved or deleted. `question` is null when it's gone or
   // can't be run (no translations); a page that can't place it in its list reloads the list.
   | { type: 'QUESTION_CHANGED'; questionId: string; question: RunQuestion | null }
+  // Hosts (#25): every slide, after one was added, edited, moved or deleted, or questions moved around them.
+  | { type: 'SLIDES_CHANGED'; slides: RunSlide[] }
   // `grader`: who gave the points (#106); null when they were cleared, which leaves the answer ungraded.
   | { type: 'POINTS_UPDATED'; questionId: string; answerId: string; points: number | null; grader: Grader | null }
   // Results screens only (#27): team totals may have changed, so reload them.
@@ -215,6 +245,14 @@ export type HostClientMessage =
   // Ends the open question's time now, grace period included, as if it had run out (#21).
   | { type: 'END_TIMER' }
   | { type: 'RESUME_TIMER' }
+  // The pause message's own countdown (#25), only while the run is paused: starts it at `seconds` (1–5999), or removes it.
+  | { type: 'START_PAUSE_TIMER'; seconds: number }
+  | { type: 'REMOVE_PAUSE_TIMER' }
+  // Pauses / resumes the pause message's countdown (#25), keeping the time left.
+  | { type: 'PAUSE_PAUSE_TIMER' }
+  | { type: 'RESUME_PAUSE_TIMER' }
+  // Shows the pause message instead of the pause slide on screen (#25), until the run resumes.
+  | { type: 'REPLACE_PAUSE_SLIDE' }
   | { type: 'RELEASE_TEAM_DEVICE'; teamId: string }
   | { type: 'RENEW_JOIN_CODE'; teamId: string }
   // Sets the team's counted time away back to 0 (#97).

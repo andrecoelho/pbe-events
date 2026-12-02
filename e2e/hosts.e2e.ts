@@ -12,13 +12,13 @@ test('a second Run page observes, browses without changing the run, and takes co
   await expect(runControl(observer)).toContainText('is in control of the run');
 
   // The observer changes nothing: no run controls, settings read-only.
-  await expect(observer.getByRole('button', { name: 'Start' })).toHaveCount(0);
+  await expect(observer.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
   await expect(observer.getByRole('checkbox', { name: 'Auto-lock questions' })).toBeDisabled();
 
   // The controller starts the run; the observer still has no run controls.
   await host.start();
   await host.next();
-  await expect(observer.getByRole('button', { name: 'Pause' })).toHaveCount(0);
+  await expect(observer.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
 
   // Next only browses on an observer, and there's no Show this.
   await observer.getByRole('button', { name: 'Next' }).click();
@@ -33,10 +33,10 @@ test('a second Run page observes, browses without changing the run, and takes co
   await expect(runControl(observer)).toContainText('In control');
   await expect(runControl(controller)).toContainText('Observing');
   await expect(controller.getByText('took control of the run. This device now observes.')).toBeVisible();
-  await expect(controller.getByRole('button', { name: 'Pause' })).toHaveCount(0);
+  await expect(controller.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
   await expect(controller.getByRole('checkbox', { name: 'Auto-lock questions' })).toBeDisabled();
 
   // The new controller runs the event.
-  await observer.getByRole('button', { name: 'Pause' }).click();
-  await expect(observer.getByRole('button', { name: 'Resume' })).toBeVisible();
+  await observer.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(observer.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
 });

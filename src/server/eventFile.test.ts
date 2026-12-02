@@ -6,6 +6,7 @@ import {
   sectionCounts,
   type EventFileData
 } from '@/server/eventFile';
+import type { RunSlide } from '@/types';
 import { describe, expect, test } from 'bun:test';
 
 const header = '#,Type,Points,Seconds,True/False,Language,Prompt,Answer,Clarification';
@@ -25,32 +26,45 @@ function problem(text: string) {
   throw new Error('Expected the file to be refused');
 }
 
+const slide = (
+  number: number,
+  type: 'slide' | 'pause',
+  content: string,
+  seconds: number,
+  beforeQuestion: number | null
+): RunSlide => ({ id: `s${number}`, number, type, content, seconds, beforeQuestion, beforeQuestionId: null });
+
 describe('parseEventFile', () => {
   test('accepts the documented example file', async () => {
     const text = await Bun.file(`${import.meta.dir}/../../docs/event-example.csv`).text();
     const { file, warnings } = parseEventFile(text);
 
     expect(warnings).toEqual([]);
-    expect(sectionCounts(file).map((s) => s.name)).toEqual([
-      'event',
-      'languages',
-      'teams',
-      'slides',
-      'questions',
-      'permissions'
-    ]);
+    expect(sectionCounts(file).map((s) => s.name)).toEqual(['event', 'languages', 'teams', 'questions', 'permissions']);
     expect(() => checkQuestionLanguages(file.questions!, ['en', 'es'], ['en', 'es'])).not.toThrow();
+    // Two slides before question 1, a pause slide and a "get ready" slide before question 4 (#25).
+    expect(file.slides!.map((s) => [s.type, s.beforeQuestion, s.seconds])).toEqual([
+      ['slide', 1, 0],
+      ['slide', 1, 0],
+      ['pause', 4, 300],
+      ['slide', 4, 0]
+    ]);
   });
 
   test('reads every section, in CSV and in TSV', () => {
     const data: EventFileData = {
-      event: { name: 'Regional, 2027', titleRemarks: 'Welcome\n"everyone"' },
+      event: { name: 'Regional, 2027' },
       languages: [
         { code: 'en', name: 'English' },
         { code: 'es', name: 'Español' }
       ],
       teams: [{ name: 'Eagles', language: 'en' }],
-      slides: [{ number: 1, content: '# Welcome\n\nRules, then questions' }],
+      // Among the questions (#25): before question 1, before question 3, and at the end.
+      slides: [
+        slide(1, 'slide', '# Welcome\n\nRules, then questions', 0, 1),
+        slide(2, 'pause', 'Break, "5 minutes"', 330, 3),
+        slide(3, 'slide', 'Thanks', 0, null)
+      ],
       questions: [
         {
           number: 1,
@@ -91,10 +105,20 @@ describe('parseEventFile', () => {
       const { file, warnings } = parseEventFile(encodeEventFile(data, delimiter));
 
       expect(warnings).toEqual([]);
-      expect(file.event).toEqual({ name: 'Regional, 2027', titleRemarks: 'Welcome\n"everyone"' });
+      expect(file.event).toEqual({ name: 'Regional, 2027' });
       expect(file.languages).toEqual(data.languages);
       expect(file.teams).toEqual([{ name: 'Eagles', language: 'en', row: expect.any(Number) }]);
-      expect(file.slides).toEqual([{ content: '# Welcome\n\nRules, then questions' }]);
+      expect(file.slides).toEqual([
+        {
+          type: 'slide',
+          content: '# Welcome\n\nRules, then questions',
+          seconds: 0,
+          beforeQuestion: 1,
+          row: expect.any(Number)
+        },
+        { type: 'pause', content: 'Break, "5 minutes"', seconds: 330, beforeQuestion: 3, row: expect.any(Number) },
+        { type: 'slide', content: 'Thanks', seconds: 0, beforeQuestion: 4, row: expect.any(Number) }
+      ]);
       expect(file.questions!.map(({ row: _row, ...q }) => q)).toEqual(data.questions!.map(({ number: _n, ...q }) => q));
       expect(file.permissions).toEqual(data.permissions);
     }
@@ -155,10 +179,11 @@ describe('parseEventFile', () => {
     expect(problem('[PBE Event],1\n[Permissions]\nEmail,Role\na@x.com,editor')).toContain('owner, admin or judge');
   });
 
-  test('orders slides by Number', () => {
-    const { file } = parseEventFile('[PBE Event],1\n[Slides]\nNumber,Content\n2,Second\n1,First');
-
-    expect(file.slides).toEqual([{ content: 'First' }, { content: 'Second' }]);
+  test('has no [Slides] section or title remarks any more (#25)', () => {
+    expect(problem('[PBE Event],1\n[Slides]\nNumber,Content\n1,First')).toContain('isn’t a section');
+    expect(parseEventFile('[PBE Event],1\n[Event]\nName,X\nTitle remarks,Y').warnings).toEqual([
+      'Event, row 4: ignored “Title remarks” (the field is Name).'
+    ]);
   });
 });
 
@@ -294,5 +319,44 @@ describe('checkQuestionLanguages', () => {
     expect(() => checkQuestionLanguages(file.questions!, ['en', 'es'], ['en', 'es'])).toThrow(
       'missing the translation for es'
     );
+  });
+});
+
+describe('slide rows (#25)', () => {
+  test('a slide is one row before the next question; rows after it start a new question', () => {
+    const { file, warnings } = parseEventFile(
+      questionsFile(
+        'S1,Slide,,,,,Welcome,,',
+        '1,P,2,30,,en,Who?,Moses,',
+        ',Pause,,2:30,,,Break,,',
+        ',P,1,20,,en,What?,Bread,',
+        ',Slide,,,,,The end,,'
+      )
+    );
+
+    expect(warnings).toEqual([]);
+    expect(file.questions!.map((q) => q.translations[0]!.prompt)).toEqual(['Who?', 'What?']);
+    expect(file.slides!.map(({ row: _row, ...s }) => s)).toEqual([
+      { type: 'slide', content: 'Welcome', seconds: 0, beforeQuestion: 1 },
+      { type: 'pause', content: 'Break', seconds: 150, beforeQuestion: 2 },
+      { type: 'slide', content: 'The end', seconds: 0, beforeQuestion: 3 }
+    ]);
+  });
+
+  test('reads a pause slide’s countdown as m:ss or seconds, and a slide ignores Seconds', () => {
+    const seconds = (cell: string, type = 'Pause') =>
+      parseEventFile(questionsFile(`,${type},,${cell},,,Break,,`)).file.slides![0]!.seconds;
+
+    expect(seconds('5:00')).toBe(300);
+    expect(seconds('90')).toBe(90);
+    expect(seconds(':45')).toBe(45);
+    expect(seconds('')).toBe(0);
+    expect(seconds('5:00', 'Slide')).toBe(0);
+  });
+
+  test('refuses a slide without text or a countdown past 99:59', () => {
+    expect(problem(questionsFile(',Slide,,,,,,,'))).toContain('a slide needs its text in Prompt');
+    expect(problem(questionsFile(',Pause,,100:00,,,Break,,'))).toContain('up to 99:59');
+    expect(problem(questionsFile(',Pause,,soon,,,Break,,'))).toContain('up to 99:59');
   });
 });

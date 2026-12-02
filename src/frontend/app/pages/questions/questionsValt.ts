@@ -1,12 +1,45 @@
 import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
 import { api, download, type ApiResult, type Outcome } from '@/frontend/utils/api';
-import { HEADERS, parsePositive, parseTrueFalse, parseType, type Column, type PastePlan } from './questionsGrid';
+import { interleave } from '@/activeItems';
+import {
+  HEADERS,
+  parseDuration,
+  parsePositive,
+  parseSlideType,
+  parseTrueFalse,
+  parseType,
+  type Column,
+  type PastePlan,
+  type SlideChanges
+} from './questionsGrid';
 import { createContext, useContext } from 'react';
 import { proxy, type Snapshot } from 'valtio';
 
-import type { QuestionType } from '@/types';
+import { MAX_PAUSE_SECONDS, type QuestionType, type RunSlide, type SlideType } from '@/types';
 
 export type { QuestionType };
+
+// A slide among the questions (#25), as the table shows it.
+export type Slide = RunSlide & { kind: 'slide' };
+
+// The table's rows in order (#25): the questions by number, each slide before the question it sits before (its number
+// read from the questions, so a move shows at once), the rest at the end; slides numbered in that order.
+export function gridItems(
+  questions: Snapshot<Record<string, Question>>,
+  slides: Snapshot<Record<string, Slide>>
+): (Snapshot<Question> | Snapshot<Slide>)[] {
+  const sorted = Object.values(questions).sort((a, b) => a.number - b.number);
+  const numberOf = new Map(sorted.map((question) => [question.id, question.number]));
+  const placed = Object.values(slides)
+    .map((slide) => ({
+      ...slide,
+      beforeQuestion: slide.beforeQuestionId ? (numberOf.get(slide.beforeQuestionId) ?? null) : null
+    }))
+    .sort((a, b) => (a.beforeQuestion ?? Infinity) - (b.beforeQuestion ?? Infinity) || a.number - b.number)
+    .map((slide, index) => ({ ...slide, number: index + 1 }));
+
+  return interleave(sorted, placed).map(({ question, slide }) => slide ?? question!);
+}
 
 export interface IQuestionTranslation {
   id?: string; // Optional for new translations
@@ -17,6 +50,8 @@ export interface IQuestionTranslation {
 }
 
 export interface Question {
+  // Slides have kind 'slide' (#25).
+  kind?: undefined;
   id: string;
   number: number;
   type: QuestionType;
@@ -70,6 +105,7 @@ export interface QuestionsStore {
   eventName: string;
   languages: Record<string, string>; // key: language code, value: language name
   questions: Record<string, Question>; // key: question id, value: question
+  slides: Record<string, Slide>; // key: slide id
   // Whether questions can be added, deleted or moved (#95).
   freeze: Freeze;
   // The questions table's "Saved" indicator (#66): idle until the first change.
@@ -116,6 +152,7 @@ export class QuestionsValt {
       eventName: '',
       languages: {},
       questions: {},
+      slides: {},
       freeze: { runInProgress: false, answerCount: 0 },
       saveState: 'idle'
     });
@@ -166,6 +203,7 @@ export class QuestionsValt {
       eventName: string;
       languages: { [code: string]: string };
       questions: Record<string, Question>;
+      slides: RunSlide[];
       freeze: Freeze;
     };
 
@@ -176,6 +214,7 @@ export class QuestionsValt {
     // Convert languages array to object
     this.store.languages = response.languages;
     this.store.questions = response.questions;
+    this.setSlides(response.slides);
 
     // Ensure every question has a translation for each language
     for (const [, question] of Object.entries(this.store.questions)) {
@@ -198,9 +237,19 @@ export class QuestionsValt {
     return { ok: true } as const;
   }
 
-  // Reads again which questions are answered or graded and whether the list is frozen, keeping everything else.
+  private setSlides(slides: RunSlide[]) {
+    this.store.slides = Object.fromEntries(slides.map((slide) => [slide.id, { ...slide, kind: 'slide' as const }]));
+  }
+
+  // The questions and slides in table order (#25).
+  items() {
+    return gridItems(this.store.questions, this.store.slides) as (Question | Slide)[];
+  }
+
+  // Reads again which questions are answered or graded and whether the list is frozen, and the slides (#25: the
+  // server numbers them), keeping everything else.
   async refreshFreeze() {
-    const result = await api<{ freeze: Freeze; questions: Record<string, GradingState> }>(
+    const result = await api<{ freeze: Freeze; questions: Record<string, GradingState>; slides: RunSlide[] }>(
       `/api/events/${this.store.eventId}/questions`
     );
 
@@ -209,6 +258,7 @@ export class QuestionsValt {
     }
 
     this.store.freeze = result.data.freeze;
+    this.setSlides(result.data.slides);
 
     for (const [id, question] of Object.entries(result.data.questions)) {
       const inStore = this.store.questions[id];
@@ -401,6 +451,15 @@ export class QuestionsValt {
     const result = await this.api(`/api/questions/${question.id}`, { method: 'DELETE' });
 
     if (result.ok) {
+      // Its slides go before the next question (#25), as on the server.
+      const next = Object.values(this.store.questions).find((q) => q.number === question.number + 1);
+
+      for (const slide of Object.values(this.store.slides)) {
+        if (slide.beforeQuestionId === question.id) {
+          slide.beforeQuestionId = next?.id ?? null;
+        }
+      }
+
       // Remove from the questions record
       delete this.store.questions[question.id];
 
@@ -590,14 +649,126 @@ export class QuestionsValt {
     return await this.upsertTranslation(question, translation, { [field]: value });
   }
 
+  // Adds a slide (#25) before question `beforeQuestion`, or at the end. Returns its id.
+  async addSlide(
+    type: SlideType,
+    content: string,
+    seconds = 0,
+    beforeQuestion: number | null = null
+  ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+    const result = await this.api<{ slideId: string }>(`/api/events/${this.store.eventId}/slides`, {
+      method: 'POST',
+      json: { type, content, seconds, beforeQuestion }
+    });
+
+    if (!result.ok) {
+      return result;
+    }
+
+    await this.refreshFreeze();
+
+    return { ok: true, id: result.data.slideId };
+  }
+
+  async updateSlide(
+    slide: Snapshot<Slide>,
+    changes: SlideChanges & { beforeQuestion?: number | null }
+  ): Promise<Outcome> {
+    const inStore = this.store.slides[slide.id];
+
+    if (inStore) {
+      Object.assign(inStore, { ...changes, beforeQuestion: undefined });
+    }
+
+    const result = await this.api(`/api/slides/${slide.id}`, { method: 'PATCH', json: changes });
+
+    // The server places and numbers it.
+    await this.refreshFreeze();
+
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  }
+
+  async deleteSlide(slide: Snapshot<Slide>): Promise<Outcome> {
+    const result = await this.api(`/api/slides/${slide.id}`, { method: 'DELETE' });
+
+    if (result.ok) {
+      delete this.store.slides[slide.id];
+      await this.refreshFreeze();
+    }
+
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  }
+
+  // Saves one cell of a slide's row (#25): # moves it before that question number (one past the last: the end),
+  // Type switches Slide and Pause, Seconds is a pause slide's countdown (m:ss), Prompt its text.
+  async saveSlideCell(slideId: string, column: Column, text: string): Promise<Outcome> {
+    const slide = this.store.slides[slideId];
+    const value = text.trim();
+
+    if (!slide) {
+      return { ok: true };
+    }
+
+    if (column === 'number') {
+      const count = Object.keys(this.store.questions).length;
+      const number = Number(value);
+
+      if (!Number.isInteger(number) || number < 1 || number > count + 1) {
+        return {
+          ok: false,
+          error: `Type the number of the question the slide comes before, from 1 to ${count + 1} (${count + 1}: the end).`
+        };
+      }
+
+      return await this.updateSlide(slide, { beforeQuestion: number > count ? null : number });
+    }
+
+    if (column === 'type') {
+      const type = parseSlideType(value);
+
+      if (!type) {
+        return {
+          ok: false,
+          error: parseType(value)
+            ? 'A slide can’t become a question. Add a question instead.'
+            : `“${value}” isn’t a slide type. Use Slide or Pause.`
+        };
+      }
+
+      return type === slide.type ? { ok: true } : await this.updateSlide(slide, { type });
+    }
+
+    if (column === 'seconds') {
+      const seconds = parseDuration(value);
+
+      if (seconds === null || seconds > MAX_PAUSE_SECONDS) {
+        return { ok: false, error: 'The countdown is minutes and seconds (like 5:00), up to 99:59.' };
+      }
+
+      return seconds === slide.seconds ? { ok: true } : await this.updateSlide(slide, { seconds });
+    }
+
+    if (column === 'prompt') {
+      if (!value) {
+        return { ok: false, error: 'A slide needs some text. To remove it, delete the slide.' };
+      }
+
+      return value === slide.content ? { ok: true } : await this.updateSlide(slide, { content: value });
+    }
+
+    return { ok: true };
+  }
+
   // Saves a block pasted into the questions table (#66): new questions first, at the end and in order, then
   // each question's changes, a few questions at a time.
   async applyPaste(plan: PastePlan): Promise<Outcome> {
-    const sorted = this.sortedQuestions();
-    const ids = new Map(sorted.map((question, index) => [index, question.id]));
+    const sorted = this.items();
+    const ids = new Map(sorted.map((item, index) => [index, item.id]));
     const errors: string[] = [];
+    const questionCount = Object.keys(this.store.questions).length;
+    const newQuestions = plan.questions.filter((e) => e.index >= sorted.length);
 
-    for (const entry of plan.questions.filter((e) => e.index >= sorted.length)) {
+    for (const entry of newQuestions) {
       const { type = 'P', maxPoints = 1, seconds = 30 } = entry.changes;
       const result = await this.addQuestion(type, maxPoints, seconds);
 
@@ -606,6 +777,33 @@ export class QuestionsValt {
       }
 
       ids.set(entry.index, result.id);
+    }
+
+    // New slides (#25) go before the first new question pasted after them, or at the end.
+    for (const entry of plan.slides.filter((e) => e.index >= sorted.length)) {
+      const after = newQuestions.findIndex((q) => q.index > entry.index);
+      const result = await this.addSlide(
+        entry.changes.type ?? 'slide',
+        entry.changes.content ?? '',
+        entry.changes.seconds ?? 0,
+        after === -1 ? null : questionCount + after + 1
+      );
+
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+    }
+
+    for (const entry of plan.slides.filter((e) => e.index < sorted.length)) {
+      const slide = this.store.slides[ids.get(entry.index) ?? ''];
+
+      if (slide) {
+        const result = await this.updateSlide(slide, entry.changes);
+
+        if (!result.ok) {
+          errors.push(result.error);
+        }
+      }
     }
 
     const tasks = plan.questions.map((entry) => async () => {

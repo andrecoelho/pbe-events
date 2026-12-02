@@ -74,7 +74,7 @@ interface EventRoleOptions {
 export type EventRoleAdds = { session: Session; user: SessionUser; event: EventWithRole };
 
 // 403 unless the user has one of `roles` on the event. Signs the user in itself.
-// Adds `session`, `user` and `event` ({ id, name, title_remarks, role_id }).
+// Adds `session`, `user` and `event` ({ id, name, role_id }).
 export function eventRole(...args: [...Role[]] | [...Role[], EventRoleOptions]) {
   const last = args.at(-1);
   const options: EventRoleOptions = typeof last === 'object' ? last : {};

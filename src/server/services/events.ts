@@ -34,11 +34,21 @@ export async function eventExists(eventId: string) {
   return rows.length > 0;
 }
 
+// A new event's first slide (#25), the heading the title screen had.
+export const TITLE_SLIDE = 'PATHFINDER BIBLE EXPERIENCE';
+
 // Creates the event with its run, owned by `userId`.
 export async function createEvent(userId: string, name: string) {
   const id = Bun.randomUUIDv7();
 
-  await sql.begin((tx) => insertEvent(tx, id, userId, name));
+  await sql.begin(async (tx) => {
+    await insertEvent(tx, id, userId, name);
+    // A new event starts with a title slide (#25); an event made from a file has the file's slides instead.
+    await tx`
+      INSERT INTO slides (id, event_id, number, content)
+      VALUES (${Bun.randomUUIDv7()}, ${id}, 1, ${TITLE_SLIDE})
+    `;
+  });
 
   return { id, name, roleId: 'owner' as const };
 }
@@ -81,8 +91,8 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
     // 1. Create new event
     const newEventId = Bun.randomUUIDv7();
     // The copy keeps the tags but isn't archived.
-    await tx`INSERT INTO events (id, name, title_remarks, tags)
-        SELECT ${newEventId}, ${name}, title_remarks, tags
+    await tx`INSERT INTO events (id, name, tags)
+        SELECT ${newEventId}, ${name}, tags
         FROM events WHERE id = ${sourceEventId}`;
 
     // 2. Create permission for current user as owner
@@ -123,25 +133,30 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
             ${question.max_points}, ${question.seconds}, ${question.true_false_answer})`;
     }
 
-    // 5. Duplicate slides and build ID mapping (before runs, needed for active_item remapping)
+    // 5. Duplicate slides (#25: each before the same question) and build ID mapping (for active_item remapping)
     const sourceSlides: Array<{
       id: string;
       number: number;
+      type: string;
       content: string;
-    }> = await tx`SELECT id, number, content
+      seconds: number;
+      before_question_id: string | null;
+    }> = await tx`SELECT id, number, type, content, seconds, before_question_id
         FROM slides WHERE event_id = ${sourceEventId} ORDER BY number`;
 
-    const slideNumberToIdMap = new Map<number, string>();
+    const slideIdMap = new Map<string, string>();
     for (const slide of sourceSlides) {
       const newSlideId = Bun.randomUUIDv7();
-      slideNumberToIdMap.set(slide.number, newSlideId);
-      await tx`INSERT INTO slides (id, event_id, number, content)
-          VALUES (${newSlideId}, ${newEventId}, ${slide.number}, ${slide.content})`;
+      slideIdMap.set(slide.id, newSlideId);
+      const beforeQuestionId = slide.before_question_id ? (questionIdMap.get(slide.before_question_id) ?? null) : null;
+      await tx`INSERT INTO slides (id, event_id, number, type, content, seconds, before_question_id)
+          VALUES (${newSlideId}, ${newEventId}, ${slide.number}, ${slide.type}, ${slide.content}, ${slide.seconds},
+            ${beforeQuestionId})`;
     }
 
     // 6. Create run record with remapped active_item
-    const sourceRun: Array<{ status: string; settings: unknown; active_item: any }> =
-      await tx`SELECT status, settings, active_item FROM runs WHERE event_id = ${sourceEventId}`;
+    const sourceRun: Array<{ status: string; settings: unknown; active_item: any; pause: unknown }> =
+      await tx`SELECT status, settings, active_item, pause FROM runs WHERE event_id = ${sourceEventId}`;
 
     let activeItem = sourceRun[0]?.active_item;
 
@@ -152,17 +167,15 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
         if (newQuestionId) {
           activeItem = { ...activeItem, id: newQuestionId };
         }
-      } else if (activeItem.type === 'slide' && activeItem.number !== undefined) {
-        const newSlideId = slideNumberToIdMap.get(activeItem.number);
-        if (newSlideId) {
-          activeItem = { ...activeItem, id: newSlideId };
-        }
+      } else if (activeItem.type === 'slide' || activeItem.type === 'pause') {
+        const newSlideId = slideIdMap.get(activeItem.id);
+        activeItem = newSlideId ? { ...activeItem, id: newSlideId } : null;
       }
     }
 
-    await tx`INSERT INTO runs (event_id, status, settings, active_item)
+    await tx`INSERT INTO runs (event_id, status, settings, active_item, pause)
         VALUES (${newEventId}, ${sourceRun[0]?.status || 'not_started'},
-          ${sourceRun[0]?.settings ?? {}}::jsonb, ${activeItem}::jsonb)`;
+          ${sourceRun[0]?.settings ?? {}}::jsonb, ${activeItem}::jsonb, ${sourceRun[0]?.pause ?? {}}::jsonb)`;
 
     // 7. Duplicate translations and build ID mapping
     const sourceTranslations: Array<{
@@ -244,8 +257,4 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
 
     return { id: newEventId, name, roleId: 'owner' as const };
   });
-}
-
-export async function setTitleRemarks(eventId: string, titleRemarks: string) {
-  await sql`UPDATE events SET title_remarks = ${titleRemarks} WHERE id = ${eventId}`;
 }

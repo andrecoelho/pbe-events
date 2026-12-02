@@ -68,7 +68,8 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
         gracePeriod: 0,
         autoAdvance: false,
         awayDetection: false,
-        awayGracePeriod: 5
+        awayGracePeriod: 5,
+        pauseMessage: 'The event is paused.'
       });
 
       for (const client of [presenter, judge, ...teams]) {
@@ -136,10 +137,10 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
 
       try {
         await Promise.all(clients.map((c) => c.waitFor('ACTIVE_ITEM')));
-        await clients[0]!.ok({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
+        await clients[0]!.ok({ type: 'SET_ACTIVE_ITEM', item: { type: 'slide', id: event.slideIds[0]! } });
 
         for (const client of clients) {
-          await client.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'title');
+          await client.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'slide');
         }
       } finally {
         for (const client of clients) client.close();
@@ -154,7 +155,7 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       await judge.waitFor('ERROR', (m) => m.code === 'INVALID_MESSAGE');
 
       // A judge sending a host message, a team sending a judge message, a host sending a team message.
-      const fromJudge = await judge.send({ type: 'SET_ACTIVE_ITEM', item: { type: 'title' } });
+      const fromJudge = await judge.send({ type: 'SET_ACTIVE_ITEM', item: { type: 'slide', id: event.slideIds[0]! } });
       const fromTeam = await teams[0]!.send({ type: 'UPDATE_POINTS', answerId: 'x', points: 1 });
       const fromHost = await host.send({ type: 'SUBMIT_ANSWER', answer: 'x' });
       const badShape = await host.send({ type: 'UPDATE_SETTINGS', settings: { gracePeriod: 'soon' } });
@@ -223,21 +224,31 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
   });
 
   describe('items built by the server (#95)', () => {
-    test('title, slides and each step of a question come from the database', async () => {
+    test('slides and each step of a question come from the database', async () => {
       const { host, presenter, teams, event, show } = await open({ teams: 1, settings: { earlyNext: true } });
       const [, , q3] = event.questionIds;
 
-      await show({ type: 'title' });
-      await presenter.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'title');
+      // The title is the first slide (#25).
+      await show({ type: 'slide', id: event.slideIds[0]! });
+      await presenter.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'slide');
       expect(presenter.latest('ACTIVE_ITEM')!.activeItem).toEqual({
-        type: 'title',
-        title: 'PATHFINDER BIBLE EXPERIENCE',
-        remarks: 'Daniel 1–6 · Practice round'
+        type: 'slide',
+        id: event.slideIds[0]!,
+        number: 1,
+        content: 'PATHFINDER BIBLE EXPERIENCE\n\nDaniel 1–6 · Practice round'
       });
 
-      await show({ type: 'slide', number: 2 });
-      const slide = await teams[0]!.waitFor('ACTIVE_ITEM', (m) => m.activeItem?.type === 'slide');
-      expect(slide.activeItem).toEqual({ type: 'slide', number: 2, content: expect.stringContaining('## Rules') });
+      await show({ type: 'slide', id: event.slideIds[2]! });
+      const slide = await teams[0]!.waitFor(
+        'ACTIVE_ITEM',
+        (m) => m.activeItem?.type === 'slide' && m.activeItem.number === 3
+      );
+      expect(slide.activeItem).toEqual({
+        type: 'slide',
+        id: event.slideIds[2]!,
+        number: 3,
+        content: expect.stringContaining('## Rules')
+      });
 
       // Reading: the prompt in every language, no answers, no timer.
       await show({ type: 'question', id: q3!, phase: 'reading' });
@@ -276,7 +287,8 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       const other = await otherEvent();
 
       for (const item of [
-        { type: 'slide', number: 99 },
+        { type: 'slide', id: 'nope' },
+        { type: 'slide', id: other.slideIds[0] },
         { type: 'question', id: 'nope', phase: 'prompt' },
         { type: 'question', id: other.questionIds[0], phase: 'reading' }
       ]) {
@@ -310,8 +322,8 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
       expect(await locked(q1!)).toBe(false);
 
-      // Back to the title: question 2 locks.
-      await show({ type: 'title' });
+      // Back to the title slide: question 2 locks.
+      await show({ type: 'slide', id: event.slideIds[0]! });
       await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q2 && m.locked);
       expect(await locked(q2!)).toBe(true);
 
@@ -328,7 +340,7 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
 
       // Its answer, then a slide: locked.
       await show({ type: 'question', id: q3!, phase: 'answer' });
-      await show({ type: 'slide', number: 1 });
+      await show({ type: 'slide', id: event.slideIds[1]! });
       await host.waitFor('QUESTION_LOCKED', (m) => m.questionId === q3 && m.locked);
     });
 

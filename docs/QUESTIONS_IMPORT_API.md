@@ -1,6 +1,6 @@
 # The event file: import and export
 
-One CSV or TSV file can hold a whole event: its name, languages, teams, intro slides, questions and permissions. It is the same layout the questions table copies and pastes, so it opens in any spreadsheet, and an AI assistant can write one. [`event-example.csv`](event-example.csv) is a complete example.
+One CSV or TSV file can hold a whole event: its name, languages, teams, questions with the slides among them, and permissions. It is the same layout the questions table copies and pastes, so it opens in any spreadsheet, and an AI assistant can write one. [`event-example.csv`](event-example.csv) is a complete example.
 
 Join codes, device tokens, answers, runs and results are never in the file, so sharing it never lets anyone join as a team. The Permissions section does hold people's email addresses.
 
@@ -18,7 +18,6 @@ Join codes, device tokens, answers, runs and results are never in the file, so s
 [Event]
 Field,Value
 Name,Regional 2027
-Title remarks,Daniel 1–6
 
 [Languages]
 Code,Name
@@ -30,18 +29,17 @@ Name,Language
 Eagles,en
 Águilas,es
 
-[Slides]
-Number,Content
-1,"# Welcome
-
-Answer when the timer starts."
-
 [Questions]
 #,Type,Points,Seconds,True/False,Language,Prompt,Answer,Clarification
+S1,Slide,,,,,"PATHFINDER BIBLE EXPERIENCE
+
+Daniel 1–6",,
 1,Points,2,30,,en,Who interpreted the king's dream?,Daniel,Accept Belteshazzar
 1,Points,2,30,,es,¿Quién interpretó el sueño del rey?,Daniel,Acepte Beltsasar
 2,True/False,1,10,True,en,Daniel was taken to Babylon.,,
 2,True/False,1,10,True,es,Daniel fue llevado a Babilonia.,,
+S2,Pause,,10:00,,,"Break / Descanso",,
+S3,Slide,,,,,"Get ready / Prepárense",,
 3,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,defile | meat,
 3,Fill in the blank,2,30,,es,Daniel propuso no ___ con la ___ del rey.,contaminarse | comida,
 
@@ -54,11 +52,10 @@ judge@example.com,judge
 
 | Section         | Columns                                                                                         | Notes                                                                         |
 | --------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `[Event]`       | `Field`, `Value`                                                                                | Rows `Name` and `Title remarks`. The header row is optional.                  |
+| `[Event]`       | `Field`, `Value`                                                                                | Row `Name`. The header row is optional.                                       |
 | `[Languages]`   | `Code`, `Name`                                                                                  | Codes are matched without case.                                               |
 | `[Teams]`       | `Name`, `Language`                                                                              | Language is a language code. It may be empty when the event has one language. |
-| `[Slides]`      | `Number`, `Content`                                                                             | Content is Markdown. Slides are added in `Number` order.                      |
-| `[Questions]`   | `#`, `Type`, `Points`, `Seconds`, `True/False`, `Language`, `Prompt`, `Answer`, `Clarification` | One row per question per language. See below.                                 |
+| `[Questions]`   | `#`, `Type`, `Points`, `Seconds`, `True/False`, `Language`, `Prompt`, `Answer`, `Clarification` | One row per question per language, one per slide. See below.                  |
 | `[Permissions]` | `Email`, `Role`                                                                                 | Role is `owner`, `admin` or `judge`.                                          |
 
 ### Questions
@@ -80,17 +77,25 @@ judge@example.com,judge
 - `Clarification` is optional for every type: grading notes for judges.
 - For a True/False question, an `Answer` cell is read as the clarification (the questions table's "Copy all" puts it there), or as the answer when it says True or False and `True/False` is empty.
 
+### Slides
+
+Slides sit among the questions: each is one row of `Type` `Slide` or `Pause`, shown before the question that follows it (rows after the last question are shown at the end). Slides are numbered apart from the questions; an export writes `S1`, `S2`, … in `#`, which an import ignores.
+
+- `Prompt` holds the slide's text, every language in it.
+- A **pause slide** pauses the event when it's shown, and resuming goes on to the next item. `Seconds` is its countdown as minutes and seconds (`5:00`, up to `99:59`; plain seconds work too), or empty for none. A regular slide right after it (“Get ready”) gives teams a moment before the next question.
+- The other columns stay empty.
+
 ## Importing
 
 Importing **adds** to the event by default:
 
 - **Languages** match by code. Existing ones are kept as they are; new ones are created.
 - **Teams** match by name, without case. Existing names are skipped. New teams get new join codes.
-- **Questions** and **slides** are added after the existing ones.
+- **Questions** and their slides are added after the existing questions (slides the event had after its last question stay before the added ones).
 - **Permissions** match existing accounts by email. Emails without an account are skipped and listed. Each change follows the permissions page's rules: nobody becomes owner, and the owner's role doesn't change. The importer's own role never changes.
-- **Event** sets the event's name and title remarks.
+- **Event** sets the event's name.
 
-**Replace all** replaces what the checked sections hold instead: the event's teams, slides, questions or permissions are deleted first (the owner and the importer keep theirs). Replacing languages keeps the ones whose codes are in the file (taking the file's names), adds new ones and deletes the rest, with their translations. Teams on a deleted language need a new one (`teamLanguages`), unless the teams are replaced too. Replacing teams deletes their join codes and signs their devices out.
+**Replace all** replaces what the checked sections hold instead: the event's teams, questions (with their slides) or permissions are deleted first (the owner and the importer keep theirs). Replacing languages keeps the ones whose codes are in the file (taking the file's names), adds new ones and deletes the rest, with their translations. Teams on a deleted language need a new one (`teamLanguages`), unless the teams are replaced too. Replacing teams deletes their join codes and signs their devices out.
 
 Teams and Questions need their languages: with Languages not imported, every language code they use must already be in the event.
 
@@ -143,7 +148,7 @@ A `200` answers:
       "kept": [{ "code": "en", "name": "English" }],
       "removed": []
     },
-    "questions": { "added": 3, "removed": 0, "firstNumber": 8 },
+    "questions": { "added": 3, "removed": 0, "firstNumber": 8, "slidesAdded": 3, "slidesRemoved": 0 },
     "missingLanguages": [],
     "languageChoices": [
       { "code": "en", "name": "English" },
@@ -154,7 +159,7 @@ A `200` answers:
 }
 ```
 
-`summary` also has `event` (`changes`), `teams` (`added`, `skipped` names, `removed` count), `slides` (`added`, `removed`) and `permissions` (`added`, `changed`, `unchanged`, `skipped` with a `reason`, `removed`) for the sections imported. A dry run answers the same with `saved: false`, and reports a lock or teams needing a language instead of refusing.
+`summary` also has `event` (`changes`), `teams` (`added`, `skipped` names, `removed` count) and `permissions` (`added`, `changed`, `unchanged`, `skipped` with a `reason`, `removed`) for the sections imported. A dry run answers the same with `saved: false`, and reports a lock or teams needing a language instead of refusing.
 
 Errors are `{ "error": message }`:
 

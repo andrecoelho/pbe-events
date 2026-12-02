@@ -74,10 +74,10 @@ export function describeActiveItem(item: ActiveItem | null) {
   }
 
   switch (item.type) {
-    case 'title':
-      return 'Title';
     case 'slide':
       return `Slide ${item.number}`;
+    case 'pause':
+      return `Pause slide ${item.number}`;
     case 'question':
       if (item.phase === 'reading') {
         return `Question ${item.number} · reading`;

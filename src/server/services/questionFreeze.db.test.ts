@@ -24,13 +24,16 @@ async function makeEvent() {
   const id = (name: string) => `${eventId}-${name}`;
   events.push(eventId);
 
-  await sql`INSERT INTO events (id, name, title_remarks) VALUES (${eventId}, 'Freeze test', 'Remarks')`;
+  await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Freeze test')`;
   await sql`
     INSERT INTO users (id, email, password, first_name, last_name)
     VALUES (${id('judge')}, ${`${id('judge')}@example.com`}, 'x', 'Maria', 'Silva')
   `;
   await sql`INSERT INTO runs (event_id, status) VALUES (${eventId}, 'not_started')`;
   await sql`INSERT INTO slides (id, event_id, number, content) VALUES (${id('s')}, ${eventId}, 1, 'Welcome')`;
+  await sql`
+    INSERT INTO slides (id, event_id, number, type, content, seconds) VALUES (${id('pause')}, ${eventId}, 2, 'pause', 'Break', 90)
+  `;
   await sql`INSERT INTO languages (id, code, name, event_id) VALUES (${id('en')}, 'en', 'English', ${eventId})`;
   await sql`INSERT INTO teams (id, number, name, event_id, language_id) VALUES (${id('t')}, 1, 'T', ${eventId}, ${id('en')})`;
   await sql`
@@ -118,21 +121,26 @@ describe.skipIf(!hasLocalDatabase)('question freeze', () => {
 });
 
 describe.skipIf(!hasLocalDatabase)('live items from the database', () => {
-  test('builds the title, a slide and each step of a question', async () => {
+  test('builds a slide, a pause slide and each step of a question', async () => {
     const { eventId, tf, answer } = await makeEvent();
     await answer();
 
-    expect(await buildActiveItem(eventId, { type: 'title' })).toEqual({
-      type: 'title',
-      title: 'PATHFINDER BIBLE EXPERIENCE',
-      remarks: 'Remarks'
-    });
-    expect(await buildActiveItem(eventId, { type: 'slide', number: 1 })).toEqual({
+    expect(await buildActiveItem(eventId, { type: 'slide', id: `${eventId}-s` })).toEqual({
       type: 'slide',
+      id: `${eventId}-s`,
       number: 1,
       content: 'Welcome'
     });
-    expect(await buildActiveItem(eventId, { type: 'slide', number: 9 })).toBeNull();
+    // A pause slide's countdown starts when it's shown (#25).
+    expect(await buildActiveItem(eventId, { type: 'slide', id: `${eventId}-pause` })).toEqual({
+      type: 'pause',
+      id: `${eventId}-pause`,
+      number: 2,
+      content: 'Break',
+      seconds: 90,
+      endsAt: null
+    });
+    expect(await buildActiveItem(eventId, { type: 'slide', id: 'nope' })).toBeNull();
 
     const reading = await buildActiveItem(eventId, { type: 'question', id: tf, phase: 'reading' });
     expect(reading).toMatchObject({ phase: 'reading', number: 1, questionType: 'TF', seconds: 20 });

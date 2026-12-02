@@ -1,61 +1,90 @@
-import { eventRole, json } from '@/server/http/middleware';
-import { notFound, route } from '@/server/http/route';
-import { setTitleRemarks } from '@/server/services/events';
+// Slides among the questions (#25), edited on the Questions page. Adding, deleting and moving one follow the
+// questions' freeze (#95); its text, type and countdown can change any time. Every change tells the live run.
+import { eventRole, json, type EventRoleAdds } from '@/server/http/middleware';
+import { locked, middleware, notFound, route } from '@/server/http/route';
 import { MANAGER_ROLES } from '@/server/services/permissions';
-import { addSlide, deleteSlide, getSlideEventId, listSlidesWithDates, updateSlide } from '@/server/services/slides';
+import { structureLock, structureRefusal } from '@/server/services/questionFreeze';
+import { addSlide, deleteSlide, getSlide, updateSlide, type SlideRow } from '@/server/services/slides';
 import type { Routes } from '@/server/types';
+import { MAX_PAUSE_SECONDS } from '@/types';
+import type { WebSocketServer } from '@/server/webSocket';
 import { z } from 'zod';
 
-const NewSlide = z.object({ content: z.string({ error: 'Content must be a string' }) });
-const SlideChange = z.object({ content: z.string({ error: 'Content is required' }).min(1, 'Content is required') });
-const TitleRemarks = z.object({ titleRemarks: z.string({ error: 'Title remarks must be a string' }) });
+const type = z.enum(['slide', 'pause'], { error: 'type must be slide or pause' });
+const content = z.string({ error: 'content must be a string' }).trim().min(1, 'A slide needs some text.');
+const seconds = z
+  .number({ error: 'seconds must be a number' })
+  .int('seconds must be a whole number')
+  .min(0, 'seconds can’t be negative')
+  .max(MAX_PAUSE_SECONDS, 'A pause slide counts down 99:59 at most.');
+// The number of the question the slide comes right before; null (or past the last question): the end.
+const beforeQuestion = z.number({ error: 'beforeQuestion must be a question number' }).int().positive().nullable();
 
-const managers = () => eventRole(...MANAGER_ROLES);
+const NewSlide = z.object({ type, content, seconds: seconds.default(0), beforeQuestion: beforeQuestion.default(null) });
+const SlideChange = z.object({
+  type: type.optional(),
+  content: content.optional(),
+  seconds: seconds.optional(),
+  beforeQuestion: beforeQuestion.optional()
+});
 
-// For /api/slides/:slideId, the permission check is on the slide's event.
+async function checkStructure(eventId: string) {
+  const refusal = structureRefusal(await structureLock(eventId));
+
+  if (refusal) {
+    throw locked(refusal, { frozen: true });
+  }
+}
+
+// Loads the slide in :slideId (404 if missing), then checks the user manages its event.
 const slideManagers = () =>
-  eventRole(...MANAGER_ROLES, {
-    eventId: async ({ params }) => {
-      const eventId = await getSlideEventId(params.slideId ?? '');
+  middleware<EventRoleAdds & { slide: SlideRow }>(async (ctx, next) => {
+    const slide = await getSlide(ctx.params.slideId ?? '');
 
-      if (!eventId) {
-        throw notFound('Slide not found');
-      }
-
-      return eventId;
+    if (!slide) {
+      throw notFound('Slide not found');
     }
+
+    Object.assign(ctx, { slide });
+
+    return eventRole(...MANAGER_ROLES, { eventId: () => slide.event_id })(ctx, next);
   });
 
-export const slidesRoutes: Routes = {
-  '/api/events/:eventId/slides': {
-    GET: route(managers(), async ({ event }) => ({
-      eventName: event.name,
-      titleRemarks: event.title_remarks || '',
-      slides: await listSlidesWithDates(event.id)
-    })),
+export function createSlidesRoutes(wsServer: WebSocketServer): Routes {
+  return {
+    '/api/events/:eventId/slides': {
+      POST: route(eventRole(...MANAGER_ROLES), json(NewSlide), async ({ event, body }) => {
+        await checkStructure(event.id);
 
-    POST: route(managers(), json(NewSlide), async ({ event, body }) => {
-      const slide = await addSlide(event.id, body.content);
-      return { slideId: slide.id, number: slide.number };
-    })
-  },
+        const id = await addSlide(event.id, body);
 
-  '/api/slides/:slideId': {
-    PATCH: route(slideManagers(), json(SlideChange), async ({ params, body }) => {
-      await updateSlide(params.slideId!, body.content);
-      return {};
-    }),
+        wsServer.slidesChanged(event.id);
 
-    DELETE: route(slideManagers(), async ({ event, params }) => {
-      await deleteSlide(event.id, params.slideId!);
-      return {};
-    })
-  },
+        return { slideId: id };
+      })
+    },
 
-  '/api/events/:eventId/title-remarks': {
-    PATCH: route(managers(), json(TitleRemarks), async ({ event, body }) => {
-      await setTitleRemarks(event.id, body.titleRemarks);
-      return {};
-    })
-  }
-};
+    '/api/slides/:slideId': {
+      PATCH: route(slideManagers(), json(SlideChange), async ({ slide, body }) => {
+        if (body.beforeQuestion !== undefined) {
+          await checkStructure(slide.event_id);
+        }
+
+        await updateSlide(slide, body);
+
+        wsServer.slidesChanged(slide.event_id);
+
+        return {};
+      }),
+
+      DELETE: route(slideManagers(), async ({ slide }) => {
+        await checkStructure(slide.event_id);
+        await deleteSlide(slide);
+
+        wsServer.slidesChanged(slide.event_id);
+
+        return {};
+      })
+    }
+  };
+}

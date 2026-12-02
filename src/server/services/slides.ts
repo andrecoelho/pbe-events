@@ -1,58 +1,155 @@
+// Slides among the questions (#25). A slide sits right before a question (`before_question_id`), or after the last
+// question when that's null; slides are numbered in that order, apart from the questions. Callers check permissions
+// and the question freeze (adding, deleting and moving slides follow the questions' rule).
+import type { RunSlide, SlideType } from '@/types';
 import { sql } from 'bun';
 
-export interface Slide {
+type Tx = Bun.TransactionSQL | typeof sql;
+
+export interface SlideRow {
   id: string;
+  event_id: string;
   number: number;
+  type: SlideType;
   content: string;
+  seconds: number;
+  before_question_id: string | null;
 }
 
-export async function listSlides(eventId: string): Promise<Slide[]> {
-  return await sql`SELECT id, number, content FROM slides WHERE event_id = ${eventId} ORDER BY number`;
-}
-
-export async function listSlidesWithDates(eventId: string) {
-  const rows: (Slide & { event_id: string; created_at: Date })[] = await sql`
-    SELECT id, event_id, number, content, created_at FROM slides WHERE event_id = ${eventId} ORDER BY number
+// Every slide in order, with the number of the question it comes before.
+export async function listSlides(eventId: string, tx: Tx = sql): Promise<RunSlide[]> {
+  const rows: (Omit<RunSlide, 'beforeQuestion' | 'beforeQuestionId'> & {
+    before_question: number | null;
+    before_question_id: string | null;
+  })[] = await tx`
+    SELECT s.id, s.number, s.type, s.content, s.seconds, q.number AS before_question, s.before_question_id
+    FROM slides s
+    LEFT JOIN questions q ON q.id = s.before_question_id
+    WHERE s.event_id = ${eventId}
+    ORDER BY s.number
   `;
 
-  return rows;
+  return rows.map(({ before_question, before_question_id, ...slide }) => ({
+    ...slide,
+    beforeQuestion: before_question,
+    beforeQuestionId: before_question_id
+  }));
 }
 
-// The id of the slide's event, or null when there's no such slide.
-export async function getSlideEventId(slideId: string) {
-  const rows: { event_id: string }[] = await sql`SELECT event_id FROM slides WHERE id = ${slideId}`;
-
-  return rows[0]?.event_id ?? null;
-}
-
-// Adds the slide at the end.
-export async function addSlide(eventId: string, content: string) {
-  const rows: { id: string; number: number }[] = await sql`
-    INSERT INTO slides (id, event_id, number, content)
-    VALUES (${Bun.randomUUIDv7()}, ${eventId},
-      (SELECT COALESCE(MAX(number), 0) + 1 FROM slides WHERE event_id = ${eventId}), ${content})
-    RETURNING id, number
+export async function getSlide(slideId: string, tx: Tx = sql): Promise<SlideRow | null> {
+  const rows: SlideRow[] = await tx`
+    SELECT id, event_id, number, type, content, seconds, before_question_id FROM slides WHERE id = ${slideId}
   `;
 
-  return rows[0]!;
+  return rows[0] ?? null;
 }
 
-export async function updateSlide(slideId: string, content: string) {
-  await sql`UPDATE slides SET content = ${content} WHERE id = ${slideId}`;
+export async function getSlideByEvent(eventId: string, slideId: string): Promise<RunSlide | null> {
+  const slides = await listSlides(eventId);
+
+  return slides.find((slide) => slide.id === slideId) ?? null;
 }
 
-// Deletes the slide and closes the gap in the numbering.
-export async function deleteSlide(eventId: string, slideId: string) {
-  await sql.begin(async (tx) => {
-    const rows: { number: number }[] = await tx`
-      DELETE FROM slides WHERE id = ${slideId} AND event_id = ${eventId} RETURNING number
+// Numbers the event's slides 1, 2, … in their order: by the question each comes before (the ones after the last
+// question at the end), then by their current number. Through negative numbers, since numbers are unique per event.
+export async function renumberSlides(tx: Tx, eventId: string) {
+  await tx`
+    UPDATE slides s SET number = -r.n
+    FROM (
+      SELECT s2.id, row_number() OVER (ORDER BY q.number NULLS LAST, s2.number) AS n
+      FROM slides s2
+      LEFT JOIN questions q ON q.id = s2.before_question_id
+      WHERE s2.event_id = ${eventId}
+    ) r
+    WHERE s.id = r.id
+  `;
+  await tx`UPDATE slides SET number = -number WHERE event_id = ${eventId} AND number < 0`;
+}
+
+// The id of the event's question with this number, or null (the end) when there's none.
+async function questionIdByNumber(tx: Tx, eventId: string, number: number | null) {
+  if (number === null) {
+    return null;
+  }
+
+  const rows: { id: string }[] = await tx`
+    SELECT id FROM questions WHERE event_id = ${eventId} AND number = ${number}
+  `;
+
+  return rows[0]?.id ?? null;
+}
+
+// Adds a slide right before question `beforeQuestion` (after any slides already there), or at the end when it's null
+// or past the last question. Returns its id.
+export async function addSlide(
+  eventId: string,
+  slide: { type: SlideType; content: string; seconds: number; beforeQuestion: number | null },
+  tx?: Bun.TransactionSQL
+): Promise<string> {
+  const id = Bun.randomUUIDv7();
+
+  const insert = async (t: Bun.TransactionSQL) => {
+    const beforeQuestionId = await questionIdByNumber(t, eventId, slide.beforeQuestion);
+
+    await t`
+      INSERT INTO slides (id, event_id, number, type, content, seconds, before_question_id)
+      VALUES (${id}, ${eventId}, (SELECT COALESCE(MAX(number), 0) + 1 FROM slides WHERE event_id = ${eventId}),
+        ${slide.type}, ${slide.content}, ${slide.type === 'pause' ? slide.seconds : 0}, ${beforeQuestionId})
     `;
-    const deleted = rows[0];
+    await renumberSlides(t, eventId);
+  };
 
-    if (deleted) {
-      // Through negative numbers, so no two slides share a number midway (number is unique per event).
-      await tx`UPDATE slides SET number = -(number - 1) WHERE event_id = ${eventId} AND number > ${deleted.number}`;
-      await tx`UPDATE slides SET number = -number WHERE event_id = ${eventId} AND number < 0`;
+  if (tx) {
+    await insert(tx);
+  } else {
+    await sql.begin(insert);
+  }
+
+  return id;
+}
+
+// Changes the given fields. `beforeQuestion` moves the slide right before that question (after any slides already
+// there), or to the end when it's null or past the last question.
+export async function updateSlide(
+  slide: SlideRow,
+  changes: { type?: SlideType; content?: string; seconds?: number; beforeQuestion?: number | null }
+) {
+  const type = changes.type ?? slide.type;
+  const seconds = type === 'pause' ? (changes.seconds ?? slide.seconds) : 0;
+
+  await sql.begin(async (tx) => {
+    await tx`
+      UPDATE slides SET type = ${type}, content = ${changes.content ?? slide.content}, seconds = ${seconds}
+      WHERE id = ${slide.id}
+    `;
+
+    if (changes.beforeQuestion !== undefined) {
+      const beforeQuestionId = await questionIdByNumber(tx, slide.event_id, changes.beforeQuestion);
+
+      // Last among the slides already there.
+      await tx`
+        UPDATE slides SET before_question_id = ${beforeQuestionId},
+          number = (SELECT MAX(number) + 1 FROM slides WHERE event_id = ${slide.event_id})
+        WHERE id = ${slide.id}
+      `;
+      await renumberSlides(tx, slide.event_id);
     }
   });
+}
+
+export async function deleteSlide(slide: Pick<SlideRow, 'id' | 'event_id'>) {
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM slides WHERE id = ${slide.id}`;
+    await renumberSlides(tx, slide.event_id);
+  });
+}
+
+// Before a question is deleted: its slides move to the question after it (or the end).
+export async function reanchorSlides(tx: Tx, eventId: string, question: { id: string; number: number }) {
+  await tx`
+    UPDATE slides SET before_question_id = (
+      SELECT id FROM questions WHERE event_id = ${eventId} AND number > ${question.number} ORDER BY number LIMIT 1
+    )
+    WHERE before_question_id = ${question.id}
+  `;
 }

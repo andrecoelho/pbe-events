@@ -6,7 +6,7 @@
 //
 // Local test values only: every test user's password is TEST_PASSWORD.
 import type { RunSettingsUpdate } from '@/runSettings';
-import { insertDemoEvent, DEMO_TEAMS } from '@/server/testing/demoEvent';
+import { insertDemoEvent, DEMO_SLIDES, DEMO_TEAMS } from '@/server/testing/demoEvent';
 import { isLocalDatabase } from '@/server/testing/localDatabase';
 import { sql } from 'bun';
 
@@ -24,6 +24,11 @@ export type TestEvent = {
   teams: { id: string; number: number; name: string; languageCode: string; joinCode: string }[];
   // In number order: 1 and 2 Points, 3 True/False, 4 Fill in the blank (3 blanks), 5 Fill in the blank (1 blank).
   questionIds: string[];
+  // The slides before question 1 (#25): the title, the welcome and the rules.
+  slideIds: string[];
+  // With `pauseBefore`: the pause slide and the "get ready" slide after it.
+  pauseSlideId: string | null;
+  readySlideId: string | null;
 };
 
 export type TestEventOptions = {
@@ -33,6 +38,9 @@ export type TestEventOptions = {
   gracePeriod?: number;
   // Other run settings (#23); the rest keep their defaults.
   settings?: RunSettingsUpdate;
+  // A pause slide (#25) before this question number, counting down `pauseSeconds` (default 300; 0: none).
+  pauseBefore?: number;
+  pauseSeconds?: number;
 };
 
 let passwordHash: Promise<string> | undefined;
@@ -71,6 +79,8 @@ export async function createTestEvent(options: TestEventOptions = {}): Promise<T
       ownerId: users[0]!.id,
       name,
       seconds: options.seconds,
+      pauseBefore: options.pauseBefore,
+      pauseSeconds: options.pauseSeconds,
       settings: { ...options.settings, gracePeriod: options.gracePeriod ?? options.settings?.gracePeriod ?? 0 }
     });
 
@@ -93,7 +103,10 @@ export async function createTestEvent(options: TestEventOptions = {}): Promise<T
 
       return { id, number: team.number, name: team.name, languageCode: team.language, joinCode: joinCode(id) };
     }),
-    questionIds: [1, 2, 3, 4, 5].map((n) => `${prefix}-question-${n}`)
+    questionIds: [1, 2, 3, 4, 5].map((n) => `${prefix}-question-${n}`),
+    slideIds: DEMO_SLIDES.map((_, i) => `${prefix}-slide-${i + 1}`),
+    pauseSlideId: options.pauseBefore === undefined ? null : `${prefix}-pause`,
+    readySlideId: options.pauseBefore === undefined ? null : `${prefix}-ready`
   };
 }
 
@@ -127,6 +140,8 @@ if (import.meta.main) {
         await createTestEvent({
           seconds: number('--seconds'),
           gracePeriod: number('--grace'),
+          pauseBefore: number('--pause-before'),
+          pauseSeconds: number('--pause-seconds'),
           settings: arg('--settings') === undefined ? undefined : JSON.parse(arg('--settings')!)
         })
       )

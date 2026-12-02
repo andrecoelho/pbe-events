@@ -5,14 +5,14 @@ import { QuestionAnswer } from '@/frontend/components/ActiveItemScreens/Question
 import { QuestionPrompt } from '@/frontend/components/ActiveItemScreens/QuestionPrompt';
 import { QuestionReading } from '@/frontend/components/ActiveItemScreens/QuestionReading';
 import { Slide } from '@/frontend/components/ActiveItemScreens/Slide';
-import { Title } from '@/frontend/components/ActiveItemScreens/Title';
-import type { ActiveItem } from '@/types';
+import type { ActiveItem, RunPause } from '@/types';
 import { type Snapshot } from 'valtio';
 
 export const ActiveItemScreen = (props: {
   runStatus: 'not_started' | 'in_progress' | 'paused' | 'completed';
   languages: Snapshot<Record<string, { id: string; code: string; name: string }>>;
   activeItem: Snapshot<ActiveItem> | null;
+  pause: Snapshot<RunPause>;
   // The Run page showing an item that isn't live (#24).
   preview?: boolean;
 }) => {
@@ -22,19 +22,16 @@ export const ActiveItemScreen = (props: {
     return <NotStarted />;
   }
 
-  if (props.runStatus === 'paused') {
-    return <Paused />;
+  // Paused (#25): the pause slide on screen, unless the host replaced it with the pause message.
+  if (props.runStatus === 'paused' && (activeItem?.type !== 'pause' || props.pause.replaced)) {
+    return <Paused pause={props.pause} />;
   }
 
   if (props.runStatus === 'completed') {
     return <Completed />;
   }
 
-  if (activeItem?.type === 'title') {
-    return <Title item={activeItem} />;
-  }
-
-  if (activeItem?.type === 'slide') {
+  if (activeItem?.type === 'slide' || activeItem?.type === 'pause') {
     return <Slide item={activeItem} />;
   }
 

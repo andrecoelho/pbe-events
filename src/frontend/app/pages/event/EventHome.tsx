@@ -75,11 +75,12 @@ function checklist(eventId: string, counts: EventCounts, onCopyJoinCodes: () => 
           action: counts.languages === 0 ? null : { label: 'Add teams', href: eventUrl(eventId, 'teams') }
         };
 
+  // Slides sit among the questions (#25).
   const slides: Item = {
-    label: 'Intro slides',
+    label: 'Slides',
     state: counts.slides > 0 ? 'ready' : 'optional',
     detail: counts.slides > 0 ? String(counts.slides) : 'Optional',
-    action: counts.slides > 0 ? null : { label: 'Add slides', href: eventUrl(eventId, 'slides') }
+    action: counts.slides > 0 ? null : { label: 'Add slides', href: eventUrl(eventId, 'questions') }
   };
 
   const judges: Item = {

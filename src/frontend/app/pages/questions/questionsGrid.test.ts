@@ -6,8 +6,11 @@ import {
   isBlock,
   parseTsv,
   parseType,
+  parseDuration,
   planPaste,
-  type GridQuestion
+  type GridItem,
+  type GridQuestion,
+  type GridSlide
 } from './questionsGrid';
 
 const languages = ['en', 'es'];
@@ -168,5 +171,92 @@ describe('planPaste', () => {
     const plan = planPaste('a\tb\tc', { row: 0, column: 6 }, questions, languages);
 
     expect(plan.warnings).toEqual(['1 column past Answer wasn’t pasted.']);
+  });
+});
+
+describe('slides among the questions (#25)', () => {
+  const slide = (number: number, type: GridSlide['type'], content: string, seconds = 0): GridSlide => ({
+    kind: 'slide',
+    number,
+    type,
+    content,
+    seconds
+  });
+
+  // Rows: S1 (0), question 1 (1–2), S2 (3), question 2 (4–5).
+  const items: GridItem[] = [
+    slide(1, 'slide', 'Welcome'),
+    question(1),
+    slide(2, 'pause', 'Break', 300),
+    question(2, 'TF')
+  ];
+
+  test('a slide is one row: S#, its type, a pause slide’s countdown, its text in Prompt', () => {
+    const rows = copyAllRows(items, languages);
+
+    expect(rows[1]).toEqual(['S1', 'Slide', '', '', '', '', 'Welcome', '']);
+    expect(rows[2]![0]).toBe('1');
+    expect(rows[4]).toEqual(['S2', 'Pause', '', '5:00', '', '', 'Break', '']);
+    expect(rows).toHaveLength(1 + 1 + 2 + 1 + 2);
+    // Only the question columns: one row per question and slide.
+    expect(copyRows(items, languages, { r0: 0, r1: 5, c0: 0, c1: 1 })).toEqual([
+      ['S1', 'Slide'],
+      ['1', 'Points'],
+      ['S2', 'Pause'],
+      ['2', 'True/False']
+    ]);
+  });
+
+  test('pasting into a slide’s cells changes its text, countdown and type; it can’t become a question', () => {
+    expect(planPaste('New text\nQ1 changed', { row: 3, column: 6 }, items, languages)).toMatchObject({
+      slides: [{ index: 2, changes: { content: 'New text' } }],
+      questions: [{ index: 3, translations: { en: { prompt: 'Q1 changed' } } }],
+      warnings: []
+    });
+    expect(planPaste('2:00\t', { row: 3, column: 3 }, items, languages).slides).toEqual([
+      { index: 2, changes: { seconds: 120 } }
+    ]);
+
+    const plan = planPaste('Slide\nFB', { row: 3, column: 1 }, items, languages);
+    expect(plan.slides).toEqual([{ index: 2, changes: { type: 'slide' } }]);
+    expect(plan.questions).toEqual([{ index: 3, changes: { type: 'FB' }, translations: {} }]);
+
+    expect(planPaste('Points\tx', { row: 0, column: 1 }, items, languages).warnings).toEqual([
+      'Slide 1 can’t become a question: “Points” wasn’t pasted.'
+    ]);
+    expect(planPaste('Pause\tx', { row: 1, column: 1 }, items, languages).warnings).toContain(
+      'Question 1 can’t become a slide: “Pause” wasn’t pasted.'
+    );
+  });
+
+  test('copying everything and pasting it back changes nothing', () => {
+    const copied = encodeTsv(copyAllRows(items, languages));
+
+    expect(planPaste(copied, { row: 0, column: 0 }, items, languages)).toEqual({
+      questions: [],
+      newQuestions: 0,
+      slides: [],
+      newSlides: 0,
+      warnings: []
+    });
+  });
+
+  test('rows of type Slide or Pause past the end are new slides, in order with new questions', () => {
+    const text =
+      '#\tType\tPoints\tSeconds\tLanguage\tPrompt\tAnswer\n\tPause\t\t1:00\t\tLunch\t\n\tP\t1\t30\ten\tNew Q\tA';
+    const plan = planPaste(text, { row: 6, column: 0 }, items, languages);
+
+    expect(plan).toMatchObject({
+      slides: [{ index: 4, changes: { type: 'pause', seconds: 60, content: 'Lunch' } }],
+      newSlides: 1,
+      questions: [{ index: 5, translations: { en: { prompt: 'New Q', answer: 'A' } } }],
+      newQuestions: 1,
+      warnings: []
+    });
+  });
+
+  test('a countdown is m:ss, either part optional, or seconds', () => {
+    expect(['5:00', '5:', ':30', '90', '', '1:5'].map(parseDuration)).toEqual([300, 300, 30, 90, 0, 65]);
+    expect(['soon', '-1', '1:2:3'].map(parseDuration)).toEqual([null, null, null]);
   });
 });

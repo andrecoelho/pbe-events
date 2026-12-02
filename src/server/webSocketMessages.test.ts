@@ -21,8 +21,12 @@ describe('parseMessage', () => {
       [HostMessage, { type: 'UPDATE_RUN_STATUS', status: 'in_progress', __ACK__: 'a' }],
       [HostMessage, { type: 'UPDATE_SETTINGS', settings: { gracePeriod: 3, autoLock: false }, __ACK__: 'a' }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: null, __ACK__: 'a' }],
-      [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'title' } }],
-      [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'slide', number: 1 } }],
+      [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'slide', id: 's1' } }],
+      [HostMessage, { type: 'START_PAUSE_TIMER', seconds: 300 }],
+      [HostMessage, { type: 'REMOVE_PAUSE_TIMER' }],
+      [HostMessage, { type: 'PAUSE_PAUSE_TIMER' }],
+      [HostMessage, { type: 'RESUME_PAUSE_TIMER' }],
+      [HostMessage, { type: 'REPLACE_PAUSE_SLIDE' }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'question', id: 'q1', phase: 'prompt' } }],
       [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'question', id: 'q1', phase: 'answer' } }],
       [HostMessage, { type: 'SET_QUESTION_LOCKED', questionId: 'q1', locked: true }],
@@ -58,8 +62,13 @@ describe('parseMessage', () => {
       // Pages no longer send the item itself (#95).
       [
         HostMessage,
-        { type: 'SET_ACTIVE_ITEM', activeItem: { type: 'title', title: 'T', remarks: null }, __ACK__: 'x' }
+        { type: 'SET_ACTIVE_ITEM', activeItem: { type: 'slide', id: 's1', number: 1, content: 'T' }, __ACK__: 'x' }
       ],
+      // The title screen and slides by number are gone (#25); a pause countdown is 1 s to 99:59.
+      [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'title' }, __ACK__: 'x' }],
+      [HostMessage, { type: 'SET_ACTIVE_ITEM', item: { type: 'slide', number: 1 }, __ACK__: 'x' }],
+      [HostMessage, { type: 'START_PAUSE_TIMER', seconds: 0, __ACK__: 'x' }],
+      [HostMessage, { type: 'START_PAUSE_TIMER', seconds: 6000, __ACK__: 'x' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', answerId: 'a1', points: 'lots', __ACK__: 'x' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', answerId: 'a1', points: 1.5, __ACK__: 'x' }],
       [JudgeMessage, { type: 'SET_QUESTION_LOCKED', questionId: 'q1', locked: true, __ACK__: 'x' }],

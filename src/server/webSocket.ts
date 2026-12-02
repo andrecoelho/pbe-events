@@ -11,7 +11,7 @@ import type {
   TeamConnectionStatus,
   TeamStatusUpdate
 } from '@/types';
-import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
+import { buildActiveItem, nextItemRef, rebuildActiveItem } from '@/server/services/activeItem';
 import {
   getQuestionsWithAnswers,
   markAnswersGraded,
@@ -23,7 +23,18 @@ import { eventExists } from '@/server/services/events';
 import { getLanguagesByCode, type Language } from '@/server/services/languages';
 import { ALL_ROLES, getEventForRoles, MANAGER_ROLES } from '@/server/services/permissions';
 import { getTranslation, setQuestionLocked } from '@/server/services/questions';
-import { getRun, lockAnsweredQuestions, saveActiveItem, saveRunSettings, setRunStatus } from '@/server/services/runs';
+import {
+  getRun,
+  lockAnsweredQuestions,
+  saveActiveItem,
+  NO_PAUSE,
+  savePause,
+  saveRunSettings,
+  setRunStatus,
+  type StoredPause
+} from '@/server/services/runs';
+import { itemRef } from '@/activeItems';
+import { listSlides } from '@/server/services/slides';
 import {
   getTeam,
   getTeamByDeviceToken,
@@ -38,7 +49,7 @@ import { getCookie } from '@/server/utils/cookies';
 import { describeDevice } from '@/server/utils/device';
 import { getUserName } from '@/server/services/users';
 import { getLiveSessionIds, onSessionEnded } from '@/server/session';
-import { EVENT_RESET_CLOSE_CODE, SESSION_ENDED_CLOSE_CODE, TEAM_REPLACED_CLOSE_CODE } from '@/types';
+import { EVENT_RESET_CLOSE_CODE, MAX_PAUSE_SECONDS, SESSION_ENDED_CLOSE_CODE, TEAM_REPLACED_CLOSE_CODE } from '@/types';
 import {
   HostMessage,
   JudgeMessage,
@@ -181,6 +192,8 @@ export interface Run {
   status: RunStatus;
   // The run's settings (#23). They apply when a question opens: a running question keeps its timer and grace period.
   settings: RunSettings;
+  // While it's paused (#25): the pause message's countdown and whether the pause slide on screen was replaced by it.
+  pause: StoredPause;
 }
 
 export class WebSocketServer {
@@ -500,6 +513,7 @@ export class WebSocketServer {
       this.hostConnected(connection, ws);
       this.sendTeamStatuses(ws, connection);
       this.sendSettings(ws, connection);
+      ws.send(this.encodePause(connection));
       this.sendActiveItem(ws, connection);
       console.log('Host connected for event', eventId);
 
@@ -766,6 +780,16 @@ export class WebSocketServer {
           return await this.handleEND_TIMER(connection);
         case 'RESUME_TIMER':
           return await this.handleRESUME_TIMER(connection);
+        case 'START_PAUSE_TIMER':
+          return await this.handleSTART_PAUSE_TIMER(connection, msg.seconds);
+        case 'REMOVE_PAUSE_TIMER':
+          return await this.handleREMOVE_PAUSE_TIMER(connection);
+        case 'PAUSE_PAUSE_TIMER':
+          return await this.handlePAUSE_PAUSE_TIMER(connection);
+        case 'RESUME_PAUSE_TIMER':
+          return await this.handleRESUME_PAUSE_TIMER(connection);
+        case 'REPLACE_PAUSE_SLIDE':
+          return await this.handleREPLACE_PAUSE_SLIDE(connection);
         case 'RELEASE_TEAM_DEVICE':
           return await this.handleRELEASE_TEAM_DEVICE(connection, msg.teamId);
         case 'RENEW_JOIN_CODE':
@@ -873,7 +897,8 @@ export class WebSocketServer {
       teams: new Map(),
       run: {
         status: run.status,
-        settings: run.settings
+        settings: run.settings,
+        pause: run.pause
       },
       activeItem,
       languages,
@@ -912,6 +937,27 @@ export class WebSocketServer {
 
   sendRunStatus(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
     ws.send(encode({ type: 'RUN_STATUS', status: connection.run.status }));
+    ws.send(this.encodePause(connection));
+  }
+
+  // What screens show while the run is paused (#25).
+  private encodePause(connection: EventConnection): string {
+    const { pause, settings } = connection.run;
+
+    return encode({ type: 'PAUSE', pause: { message: settings.pauseMessage, ...pause } });
+  }
+
+  // Changes the paused run's state (#25) and tells every page; nothing when it's already so.
+  private async setPause(connection: EventConnection, pause: StoredPause): Promise<void> {
+    const current = connection.run.pause;
+
+    if (current.endsAt === pause.endsAt && current.pausedMs === pause.pausedMs && current.replaced === pause.replaced) {
+      return;
+    }
+
+    connection.run.pause = pause;
+    await savePause(connection.eventId, pause);
+    this.broadcastToAll(connection, this.encodePause(connection));
   }
 
   sendLanguages(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
@@ -1150,6 +1196,11 @@ export class WebSocketServer {
       return refused('The question isn’t open for answers right now.');
     }
 
+    // Teams don't see the question while the event is paused (#25).
+    if (connection.run.status === 'paused') {
+      return refused('The event is paused: your answer wasn’t saved.');
+    }
+
     if (questionId !== undefined && questionId !== activeItem.id) {
       return refused('That question has closed: your answer wasn’t saved.');
     }
@@ -1328,6 +1379,8 @@ export class WebSocketServer {
   }
 
   private async handleUPDATE_RUN_STATUS(connection: EventConnection, status: RunStatus): Promise<void> {
+    const previous = connection.run.status;
+
     await setRunStatus(connection.eventId, status);
 
     connection.run.status = status;
@@ -1336,6 +1389,17 @@ export class WebSocketServer {
 
     this.broadcastToAll(connection, message);
     await this.pauseOrResumeTimer(connection, status);
+    // The pause message's countdown and a replaced pause slide last until the run's status changes (#25).
+    await this.setPause(connection, NO_PAUSE);
+
+    // Resuming from a pause slide goes on to the next item (#25); at the last item it stays.
+    if (previous === 'paused' && status === 'in_progress' && connection.activeItem?.type === 'pause') {
+      const next = await nextItemRef(connection.eventId, itemRef(connection.activeItem));
+
+      if (next) {
+        await this.handleSET_ACTIVE_ITEM(connection, next);
+      }
+    }
 
     if (status === 'completed') {
       await this.lockForGrading(connection);
@@ -1372,6 +1436,11 @@ export class WebSocketServer {
     connection.run.settings = settings;
 
     this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'SETTINGS', settings }));
+
+    // Every screen shows the pause message (#25), saved while paused or not.
+    if (settings.pauseMessage !== previous.pauseMessage) {
+      this.broadcastToAll(connection, this.encodePause(connection));
+    }
 
     // Team pages report absences only while away detection is on (#97); turned off, nobody is away.
     if (settings.awayDetection !== previous.awayDetection || settings.awayGracePeriod !== previous.awayGracePeriod) {
@@ -1574,11 +1643,110 @@ export class WebSocketServer {
       }
     }
 
+    // A pause slide counts down from when it's shown (#25).
+    if (nextActiveItem?.type === 'pause') {
+      nextActiveItem.endsAt = nextActiveItem.seconds > 0 ? Date.now() + nextActiveItem.seconds * 1000 : null;
+    }
+
     await this.saveActiveItem(connection, nextActiveItem);
     connection.activeItem = nextActiveItem;
 
     this.scheduleTimeUp(connection);
     this.broadcastActiveItemToAll(connection);
+
+    // Showing a pause slide pauses the run (#25), with the slide on screen rather than the pause message.
+    if (nextActiveItem?.type === 'pause') {
+      if (connection.run.status === 'in_progress') {
+        await this.handleUPDATE_RUN_STATUS(connection, 'paused');
+      } else {
+        await this.setPause(connection, NO_PAUSE);
+      }
+    } else if (connection.run.pause.replaced) {
+      // Away from the pause slide, it's no longer replaced; the pause message stays, with its countdown.
+      await this.setPause(connection, { ...connection.run.pause, replaced: false });
+    }
+  }
+
+  // The pause message's own countdown (#25), started by hand while the run is paused and the message is on screen.
+  private async handleSTART_PAUSE_TIMER(connection: EventConnection, seconds: number): Promise<MessageResult | void> {
+    const refusal = this.pauseMessageRefusal(connection);
+
+    if (refusal) {
+      return refusal;
+    }
+
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > MAX_PAUSE_SECONDS) {
+      return refused('The countdown must be from 0:01 to 99:59.');
+    }
+
+    await this.setPause(connection, { ...connection.run.pause, endsAt: Date.now() + seconds * 1000, pausedMs: null });
+  }
+
+  private async handleREMOVE_PAUSE_TIMER(connection: EventConnection): Promise<MessageResult | void> {
+    const refusal = this.pauseMessageRefusal(connection);
+
+    if (refusal) {
+      return refusal;
+    }
+
+    await this.setPause(connection, { ...connection.run.pause, endsAt: null, pausedMs: null });
+  }
+
+  // Pauses the pause message's countdown (#25), keeping the time left; resuming counts down from there again.
+  private async handlePAUSE_PAUSE_TIMER(connection: EventConnection): Promise<MessageResult | void> {
+    const { endsAt } = connection.run.pause;
+    const refusal = this.pauseMessageRefusal(connection);
+
+    if (refusal) {
+      return refusal;
+    }
+
+    if (endsAt === null) {
+      return refused('The countdown isn’t running.');
+    }
+
+    await this.setPause(connection, {
+      ...connection.run.pause,
+      endsAt: null,
+      pausedMs: Math.max(endsAt - Date.now(), 0)
+    });
+  }
+
+  private async handleRESUME_PAUSE_TIMER(connection: EventConnection): Promise<MessageResult | void> {
+    const { pausedMs } = connection.run.pause;
+    const refusal = this.pauseMessageRefusal(connection);
+
+    if (refusal) {
+      return refusal;
+    }
+
+    if (pausedMs === null) {
+      return refused('The countdown isn’t paused.');
+    }
+
+    await this.setPause(connection, { ...connection.run.pause, endsAt: Date.now() + pausedMs, pausedMs: null });
+  }
+
+  // Why the pause message's countdown can't change now: the run isn't paused, or a pause slide is on screen.
+  private pauseMessageRefusal(connection: EventConnection): MessageResult | null {
+    if (connection.run.status !== 'paused') {
+      return refused('The event isn’t paused.');
+    }
+
+    if (connection.activeItem?.type === 'pause' && !connection.run.pause.replaced) {
+      return refused('The pause slide is on screen. Replace it with the pause message first.');
+    }
+
+    return null;
+  }
+
+  // Shows the pause message instead of the pause slide on screen (#25), without a countdown, until the run resumes.
+  private async handleREPLACE_PAUSE_SLIDE(connection: EventConnection): Promise<MessageResult | void> {
+    if (connection.run.status !== 'paused' || connection.activeItem?.type !== 'pause') {
+      return refused('There’s no pause slide on screen.');
+    }
+
+    await this.setPause(connection, { ...NO_PAUSE, replaced: true });
   }
 
   // A question was edited, added, moved or deleted on the Questions page (#95). Hosts and judges get it again
@@ -1600,6 +1768,8 @@ export class WebSocketServer {
 
         this.server?.publish(`${eventId}:hosts`, message);
         this.server?.publish(`${eventId}:judges`, message);
+        // Slides sit before questions (#25): adding, moving or deleting one can move them.
+        this.server?.publish(`${eventId}:hosts`, encode({ type: 'SLIDES_CHANGED', slides: await listSlides(eventId) }));
 
         const item = connection.activeItem;
 
@@ -1617,6 +1787,30 @@ export class WebSocketServer {
         this.notifyResults(connection);
       })
       .catch((error) => console.error('Question change failed for event', eventId, error));
+  }
+
+  // Slides were added, edited, moved or deleted (#25), or questions moved around them. Hosts get every slide again
+  // (SLIDES_CHANGED); a slide on screen is rebuilt, keeping a pause slide's countdown. Through the event's queue.
+  slidesChanged(eventId: string): void {
+    const connection = this.eventConnections.get(eventId);
+
+    if (!connection) {
+      return;
+    }
+
+    connection.queue = connection.queue
+      .then(async () => {
+        this.server?.publish(`${eventId}:hosts`, encode({ type: 'SLIDES_CHANGED', slides: await listSlides(eventId) }));
+
+        const item = connection.activeItem;
+
+        if (item && item.type !== 'question') {
+          connection.activeItem = await rebuildActiveItem(eventId, item);
+          await this.saveActiveItem(connection, connection.activeItem);
+          this.broadcastActiveItemToAll(connection);
+        }
+      })
+      .catch((error) => console.error('Slide change failed for event', eventId, error));
   }
 
   private async handleSET_QUESTION_LOCKED(

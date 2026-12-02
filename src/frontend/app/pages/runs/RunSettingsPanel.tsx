@@ -1,5 +1,6 @@
 // The run's settings on the Run page (#23): each one with its current value, changed in place. Every host screen shows
 // the same values (the server sends them back to all of them). They apply from the next question opened.
+import { PauseMessagePane } from '@/frontend/app/pages/runs/PausePanel';
 import { useRunValt } from '@/frontend/app/pages/runs/runValt';
 import type { RunSettings } from '@/runSettings';
 import { useState, type ReactNode } from 'react';
@@ -160,6 +161,8 @@ export const RunSettingsPanel = ({ readOnly }: { readOnly: boolean }) => {
             />
           </Group>
         </div>
+
+        <PauseMessagePane readOnly={readOnly} />
       </div>
     </section>
   );

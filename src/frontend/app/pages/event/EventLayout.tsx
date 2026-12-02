@@ -12,7 +12,6 @@ const SECTIONS: { id: EventSection; label: string; roles: EventRoleId[]; group?:
   { id: 'languages', label: 'Languages', roles: MANAGERS },
   { id: 'questions', label: 'Questions', roles: MANAGERS },
   { id: 'teams', label: 'Teams', roles: MANAGERS },
-  { id: 'slides', label: 'Slides', roles: MANAGERS },
   { id: 'permissions', label: 'Permissions', roles: MANAGERS },
   { id: 'run', label: 'Run', roles: MANAGERS, group: true },
   { id: 'connections', label: 'Connections', roles: MANAGERS },

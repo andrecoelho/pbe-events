@@ -26,7 +26,7 @@ export async function importEventFile(reload: () => Promise<Outcome | void>, eve
     summary.questions?.added ? count(summary.questions.added, 'question') : '',
     summary.teams?.added.length ? count(summary.teams.added.length, 'team') : '',
     summary.languages?.added.length ? count(summary.languages.added.length, 'language') : '',
-    summary.slides?.added ? count(summary.slides.added, 'slide') : ''
+    summary.questions?.slidesAdded ? count(summary.questions.slidesAdded, 'slide') : ''
   ].filter(Boolean);
   const what = parts.length > 0 ? `: ${parts.join(', ')}` : '';
 

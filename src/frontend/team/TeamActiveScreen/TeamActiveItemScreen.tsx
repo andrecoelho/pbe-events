@@ -3,7 +3,6 @@ import { NotStarted } from '@/frontend/components/ActiveItemScreens/NotStarted';
 import { Paused } from '@/frontend/components/ActiveItemScreens/Paused';
 import { Slide } from '@/frontend/components/ActiveItemScreens/Slide';
 import { useTeamValt } from '@/frontend/team/teamValt';
-import { Title } from '@/frontend/components/ActiveItemScreens/Title';
 import { useSnapshot } from 'valtio';
 import { TeamQuestionPrompt } from '@/frontend/team/TeamActiveScreen/TeamQuestionPrompt';
 import { TeamQuestionReading } from '@/frontend/team/TeamActiveScreen/TeamQuestionReading';
@@ -19,19 +18,16 @@ export const TeamActiveItemScreen = () => {
     return <NotStarted />;
   }
 
-  if (snap.runStatus === 'paused') {
-    return <Paused />;
+  // Paused (#25): no question, just the pause slide or the pause message.
+  if (snap.runStatus === 'paused' && (activeItem?.type !== 'pause' || snap.pause.replaced)) {
+    return <Paused pause={snap.pause} />;
   }
 
   if (snap.runStatus === 'completed') {
     return <Completed />;
   }
 
-  if (activeItem?.type === 'title') {
-    return <Title item={activeItem} />;
-  }
-
-  if (activeItem?.type === 'slide') {
+  if (activeItem?.type === 'slide' || activeItem?.type === 'pause') {
     return <Slide item={activeItem} />;
   }
 

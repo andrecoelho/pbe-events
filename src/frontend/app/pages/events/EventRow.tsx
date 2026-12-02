@@ -122,12 +122,6 @@ function Actions({ event }: { event: Snapshot<PBEEvent> }) {
     { label: 'Languages', icon: 'language', color: 'text-cyan-600', href: eventUrl(event.id, 'languages') },
     { label: 'Questions', icon: 'light-bulb', color: 'text-yellow-600', href: eventUrl(event.id, 'questions') },
     { label: 'Teams', icon: 'user-group', color: 'text-purple-600', href: eventUrl(event.id, 'teams') },
-    {
-      label: 'Intro slides',
-      icon: 'chat-bubble-bottom-center-text',
-      color: 'text-pink-600',
-      href: eventUrl(event.id, 'slides')
-    },
     { label: 'Permissions', icon: 'key', color: 'text-stone-500', href: eventUrl(event.id, 'permissions') },
     {
       label: 'Import event file',

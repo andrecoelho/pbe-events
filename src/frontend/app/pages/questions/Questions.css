@@ -48,12 +48,22 @@
   background: color-mix(in oklab, var(--color-warning) 18%, transparent);
 }
 
+/* Slides among the questions (#25): one tinted row, a pause slide in the warning colour. */
+.QuestionsTable tbody.slide td {
+  background: color-mix(in oklab, var(--color-info) 10%, transparent);
+}
+
+.QuestionsTable tbody.slide.pause td {
+  background: color-mix(in oklab, var(--color-warning) 16%, transparent);
+}
+
 /* Our own whole-cell shading replaces the browser's ragged text highlight while cells are selected. */
 .QuestionsTable.multi ::selection {
   background: transparent;
 }
 
-.QuestionsTable td.selected {
+.QuestionsTable td.selected,
+.QuestionsTable tbody.slide td.selected {
   background: color-mix(in oklab, var(--color-primary) 20%, transparent);
 }
 

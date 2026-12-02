@@ -1,9 +1,19 @@
 // Running an event in the browser (#78): the pages are wired to the live run. Host (Run page), presenter, teams
 // and judge are separate browser contexts. The protocol itself is covered by src/server/liveRun*.db.test.ts.
-import { expect, joinAsTeam, openPresenter, openRunPage, questionHeading, RunHost, test, timer } from './helpers';
+import {
+  expect,
+  joinAsTeam,
+  openPresenter,
+  openRunPage,
+  questionHeading,
+  RunHost,
+  SLIDE_TEXT,
+  test,
+  timer
+} from './helpers';
 
 test(
-  'a team joins by code; the host runs title → slide → questions; the presenter and teams follow',
+  'a team joins by code; the host runs the slides and questions; the presenter and teams follow',
   { tag: '@team' },
   async ({ browser, event }) => {
     const host = new RunHost(await openRunPage(browser, event));
@@ -36,7 +46,7 @@ test(
 
     await host.start();
     for (const page of [presenter, eagles, aguilas, lions]) {
-      await expect(page.getByRole('heading', { name: 'PATHFINDER BIBLE EXPERIENCE' })).toBeVisible();
+      await expect(page.getByText(SLIDE_TEXT[0]!)).toBeVisible();
     }
 
     await host.next();
@@ -67,7 +77,7 @@ test(
     await expect(eagles.getByRole('textbox')).toBeHidden();
 
     // Pausing shows on every screen.
-    await host.page.getByRole('button', { name: 'Pause' }).click();
+    await host.page.getByRole('button', { name: 'Pause', exact: true }).click();
     for (const page of [presenter, eagles]) {
       await expect(page.getByRole('heading', { name: 'The event is paused.' })).toBeVisible();
     }

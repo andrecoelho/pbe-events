@@ -12,16 +12,21 @@ export type { RunStatus };
 export interface Run {
   event_id: string;
   event_name: string;
-  title_remarks: string | null;
   status: RunStatus;
   settings: RunSettings;
   active_item: ActiveItem | null;
+  pause: StoredPause;
 }
+
+// The paused run's own state (#25), kept across restarts: the pause message's countdown and whether the pause slide
+// on screen was replaced by the message. Both are cleared when the run resumes.
+export type StoredPause = { endsAt: number | null; pausedMs: number | null; replaced: boolean };
+
+export const NO_PAUSE: StoredPause = { endsAt: null, pausedMs: null, replaced: false };
 
 export async function getRun(eventId: string): Promise<Run | null> {
   const rows: Run[] = await sql`
-    SELECT runs.event_id, events.name AS event_name, events.title_remarks, runs.status, runs.settings,
-      runs.active_item
+    SELECT runs.event_id, events.name AS event_name, runs.status, runs.settings, runs.active_item, runs.pause
     FROM runs
     JOIN events ON events.id = runs.event_id
     WHERE runs.event_id = ${eventId}
@@ -37,6 +42,7 @@ export async function getRun(eventId: string): Promise<Run | null> {
   return {
     ...run,
     settings: readRunSettings(run.settings),
+    pause: { ...NO_PAUSE, ...(run.pause as Partial<StoredPause> | null) },
     active_item: await withAnswers(eventId, run.active_item)
   };
 }
@@ -52,6 +58,10 @@ export async function saveActiveItem(eventId: string, activeItem: ActiveItem | n
 // actions (`unlockAllQuestions`, `resetAnswers`), so a second group of teams can run the same event.
 export async function setRunStatus(eventId: string, status: RunStatus) {
   await sql`UPDATE runs SET status = ${status} WHERE event_id = ${eventId}`;
+}
+
+export async function savePause(eventId: string, pause: StoredPause) {
+  await sql`UPDATE runs SET pause = ${pause}::jsonb WHERE event_id = ${eventId}`;
 }
 
 // Saves the run's settings (#23), already validated, whole.

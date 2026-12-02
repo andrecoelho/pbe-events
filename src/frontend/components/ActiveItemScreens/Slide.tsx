@@ -1,15 +1,8 @@
 import logo from '@/assets/PBE-logo_600px.png';
-import type { Snapshot } from 'valtio';
+import { PauseCountdown } from '@/frontend/components/ActiveItemScreens/Paused';
 
-export const Slide = ({
-  item
-}: {
-  item: Snapshot<{
-    type: 'slide';
-    number: number;
-    content: string;
-  }>;
-}) => {
+// A slide, or a pause slide with its countdown (#25).
+export const Slide = ({ item }: { item: { content: string; endsAt?: number | null } }) => {
   const x = item.content.length;
   const fontSize = Math.floor(0.000266 * x * x - 0.23307 * x + 65.2201);
 
@@ -24,6 +17,7 @@ export const Slide = ({
       >
         {item.content}
       </div>
+      {item.endsAt != null && <PauseCountdown endsAt={item.endsAt} />}
     </div>
   );
 };

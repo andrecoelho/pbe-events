@@ -33,14 +33,12 @@ function previewLines(name: SectionName, summary: ImportSummary, isNew: boolean)
     case 'event': {
       const changes = summary.event?.changes ?? [];
 
-      // A new event takes the name above; only the title remarks can change.
+      // A new event takes the name above.
       if (isNew) {
-        return [changes.some((c) => c.field === 'titleRemarks') ? 'Sets the title remarks.' : 'No title remarks.'];
+        return ['Nothing else to set.'];
       }
 
-      return changes.length === 0
-        ? ['No changes.']
-        : changes.map((c) => (c.field === 'name' ? `Renames the event to “${c.to}”.` : 'Changes the title remarks.'));
+      return changes.length === 0 ? ['No changes.'] : changes.map((c) => `Renames the event to “${c.to}”.`);
     }
     case 'languages': {
       const languages = summary.languages;
@@ -64,16 +62,6 @@ function previewLines(name: SectionName, summary: ImportSummary, isNew: boolean)
         !teams?.added.length && !teams?.removed ? 'Nothing to add.' : ''
       ].filter(Boolean);
     }
-    case 'slides': {
-      const slides = summary.slides;
-
-      return [
-        slides?.removed ? `Removes the event’s ${plural(slides.removed, 'slide')}.` : '',
-        slides
-          ? `Adds ${plural(slides.added, 'slide')}${slides.removed || !slides.added || isNew ? '' : ' after the existing ones'}.`
-          : ''
-      ].filter(Boolean);
-    }
     case 'questions': {
       const questions = summary.questions;
 
@@ -86,7 +74,10 @@ function previewLines(name: SectionName, summary: ImportSummary, isNew: boolean)
 
       return [
         questions.removed ? `Removes the event’s ${plural(questions.removed, 'question')}.` : '',
-        questions.added ? `Adds ${plural(questions.added, 'question')} as ${numbers}.` : 'Nothing to add.'
+        questions.slidesRemoved ? `Removes the event’s ${plural(questions.slidesRemoved, 'slide')}.` : '',
+        questions.added ? `Adds ${plural(questions.added, 'question')} as ${numbers}.` : '',
+        questions.slidesAdded ? `Adds ${plural(questions.slidesAdded, 'slide')} among them.` : '',
+        !questions.added && !questions.slidesAdded ? 'Nothing to add.' : ''
       ].filter(Boolean);
     }
     case 'permissions': {

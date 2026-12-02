@@ -62,7 +62,12 @@ describe.skipIf(!hasLocalDatabase)('live run: hosts', () => {
     for (const message of [
       { type: 'UPDATE_RUN_STATUS', status: 'in_progress' },
       { type: 'UPDATE_SETTINGS', settings: { autoLock: false } },
-      { type: 'SET_ACTIVE_ITEM', item: { type: 'title' } },
+      { type: 'SET_ACTIVE_ITEM', item: { type: 'slide', id: 'x' } },
+      { type: 'START_PAUSE_TIMER', seconds: 60 },
+      { type: 'REMOVE_PAUSE_TIMER' },
+      { type: 'PAUSE_PAUSE_TIMER' },
+      { type: 'RESUME_PAUSE_TIMER' },
+      { type: 'REPLACE_PAUSE_SLIDE' },
       { type: 'SET_QUESTION_LOCKED', questionId, locked: true },
       { type: 'START_TIMER' },
       { type: 'REMOVE_TIMER' },

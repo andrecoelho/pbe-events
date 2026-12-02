@@ -3,21 +3,31 @@
 // a header row and data rows. Join codes, device tokens, answers and results are never in it.
 import { encodeDelimited, parseDelimited, type Delimiter } from '@/delimited';
 import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
-import { parsePositive, parseTrueFalse, parseType, TYPE_LABELS } from '@/frontend/app/pages/questions/questionsGrid';
+import { interleave } from '@/activeItems';
+import {
+  formatDuration,
+  parseDuration,
+  parsePositive,
+  parseSlideType,
+  parseTrueFalse,
+  parseType,
+  SLIDE_TYPE_LABELS,
+  TYPE_LABELS
+} from '@/frontend/app/pages/questions/questionsGrid';
 import type { Role } from '@/server/services/permissions';
-import type { QuestionType } from '@/types';
+import { MAX_PAUSE_SECONDS, type QuestionType, type RunSlide, type SlideType } from '@/types';
 
 export const EVENT_FILE_VERSION = 1;
 export const EVENT_FILE_MARKER = '[PBE Event]';
 
-export const SECTIONS = ['event', 'languages', 'teams', 'slides', 'questions', 'permissions'] as const;
+// Slides (#25) are rows of the questions section.
+export const SECTIONS = ['event', 'languages', 'teams', 'questions', 'permissions'] as const;
 export type SectionName = (typeof SECTIONS)[number];
 
 export const SECTION_TITLES: Record<SectionName, string> = {
   event: 'Event',
   languages: 'Languages',
   teams: 'Teams',
-  slides: 'Slides',
   questions: 'Questions',
   permissions: 'Permissions'
 };
@@ -49,13 +59,24 @@ export interface FileQuestion extends QuestionImport {
   row: number;
 }
 
+// A slide row of the questions section (#25): it comes right before the file's question number `beforeQuestion`
+// (counted from 1 in the file), or after the last one when that's past the end.
+export interface FileSlide {
+  type: SlideType;
+  content: string;
+  seconds: number;
+  beforeQuestion: number;
+  row: number;
+}
+
 export interface EventFile {
-  event?: { name?: string; titleRemarks?: string };
+  event?: { name?: string };
   languages?: LanguageDefinition[];
   // Language is a code as written in the file, or '' when the row leaves it out.
   teams?: { name: string; language: string; row: number }[];
-  slides?: { content: string }[];
   questions?: FileQuestion[];
+  // Read from the questions section, so there whenever `questions` is.
+  slides?: FileSlide[];
   permissions?: { email: string; role: Role }[];
 }
 
@@ -208,12 +229,8 @@ function parseEvent(section: RawSection, warnings: string[]): NonNullable<EventF
 
     if (field === 'name') {
       event.name = value;
-    } else if (field === 'titleremarks') {
-      event.titleRemarks = value;
     } else {
-      warnings.push(
-        `Event, row ${row.number}: ignored “${(row.cells[0] ?? '').trim()}” (the fields are Name and Title remarks).`
-      );
+      warnings.push(`Event, row ${row.number}: ignored “${(row.cells[0] ?? '').trim()}” (the field is Name).`);
     }
   }
 
@@ -266,30 +283,6 @@ function parseTeams(section: RawSection, warnings: string[]): NonNullable<EventF
   }
 
   return teams;
-}
-
-function parseSlides(section: RawSection, warnings: string[]): NonNullable<EventFile['slides']> {
-  const { index, rows } = readHeader(
-    section,
-    { number: ['Number', '#'], content: ['Content', 'Text'] },
-    ['content'],
-    warnings
-  );
-  const slides = rows.map((row, i) => ({
-    order: parsePositive(cell(row, index, 'number')) ?? Number.MAX_SAFE_INTEGER,
-    i,
-    row,
-    content: cell(row, index, 'content').trim()
-  }));
-
-  for (const slide of slides) {
-    if (!slide.content) {
-      fail(`Slides, row ${slide.row.number}: a slide needs content.`);
-    }
-  }
-
-  // In Number order when the file gives one, otherwise in file order.
-  return slides.sort((a, b) => a.order - b.order || a.i - b.i).map(({ content }) => ({ content }));
 }
 
 const ROLES: Role[] = ['owner', 'admin', 'judge'];
@@ -349,20 +342,32 @@ export const QUESTION_HEADERS = Object.values(QUESTION_COLUMNS).map((names) => n
 
 // One row per question per language (the questions table's "Copy all" layout plus Clarification). Rows with the
 // same # are one question; a row with no # belongs to the question above unless that one already has its language.
-function parseQuestions(section: RawSection, warnings: string[]): FileQuestion[] {
+// A slide (#25) is one row of type Slide or Pause, its text in Prompt (every language in it), a pause slide's
+// countdown in Seconds (m:ss or seconds); it comes before the next question.
+function parseQuestions(section: RawSection, warnings: string[]): { questions: FileQuestion[]; slides: FileSlide[] } {
   const { index, rows } = readHeader(section, QUESTION_COLUMNS, ['type', 'seconds', 'language', 'prompt'], warnings);
   const groups: { number: string; rows: Row[] }[] = [];
+  const slides: FileSlide[] = [];
 
   for (const row of rows) {
+    const slideType = parseSlideType(cell(row, index, 'type'));
+
+    if (slideType) {
+      slides.push(parseSlide(row, index, slideType, groups.length + 1));
+      // A row after a slide doesn't continue the question before it.
+      groups.push({ number: '', rows: [] });
+      continue;
+    }
+
     const number = cell(row, index, 'number').trim();
     const language = cell(row, index, 'language').trim().toLowerCase();
-    const last = groups.at(-1);
+    const last = groups.at(-1)?.rows.length ? groups.at(-1) : undefined;
     const continues =
       last &&
       (number
         ? last.number === number
         : !last.rows.some((r) => cell(r, index, 'language').trim().toLowerCase() === language));
-    const group = continues ? last : number ? groups.find((g) => g.number === number) : undefined;
+    const group = continues ? last : number ? groups.find((g) => g.rows.length && g.number === number) : undefined;
 
     if (group) {
       group.rows.push(row);
@@ -371,7 +376,44 @@ function parseQuestions(section: RawSection, warnings: string[]): FileQuestion[]
     }
   }
 
-  return groups.map((group, i) => parseQuestion(group.rows, index, i + 1, warnings));
+  // Slides count the questions before them; the empty groups after slides aren't questions.
+  const questions: FileQuestion[] = [];
+  const questionIndex: number[] = [];
+
+  for (const group of groups) {
+    questionIndex.push(questions.length + 1);
+
+    if (group.rows.length > 0) {
+      questions.push(parseQuestion(group.rows, index, questions.length + 1, warnings));
+    }
+  }
+
+  return {
+    questions,
+    slides: slides.map((slide) => ({
+      ...slide,
+      beforeQuestion: questionIndex[slide.beforeQuestion - 1] ?? questions.length + 1
+    }))
+  };
+}
+
+function parseSlide(row: Row, index: Map<QuestionColumn, number>, type: SlideType, group: number): FileSlide {
+  const content = cell(row, index, 'prompt').trim();
+  const where = `Questions, row ${row.number}${hint(content)}`;
+
+  if (!content) {
+    fail(`${where}: a slide needs its text in Prompt.`);
+  }
+
+  const secondsText = cell(row, index, 'seconds');
+  const seconds = type === 'pause' ? parseDuration(secondsText) : 0;
+
+  if (seconds === null || seconds > MAX_PAUSE_SECONDS) {
+    fail(`${where}: a pause slide’s Seconds must be a time up to 99:59 (like 5:00), not “${secondsText.trim()}”.`);
+  }
+
+  // Which group it was in, for now: parseQuestions turns that into the question it comes before.
+  return { type, content, seconds: seconds!, beforeQuestion: group, row: row.number };
 }
 
 function parseQuestion(rows: Row[], index: Map<QuestionColumn, number>, position: number, warnings: string[]) {
@@ -546,11 +588,8 @@ export function parseEventFile(text: string): { file: EventFile; warnings: strin
       case 'teams':
         file.teams = parseTeams(section, warnings);
         break;
-      case 'slides':
-        file.slides = parseSlides(section, warnings);
-        break;
       case 'questions':
-        file.questions = parseQuestions(section, warnings);
+        ({ questions: file.questions, slides: file.slides } = parseQuestions(section, warnings));
         break;
       case 'permissions':
         file.permissions = parsePermissions(section, warnings);
@@ -604,11 +643,12 @@ export function checkQuestionLanguages(questions: FileQuestion[], required: stri
 
 // What an export writes, read from the database.
 export interface EventFileData {
-  event?: { name: string; titleRemarks: string | null };
+  event?: { name: string };
   languages?: LanguageDefinition[];
   teams?: { name: string; language: string }[];
-  slides?: { number: number; content: string }[];
   questions?: (QuestionImport & { number: number })[];
+  // Written among the questions (#25).
+  slides?: RunSlide[];
   permissions?: { email: string; role: Role }[];
 }
 
@@ -619,14 +659,7 @@ export function encodeEventFile(data: EventFileData, delimiter: Delimiter = ',')
   };
 
   if (data.event) {
-    section(
-      'event',
-      ['Field', 'Value'],
-      [
-        ['Name', data.event.name],
-        ['Title remarks', data.event.titleRemarks ?? '']
-      ]
-    );
+    section('event', ['Field', 'Value'], [['Name', data.event.name]]);
   }
 
   if (data.languages) {
@@ -645,30 +678,36 @@ export function encodeEventFile(data: EventFileData, delimiter: Delimiter = ',')
     );
   }
 
-  if (data.slides) {
-    section(
-      'slides',
-      ['Number', 'Content'],
-      data.slides.map((s) => [String(s.number), s.content])
-    );
-  }
-
   if (data.questions) {
     section(
       'questions',
       QUESTION_HEADERS,
-      data.questions.flatMap((q) =>
-        q.translations.map((t) => [
-          String(q.number),
-          TYPE_LABELS[q.type],
-          String(q.maxPoints),
-          String(q.seconds),
-          q.type === 'TF' ? (q.answer ? 'True' : 'False') : '',
-          t.lang,
-          t.prompt,
-          q.type === 'TF' ? '' : (t.answer ?? ''),
-          t.clarification ?? ''
-        ])
+      interleave(data.questions, data.slides ?? []).flatMap(({ question: q, slide }) =>
+        slide
+          ? [
+              [
+                `S${slide.number}`,
+                SLIDE_TYPE_LABELS[slide.type],
+                '',
+                slide.type === 'pause' ? formatDuration(slide.seconds) : '',
+                '',
+                '',
+                slide.content,
+                '',
+                ''
+              ]
+            ]
+          : q!.translations.map((t) => [
+              String(q.number),
+              TYPE_LABELS[q.type],
+              String(q.maxPoints),
+              String(q.seconds),
+              q.type === 'TF' ? (q.answer ? 'True' : 'False') : '',
+              t.lang,
+              t.prompt,
+              q.type === 'TF' ? '' : (t.answer ?? ''),
+              t.clarification ?? ''
+            ])
       )
     );
   }

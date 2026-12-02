@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import './GridTable.css';
 
-// Click-to-edit tables, built like the questions (#66) and teams (#67) tables, for the languages, slides and
+// Click-to-edit tables, built like the questions (#66) and teams (#67) tables, for the languages and
 // permissions pages: every value is plain text, and clicking an editable cell (a td with data-key) edits it in
 // place. Tab and Shift+Tab move between cells, Enter finishes (Shift+Enter is a new line in a multiline cell),
 // Esc cancels, and the value is saved when the cell closes.

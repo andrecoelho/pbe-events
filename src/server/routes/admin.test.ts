@@ -22,8 +22,10 @@ const prompt = {
 describe('describeActiveItem', () => {
   test('labels what the event shows', () => {
     expect(describeActiveItem(null)).toBeNull();
-    expect(describeActiveItem({ type: 'title', title: 'PBE', remarks: null })).toBe('Title');
-    expect(describeActiveItem({ type: 'slide', number: 2, content: '' })).toBe('Slide 2');
+    expect(describeActiveItem({ type: 'slide', id: 's', number: 2, content: '' })).toBe('Slide 2');
+    expect(describeActiveItem({ type: 'pause', id: 'p', number: 3, content: '', seconds: 60, endsAt: null })).toBe(
+      'Pause slide 3'
+    );
     expect(describeActiveItem({ ...prompt, phase: 'reading', translations: [] })).toBe('Question 3 · reading');
     expect(describeActiveItem(prompt)).toBe('Question 3 · answering');
     expect(describeActiveItem({ ...prompt, isTimeUp: true })).toBe('Question 3 · time up');

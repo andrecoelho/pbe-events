@@ -92,19 +92,17 @@ await call(demo, 'DELETE', `${ev}/teams`, { id: 'nope' });
 await call(demo, 'GET', `${ev}/teams`);
 void tC;
 
-// Slides and title remarks
-const s1 = (await call(demo, 'POST', `${ev}/slides`, { content: 'one' })).slideId;
-await call(demo, 'POST', `${ev}/slides`, { content: 'two' });
-await call(demo, 'POST', `${ev}/slides`, { content: 3 });
+// Slides among the questions (#25)
+const s1 = (await call(demo, 'POST', `${ev}/slides`, { type: 'slide', content: 'one' })).slideId;
+await call(demo, 'POST', `${ev}/slides`, { type: 'pause', content: 'two', seconds: 300 });
+await call(demo, 'POST', `${ev}/slides`, { type: 'slide', content: 3 });
+await call(demo, 'POST', `${ev}/slides`, { type: 'pause', content: 'x', seconds: 6000 });
 await call(demo, 'PATCH', `/api/slides/${s1}`, { content: 'uno' });
 await call(demo, 'PATCH', `/api/slides/${s1}`, { content: '' });
+await call(demo, 'PATCH', `/api/slides/${s1}`, { type: 'pause', seconds: 90 });
 await call(demo, 'PATCH', `/api/slides/nope`, { content: 'x' });
-await call(demo, 'PATCH', `${ev}/title-remarks`, { titleRemarks: 'Welcome' });
-await call(demo, 'PATCH', `${ev}/title-remarks`, { titleRemarks: 5 });
-await call(demo, 'GET', `${ev}/slides`);
 await call(demo, 'DELETE', `/api/slides/${s1}`);
 await call(demo, 'DELETE', `/api/slides/nope`);
-await call(demo, 'GET', `${ev}/slides`);
 
 // Questions
 const q1 = (await call(demo, 'POST', `${ev}/questions`, { type: 'P', maxPoints: 2, seconds: 30 })).question.id;
@@ -205,7 +203,7 @@ await call(
   demo,
   'POST',
   `${iv}/import`,
-  fileForm(exampleFile, 'event.csv', { sections: 'teams,slides' }),
+  fileForm(exampleFile, 'event.csv', { sections: 'teams,questions' }),
   'import again (adds)'
 );
 await call(demo, 'POST', `${iv}/import`, fileForm('x', 'questions.yaml'));

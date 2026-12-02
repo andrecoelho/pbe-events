@@ -3,7 +3,6 @@
 [Event]
 Field,Value
 Name,Example Event
-Title remarks,Pathfinder Bible Experience
 
 [Languages]
 Code,Name
@@ -15,14 +14,14 @@ Name,Language
 Eagles,en
 Águilas,es
 
-[Slides]
-Number,Content
-1,"# Welcome
-
-Answer on your team device when the timer starts."
-
 [Questions]
 #,Type,Points,Seconds,True/False,Language,Prompt,Answer,Clarification
+S1,Slide,,,,,"PATHFINDER BIBLE EXPERIENCE
+
+Example Event",,
+S2,Slide,,,,,"# Welcome
+
+Answer on your team device when the timer starts.",,
 1,Points,10,30,,en,What is the capital of France?,Paris,
 1,Points,10,30,,es,¿Cuál es la capital de Francia?,París,
 2,True/False,5,15,False,en,The Earth is flat.,,The Earth is round/spherical
@@ -31,6 +30,10 @@ Answer on your team device when the timer starts."
 Include at least four stages in your answer.",evaporation condensation precipitation collection,
 3,Points,20,60,,es,"Describe el ciclo del agua con tus propias palabras.
 Incluye al menos cuatro etapas en tu respuesta.",evaporación condensación precipitación recolección,
+S3,Pause,,5:00,,,"Break time
+
+We’ll be back in five minutes.",,
+S4,Slide,,,,,Get ready: the questions start again.,,
 4,Fill in the blank,1,20,,en,The _____ is the largest planet in our solar system.,Jupiter,
 4,Fill in the blank,1,20,,es,El _____ es el planeta más grande de nuestro sistema solar.,Júpiter,
 5,Points,15,45,,en,"In what year did World War II end?

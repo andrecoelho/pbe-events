@@ -62,7 +62,12 @@ export const Presenter = () => {
         }}
       >
         <img src={logo} className='absolute w-200 opacity-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2' />
-        <ActiveItemScreen activeItem={snap.activeItem} languages={snap.languages} runStatus={snap.runStatus} />
+        <ActiveItemScreen
+          activeItem={snap.activeItem}
+          languages={snap.languages}
+          runStatus={snap.runStatus}
+          pause={snap.pause}
+        />
         {snap.connectionState !== 'connected' && (
           <div className='absolute bottom-2 left-2'>
             {snap.connectionState === 'connecting' && (

@@ -21,7 +21,6 @@ import { Questions } from '@/frontend/app/pages/questions/Questions';
 import { Results } from '@/frontend/app/pages/results/Results';
 import { Run } from '@/frontend/app/pages/runs/Run';
 import { Settings } from '@/frontend/app/pages/settings/Settings';
-import { Slides } from '@/frontend/app/pages/slides/Slides';
 import { Teams } from '@/frontend/app/pages/teams/Teams';
 import { AnnouncementBanner } from '@/frontend/components/AnnouncementBanner';
 import { Loading } from '@/frontend/components/Loading';
@@ -34,7 +33,6 @@ const routes: Routes = new Map([
   [/^\/events\/[^/]+\/languages\/?$/, inEventLayout('languages', Languages)],
   [/^\/events\/[^/]+\/questions\/?$/, inEventLayout('questions', Questions)],
   [/^\/events\/[^/]+\/teams\/?$/, inEventLayout('teams', Teams)],
-  [/^\/events\/[^/]+\/slides\/?$/, inEventLayout('slides', Slides)],
   [/^\/events\/[^/]+\/permissions\/?$/, inEventLayout('permissions', Permissions)],
   [/^\/events\/[^/]+\/run\/?$/, inEventLayout('run', Run)],
   [/^\/events\/[^/]+\/connections\/?$/, inEventLayout('connections', EventConnectionsPage)],

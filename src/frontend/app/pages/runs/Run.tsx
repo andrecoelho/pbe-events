@@ -5,6 +5,7 @@ import { isQuestionGraded } from '@/grading';
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
 import { adjacentIndex, isInControl, RunValt, RunValtContext } from '@/frontend/app/pages/runs/runValt';
 import { HostControl } from '@/frontend/app/pages/runs/HostControl';
+import { ReplacePauseSlideButton } from '@/frontend/app/pages/runs/PausePanel';
 import { NotLiveBanner } from '@/frontend/app/pages/runs/NotLiveBanner';
 import { LOCKED_COLOR, RunNavigator, UNLOCKED_COLOR } from '@/frontend/app/pages/runs/RunNavigator';
 import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
@@ -314,7 +315,7 @@ export const Run = () => {
         <div className='flex-1 overflow-auto p-8 pt-4 flex flex-wrap justify-center items-start gap-4'>
           {snap.initialized && hasQuestions && <RunNavigator alignTo={screenColumnRef} />}
 
-          <div ref={screenColumnRef} className='w-200'>
+          <div ref={screenColumnRef} className='w-200 relative'>
             {snap.initialized && hasQuestions && isConnected && <HostControl />}
 
             {detached && <NotLiveBanner viewingLive={viewingLive} />}
@@ -355,8 +356,15 @@ export const Run = () => {
                 activeItem={viewed}
                 languages={snap.languages}
                 runStatus={viewingLive ? snap.run.status : 'in_progress'}
+                pause={snap.run.pause}
                 preview={!viewingLive}
               />
+              {/* Paused on a pause slide (#25): show the pause message instead. */}
+              {viewingLive &&
+                canControl &&
+                snap.run.status === 'paused' &&
+                snap.run.activeItem?.type === 'pause' &&
+                !snap.run.pause.replaced && <ReplacePauseSlideButton />}
             </section>
 
             {/* Team connection status */}
@@ -432,6 +440,13 @@ export const Run = () => {
                 </div>
               </div>
             </div>
+
+            {/* What the team badges do, under them: outside the column's height, so the outline (sized to the column)
+                still ends with the teams. */}
+            <p className='absolute top-full left-0 mt-2 flex items-center gap-2 text-xs text-base-content/70'>
+              <Icon name='key' className='size-4' />
+              Click a team for its join code, or to release its device.
+            </p>
           </div>
 
           {/* The run's settings (#23), with the team badges' legend under them: to the right of the slide and teams on a
@@ -490,14 +505,6 @@ export const Run = () => {
                 </span>
                 <span>Reconnecting</span>
               </div>
-              <div className='flex items-center gap-2'>
-                <Icon name='key' className='size-4' />
-                <span>
-                  Click a team for its join code,
-                  <br />
-                  or to release its device
-                </span>
-              </div>
             </div>
           </div>
         </div>
@@ -511,7 +518,11 @@ export const Run = () => {
               </button>
             )}
             {canControl && snap.run.status === 'paused' && (
-              <button className='btn btn-success' onClick={handleResumeEvent}>
+              <button
+                className='btn btn-success'
+                onClick={handleResumeEvent}
+                title={snap.run.activeItem?.type === 'pause' ? 'Resume with the item after the pause slide' : undefined}
+              >
                 <Icon name='play' className='size-4' />
                 Resume
               </button>

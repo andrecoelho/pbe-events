@@ -150,7 +150,7 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
         {children}
       </button>
       <ul
-        className='dropdown menu w-64 rounded-box bg-base-100 shadow-lg'
+        className='dropdown dropdown-top menu w-64 rounded-box bg-base-100 shadow-lg'
         popover='auto'
         id={popoverId}
         style={{ positionAnchor: anchorName } as CSSProperties}

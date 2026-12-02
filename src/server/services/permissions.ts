@@ -11,7 +11,6 @@ export const ALL_ROLES: Role[] = ['owner', 'admin', 'judge'];
 export interface EventWithRole {
   id: string;
   name: string;
-  title_remarks: string | null;
   role_id: Role;
 }
 
@@ -27,7 +26,7 @@ export interface EventPermission {
 // The event and the user's role on it, or null when the user has no role there.
 export async function getEventRole(eventId: string, userId: string): Promise<EventWithRole | null> {
   const rows: EventWithRole[] = await sql`
-    SELECT events.id, events.name, events.title_remarks, permissions.role_id
+    SELECT events.id, events.name, permissions.role_id
     FROM events
     JOIN permissions ON events.id = permissions.event_id
     WHERE permissions.user_id = ${userId} AND events.id = ${eventId}

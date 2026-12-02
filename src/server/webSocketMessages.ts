@@ -7,6 +7,7 @@ import type {
   PresenterClientMessage,
   TeamClientMessage
 } from '@/types';
+import { MAX_PAUSE_SECONDS } from '@/types';
 import { RunSettingsUpdateSchema } from '@/runSettings';
 import { z } from 'zod';
 
@@ -23,8 +24,7 @@ const serverTime = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 // Which item the host shows (#95); the server builds it from the database.
 export const ActiveItemRefSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('title') }),
-  z.object({ type: z.literal('slide'), number: z.number().int() }),
+  z.object({ type: z.literal('slide'), id: z.string() }),
   z.object({ type: z.literal('question'), id, phase: z.enum(['reading', 'prompt', 'answer']) })
 ]);
 
@@ -57,6 +57,15 @@ export const HostMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('PAUSE_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('END_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('RESUME_TIMER'), __ACK__: ack }),
+  z.object({
+    type: z.literal('START_PAUSE_TIMER'),
+    seconds: z.number().int().min(1).max(MAX_PAUSE_SECONDS),
+    __ACK__: ack
+  }),
+  z.object({ type: z.literal('REMOVE_PAUSE_TIMER'), __ACK__: ack }),
+  z.object({ type: z.literal('PAUSE_PAUSE_TIMER'), __ACK__: ack }),
+  z.object({ type: z.literal('RESUME_PAUSE_TIMER'), __ACK__: ack }),
+  z.object({ type: z.literal('REPLACE_PAUSE_SLIDE'), __ACK__: ack }),
   z.object({ type: z.literal('RELEASE_TEAM_DEVICE'), teamId: id, __ACK__: ack }),
   z.object({ type: z.literal('RENEW_JOIN_CODE'), teamId: id, __ACK__: ack }),
   z.object({ type: z.literal('RESET_AWAY'), teamId: id, __ACK__: ack }),

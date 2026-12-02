@@ -1,3 +1,5 @@
+import { DEFAULT_PAUSE_MESSAGE } from '@/runSettings';
+import type { RunPause } from '@/types';
 import { WebSocketManager, type WebSocketStatus } from '@/frontend/components/WebSocketManager';
 import type { ActiveItem, PresenterClientMessage, ServerMessage } from '@/types';
 import { proxy } from 'valtio';
@@ -6,6 +8,8 @@ interface PresenterStore {
   eventId: string;
   activeItem: ActiveItem | null;
   runStatus: 'not_started' | 'in_progress' | 'paused' | 'completed';
+  // What to show while paused (#25).
+  pause: RunPause;
   languages: Record<string, { id: string; code: string; name: string }>;
   connectionState: WebSocketStatus;
 }
@@ -19,6 +23,7 @@ export class PresenterValt {
       eventId: '',
       activeItem: null,
       runStatus: 'not_started',
+      pause: { message: DEFAULT_PAUSE_MESSAGE, endsAt: null, pausedMs: null, replaced: false },
       languages: {},
       connectionState: 'init'
     });
@@ -65,6 +70,9 @@ export class PresenterValt {
           this.store.activeItem = null;
         }
 
+        break;
+      case 'PAUSE':
+        this.store.pause = message.pause;
         break;
       case 'ACTIVE_ITEM':
         this.store.activeItem = message.activeItem;

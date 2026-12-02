@@ -11,8 +11,8 @@ const PHASE_NAMES = { reading: 'reading', prompt: 'open for answers', answer: 'a
 
 const describe = (item: Snapshot<ActiveItem> | null) => {
   if (!item) return 'nothing yet';
-  if (item.type === 'title') return 'the title';
   if (item.type === 'slide') return `Slide ${item.number}`;
+  if (item.type === 'pause') return `Slide ${item.number} (pause)`;
 
   return `Question ${item.number}, ${PHASE_NAMES[item.phase]}`;
 };

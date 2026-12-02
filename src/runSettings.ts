@@ -5,6 +5,9 @@ import { z } from 'zod';
 
 const seconds = z.number().int().min(0).max(600);
 
+export const DEFAULT_PAUSE_MESSAGE = 'The event is paused.';
+const pauseMessage = z.string().trim().min(1, 'The pause message can’t be empty.').max(1000);
+
 // Each setting with its default. Settings apply when a question opens: changing one doesn't change a running timer.
 export const RunSettingsSchema = z.object({
   // Moving on from a question's answer locks it. Off: questions stay unlocked until the host locks them (Complete
@@ -20,7 +23,9 @@ export const RunSettingsSchema = z.object({
   autoAdvance: z.boolean().default(false).catch(false),
   // Away detection (#97): on/off, and how long a team can be away before it counts.
   awayDetection: z.boolean().default(false).catch(false),
-  awayGracePeriod: seconds.default(5).catch(5)
+  awayGracePeriod: seconds.default(5).catch(5),
+  // What screens show while the event is paused (#25), unless it's paused on a pause slide.
+  pauseMessage: pauseMessage.default(DEFAULT_PAUSE_MESSAGE).catch(DEFAULT_PAUSE_MESSAGE)
 });
 
 export type RunSettings = z.infer<typeof RunSettingsSchema>;
@@ -34,7 +39,8 @@ export const RunSettingsUpdateSchema = z
     gracePeriod: seconds,
     autoAdvance: z.boolean(),
     awayDetection: z.boolean(),
-    awayGracePeriod: seconds
+    awayGracePeriod: seconds,
+    pauseMessage
   })
   .partial()
   .strict();
