@@ -15,9 +15,12 @@ export const HostControl = () => {
 
   if (isInControl(snap)) {
     return (
-      <div role='status' aria-label='Run control' className='flex items-center gap-2 mb-2 text-sm'>
-        <span className='badge badge-success badge-sm'>In control</span>
-        This device runs the event. Other host devices only observe.
+      <div role='status' aria-label='Run control' className='alert alert-success alert-soft mb-2 py-1.5 gap-2 text-sm'>
+        <Icon name='check' className='size-4' />
+        <span>
+          <span className='font-semibold'>In control:</span> this device runs the event. Other host devices only
+          observe.
+        </span>
       </div>
     );
   }
