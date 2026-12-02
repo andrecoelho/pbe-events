@@ -762,6 +762,8 @@ export class WebSocketServer {
           return await this.handleREMOVE_TIMER(connection);
         case 'PAUSE_TIMER':
           return await this.handlePAUSE_TIMER(connection);
+        case 'END_TIMER':
+          return await this.handleEND_TIMER(connection);
         case 'RESUME_TIMER':
           return await this.handleRESUME_TIMER(connection);
         case 'RELEASE_TEAM_DEVICE':
@@ -1066,7 +1068,8 @@ export class WebSocketServer {
     connection.resendTimer = setInterval(() => this.broadcastActiveItemToAll(connection), RESEND_MS);
   }
 
-  private async markTimeUp(connection: EventConnection): Promise<void> {
+  // `autoAdvance` false: End Timer (#21) never shows the answer on its own.
+  private async markTimeUp(connection: EventConnection, autoAdvance = true): Promise<void> {
     const item = this.promptItem(connection);
 
     if (!item || item.endsAt === null || item.isTimeUp) {
@@ -1087,7 +1090,7 @@ export class WebSocketServer {
 
     // Auto-advance (#23): the answer follows once the grace period has ended. Read when the time is up, so turning it
     // off stops a running question from advancing.
-    if (connection.run.settings.autoAdvance) {
+    if (autoAdvance && connection.run.settings.autoAdvance) {
       await this.handleSET_ACTIVE_ITEM(connection, { type: 'question', id: item.id, phase: 'answer' });
     }
   }
@@ -1699,6 +1702,21 @@ export class WebSocketServer {
     await this.saveActiveItem(connection, item);
     this.scheduleTimeUp(connection);
     this.broadcastActiveItemToAll(connection);
+  }
+
+  // Ends the open question's time now (#21), grace period included, with or without a time limit: the deadline
+  // moves to now and the time-up follows as if it had run out (answers refused), but without auto-advance.
+  private async handleEND_TIMER(connection: EventConnection): Promise<MessageResult | void> {
+    const item = this.promptItem(connection);
+
+    if (!item || item.isTimeUp) {
+      return refused('No question is open for answers.');
+    }
+
+    item.endsAt = Date.now() - item.gracePeriod * 1000;
+    item.pausedMs = null;
+    item.timerPaused = false;
+    await this.markTimeUp(connection, false);
   }
 
   // Resumes a timer the host paused (#21): every page gets the same new deadline. While the run is paused, it stays

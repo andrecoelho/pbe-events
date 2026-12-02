@@ -67,6 +67,7 @@ describe.skipIf(!hasLocalDatabase)('live run: hosts', () => {
       { type: 'START_TIMER' },
       { type: 'REMOVE_TIMER' },
       { type: 'PAUSE_TIMER' },
+      { type: 'END_TIMER' },
       { type: 'RESUME_TIMER' },
       { type: 'RELEASE_TEAM_DEVICE', teamId },
       { type: 'RENEW_JOIN_CODE', teamId },

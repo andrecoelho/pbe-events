@@ -420,6 +420,11 @@ export class RunValt {
     await this.send({ type: 'PAUSE_TIMER' });
   };
 
+  // Time is up now, as if it had run out (#21).
+  endTimer = async () => {
+    await this.send({ type: 'END_TIMER' });
+  };
+
   resumeTimer = async () => {
     await this.send({ type: 'RESUME_TIMER' });
   };

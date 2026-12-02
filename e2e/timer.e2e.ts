@@ -1,4 +1,4 @@
-// The question timer (#21): pausing it and restarting it at a custom value from the Run page's timer buttons, then the grace
+// The question timer (#21): pausing, restarting at a custom value and ending it from the Run page's timer buttons, then the grace
 // period counting up (striped) and the time-up icon, on the presenter and the team page.
 import { expect, joinAsTeam, openPresenter, openRunPage, RunHost, test, timer } from './helpers';
 
@@ -53,5 +53,13 @@ test(
       await expect(timer(page)).toHaveAccessibleName(/^(30|29) seconds left$/);
     }
     await expect(eagles.getByPlaceholder('Type your answer here...')).toBeEnabled();
+
+    // End Timer: time is up at once, grace period skipped.
+    await host.page.getByRole('button', { name: 'End Timer' }).click();
+    for (const page of screens) {
+      await expect(timer(page)).toHaveAccessibleName('Time is up');
+    }
+    await expect(eagles.getByPlaceholder('Type your answer here...')).toBeDisabled();
+    await expect(host.page.getByRole('button', { name: 'End Timer' })).toBeHidden();
   }
 );

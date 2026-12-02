@@ -212,6 +212,8 @@ export type HostClientMessage =
   | { type: 'REMOVE_TIMER' }
   // Pauses / resumes the open question's countdown only (#21); the run's status doesn't change.
   | { type: 'PAUSE_TIMER' }
+  // Ends the open question's time now, grace period included, as if it had run out (#21).
+  | { type: 'END_TIMER' }
   | { type: 'RESUME_TIMER' }
   | { type: 'RELEASE_TEAM_DEVICE'; teamId: string }
   | { type: 'RENEW_JOIN_CODE'; teamId: string }

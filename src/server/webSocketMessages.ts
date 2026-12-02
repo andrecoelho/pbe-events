@@ -55,6 +55,7 @@ export const HostMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('START_TIMER'), seconds: z.number().int().min(1).max(3600).optional(), __ACK__: ack }),
   z.object({ type: z.literal('REMOVE_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('PAUSE_TIMER'), __ACK__: ack }),
+  z.object({ type: z.literal('END_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('RESUME_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('RELEASE_TEAM_DEVICE'), teamId: id, __ACK__: ack }),
   z.object({ type: z.literal('RENEW_JOIN_CODE'), teamId: id, __ACK__: ack }),

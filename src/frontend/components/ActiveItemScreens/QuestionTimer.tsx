@@ -15,6 +15,7 @@ interface Props {
 }
 
 const RED = 'from-orange-500 via-red-500 to-rose-600';
+const GREEN = 'from-green-500 via-emerald-500 to-teal-600';
 
 // Diagonal stripes over the red during the grace period (#21).
 const GRACE_STRIPES = 'repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.28) 0 6px, transparent 6px 12px)';
@@ -72,12 +73,12 @@ export const QuestionTimer = ({
     } else if (percentRemaining <= 50) {
       gradientClass = 'from-yellow-500 via-orange-500 to-amber-600'; // 20-50% yellow
     } else {
-      gradientClass = 'from-green-500 via-emerald-500 to-teal-600'; // > 50% green
+      gradientClass = GREEN; // > 50% green
     }
   } else {
     timerContent = '∞';
     label = 'No time limit';
-    gradientClass = 'from-info via-sky-500 to-indigo-500'; // No timer (blue)
+    gradientClass = GREEN; // No timer (green, #21)
   }
 
   return (

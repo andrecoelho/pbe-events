@@ -30,6 +30,7 @@ describe('parseMessage', () => {
       [HostMessage, { type: 'START_TIMER', seconds: 45 }],
       [HostMessage, { type: 'REMOVE_TIMER' }],
       [HostMessage, { type: 'PAUSE_TIMER' }],
+      [HostMessage, { type: 'END_TIMER' }],
       [HostMessage, { type: 'RESUME_TIMER' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', questionId: 'q1', answerId: 'a1', points: 2, __ACK__: 'a' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', answerId: 'a1', points: null }],

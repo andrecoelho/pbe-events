@@ -687,12 +687,29 @@ export const Run = () => {
               !isQuestionGraded(snap.run.activeItem.answers) &&
               (snap.run.activeItem.endsAt !== null || snap.run.activeItem.pausedMs !== null) && (
                 <button
-                  className='btn btn-outline tooltip tooltip-neutral font-normal border-red-400'
+                  className='btn btn-outline tooltip tooltip-neutral font-normal border-green-600'
                   data-tip='Remove Timer'
                   aria-label='Remove Timer'
                   onClick={handleRemoveTimer}
                 >
-                  <Icon name='bell-slash' variant='solid' className='size-6 text-red-400' />
+                  <span className='text-3xl leading-none font-bold text-green-600'>∞</span>
+                </button>
+              )}
+
+            {canControl &&
+              !detached &&
+              snap.run.activeItem &&
+              snap.run.activeItem.type === 'question' &&
+              snap.run.activeItem.phase === 'prompt' &&
+              !isQuestionGraded(snap.run.activeItem.answers) &&
+              !snap.run.activeItem.isTimeUp && (
+                <button
+                  className='btn btn-outline tooltip tooltip-neutral font-normal border-red-400'
+                  data-tip='End Timer'
+                  aria-label='End Timer'
+                  onClick={valt.endTimer}
+                >
+                  <Icon name='clock-slash' className='size-6 text-red-400' />
                 </button>
               )}
 

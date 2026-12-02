@@ -687,6 +687,40 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
     });
   });
 
+  describe('ending the timer (#21)', () => {
+    test('the host ends the time now, grace period included, with or without a time limit', async () => {
+      const { host, presenter, teams, event, openQuestion } = await open({ teams: 1, seconds: 30, gracePeriod: 5 });
+      const [q1] = event.questionIds;
+
+      expect((await host.send({ type: 'END_TIMER' })).ok).toBe(false);
+
+      // With 30 s left and a 5 s grace period: time is up at once, on every screen, and answers are refused. It
+      // doesn't auto-advance, even with auto-advance on: the prompt stays.
+      await host.ok({ type: 'UPDATE_SETTINGS', settings: { autoAdvance: true } });
+      await openQuestion(1);
+      await host.ok({ type: 'END_TIMER' });
+      await host.sync();
+      expect(promptItem(host)).toMatchObject({ isTimeUp: true, pausedMs: null });
+      await teams[0]!.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'isTimeUp' in i && i.isTimeUp)
+      );
+      await presenter.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1!, 'prompt', (i) => 'isTimeUp' in i && i.isTimeUp)
+      );
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(false);
+      expect((await host.send({ type: 'END_TIMER' })).ok).toBe(false);
+
+      // No time limit: ending it closes the question too.
+      await host.ok({ type: 'REMOVE_TIMER' });
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
+      await host.ok({ type: 'END_TIMER' });
+      expect(promptItem(host)).toMatchObject({ isTimeUp: true });
+      expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Later' })).ok).toBe(false);
+    });
+  });
+
   describe('settings (#23)', () => {
     test('a host changes settings: every host screen gets them, and they’re saved', async () => {
       const { host, presenter, judge, teams, owner, event, baseUrl } = await open({ teams: 1 });
