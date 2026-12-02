@@ -11,9 +11,10 @@ export function formatAwayClock(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-// "20 s", "2 min 5 s": a time away on the team page.
+// "20 s", "2 min 5 s": a time away on the team page. Whole seconds rounded down, like the Run page's clock, so both
+// screens show the same number.
 export function formatAwaySeconds(ms: number) {
-  const seconds = Math.max(Math.round(ms / 1000), 0);
+  const seconds = Math.max(Math.floor(ms / 1000), 0);
 
   if (seconds < 60) {
     return `${seconds} s`;

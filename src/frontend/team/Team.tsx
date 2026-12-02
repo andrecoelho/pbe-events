@@ -149,11 +149,10 @@ export const Team = () => {
                 )}
               </>
             )}
-            {/* The team's counted time away (#97), so it knows what was detected and can tell the proctor. */}
-            {snap.away.enabled && (
-              <span
-                className={`badge badge-lg gap-2 font-semibold shadow ${snap.away.awayMs > 0 ? 'badge-warning' : 'badge-success'}`}
-              >
+            {/* The team's counted time away (#97), once it has some, so it knows what was detected and can tell the
+                proctor. */}
+            {snap.away.enabled && snap.away.awayMs >= 1000 && (
+              <span className='badge badge-lg badge-warning gap-2 font-semibold shadow'>
                 <Icon name='clock' className='size-4' />
                 Time away: {formatAwaySeconds(snap.away.awayMs)}
               </span>

@@ -13,6 +13,13 @@ const setHidden = (page: Page, hidden: boolean) =>
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
 
+// The team page is on the title screen, which it gets after away detection's settings, and shows no time away yet
+// (the badge appears once some has counted).
+const expectNothingCounted = async (page: Page) => {
+  await expect(page.getByRole('heading', { name: 'PATHFINDER BIBLE EXPERIENCE' })).toBeVisible();
+  await expect(page.getByText(/^Time away/)).toHaveCount(0);
+};
+
 test.use({ eventOptions: { settings: { awayDetection: true, awayGracePeriod: 1 } } });
 
 test(
@@ -23,7 +30,7 @@ test(
     const eagles = await joinAsTeam(browser, event, 1);
 
     await host.start();
-    await expect(eagles.getByText('Time away: 0 s')).toBeVisible();
+    await expectNothingCounted(eagles);
 
     // Away: the host sees it at once, counting up.
     await setHidden(eagles, true);
@@ -51,7 +58,7 @@ test(
     };
 
     await host.start();
-    await expect(eagles.getByText('Time away: 0 s')).toBeVisible();
+    await expectNothingCounted(eagles);
 
     // The network is down and the team goes to its settings: nothing counts, even once the connection is back
     // while it's still away.
@@ -101,7 +108,7 @@ test.describe('an absence survives the team page going away', () => {
     const teamUrl = eagles.url();
 
     await host.start();
-    await expect(eagles.getByText('Time away: 0 s')).toBeVisible();
+    await expectNothingCounted(eagles);
 
     await eagles.goto('about:blank');
     await waitMs(eagles, 2500);
@@ -120,7 +127,7 @@ test.describe('an absence survives the team page going away', () => {
       const teamUrl = eagles.url();
 
       await host.start();
-      await expect(eagles.getByText('Time away: 0 s')).toBeVisible();
+      await expectNothingCounted(eagles);
 
       // On an iPad, closing a tab goes through Safari's tab overview, which hides the page first: the absence is saved
       // then. (Playwright's WebKit drops a storage write made only as the page closes; Chromium keeps it, so it checks
