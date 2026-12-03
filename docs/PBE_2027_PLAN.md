@@ -164,6 +164,7 @@ Replanned Nov 30 (details in the issues). In order:
 - [x] #93 One controlling host; other host devices observe (follow live or browse detached) and can Take control. Settings and away resets are controller-only.
 - [x] #21 Grace period countdown, restart the timer at a custom value (auto-advance moved to #23).
 - [x] #25 Slides among the questions (no title screen); pause slides that pause the event with a countdown; an editable pause message with its own countdown; resuming a pause slide goes to the next item.
+- [ ] #110 Team connections (`TEAM_CONNECTION_ARCHITECTURE.md`): a device holds its team only while connected; online/offline with the reason (left the page, connection dropped, disconnected by the host) instead of reconnecting; Disconnect replaces Release device; a save indicator on the team page; away counted only while connected.
 - [ ] #94 Results: a live screen to project (or a Results item on the presenter), reveal/freeze, and a clearer chart.
 - → #101 Dropdowns in grid tables (listed under Phase 5): before #28, which reuses it as a multi-select.
 - [ ] #28 Judge grouping: assignments by questions (ranges and singles), teams and languages, edited under each judge on the Permissions page; judges see only their part (never team names); admin views (All, per judge, judges popover); coverage gaps. After #101 and #106.

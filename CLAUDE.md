@@ -85,3 +85,4 @@ Helpers, also for throwaway checks while building a ticket:
 - `docs/PBE_2027_PLAN.md`: the modernization plan; each item is a GitHub issue on the "PBE 2027" project.
 - `docs/QUESTIONS_IMPORT_API.md` and `docs/event-example.csv`: the event file format and its import/export API.
 - `docs/WEBSOCKET_ARCHITECTURE.md`: the live event protocol.
+- `docs/TEAM_CONNECTION_ARCHITECTURE.md`: team devices online/offline, taking a team over, and what teams and hosts see when the connection is slow or gone (#110).
