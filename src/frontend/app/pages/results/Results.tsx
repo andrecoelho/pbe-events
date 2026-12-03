@@ -128,13 +128,6 @@ const ResultsContent = () => {
 
   return (
     <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
-      {snap.questionsBeingGraded > 0 && (
-        <div role='status' className='alert alert-warning alert-soft mb-4 w-fit mx-auto'>
-          <Icon name='exclamation-triangle' className='size-5' />
-          Not final: {snap.questionsBeingGraded} {snap.questionsBeingGraded === 1 ? 'question' : 'questions'} still
-          being graded
-        </div>
-      )}
       {snap.live && (
         <div className='text-center mb-4'>
           <span className='badge badge-success badge-sm tooltip tooltip-bottom' data-tip='Updates as judges grade'>
@@ -154,7 +147,15 @@ const ResultsContent = () => {
 
       <ResultsChart teams={included} ranks={ranks} maxPoints={snap.maxPoints} />
 
-      <div className='mt-10 overflow-x-auto max-w-5xl mx-auto'>
+      {snap.questionsBeingGraded > 0 && (
+        <div role='status' className='alert alert-warning mt-8 w-fit mx-auto'>
+          <Icon name='exclamation-triangle' className='size-5' />
+          Not final: {snap.questionsBeingGraded} {snap.questionsBeingGraded === 1 ? 'question' : 'questions'} still
+          being graded
+        </div>
+      )}
+
+      <div className='mt-8 overflow-x-auto max-w-5xl mx-auto'>
         <table className='table table-md'>
           <thead>
             <tr>
