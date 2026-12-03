@@ -19,6 +19,25 @@ export type TeamResult = {
   awayMs: number;
 };
 
+export type ResultsSortKey = 'rank' | 'number' | 'name' | 'language' | 'awayMs';
+
+// Competition ranking (1, 1, 3) by total points among the included teams; excluded teams have none.
+export const rankTeams = (teams: readonly TeamResult[], excludedTeamIds: ReadonlySet<string>) => {
+  const included = teams.filter((team) => !excludedTeamIds.has(team.id)).toSorted(byScore);
+  const ranks = new Map<string, number>();
+
+  included.forEach((team, index) => {
+    const previous = included[index - 1];
+
+    ranks.set(team.id, previous && previous.totalPoints === team.totalPoints ? ranks.get(previous.id)! : index + 1);
+  });
+
+  return { included, ranks };
+};
+
+// Highest score first; ties by team number, so the order is stable as scores change.
+export const byScore = (a: TeamResult, b: TeamResult) => b.totalPoints - a.totalPoints || a.number - b.number;
+
 export type ResultsStore = {
   initialized: boolean;
   eventId: string;
@@ -33,6 +52,8 @@ export type ResultsStore = {
   excludedTeamIds: Set<string>;
   // Connected for live updates.
   live: boolean;
+  sortKey: ResultsSortKey;
+  sortDescending: boolean;
 };
 
 export class ResultsValt {
@@ -50,7 +71,9 @@ export class ResultsValt {
       showAway: false,
       teams: [],
       excludedTeamIds: new Set(),
-      live: false
+      live: false,
+      sortKey: 'rank',
+      sortDescending: false
     });
   }
 
@@ -136,6 +159,16 @@ export class ResultsValt {
     this.ws?.destroy();
     this.ws = null;
   };
+
+  // Clicking the sorted column again reverses it.
+  sortBy(key: ResultsSortKey) {
+    if (this.store.sortKey === key) {
+      this.store.sortDescending = !this.store.sortDescending;
+    } else {
+      this.store.sortKey = key;
+      this.store.sortDescending = false;
+    }
+  }
 
   excludeTeam(teamId: string) {
     if (this.store.excludedTeamIds.has(teamId)) {
