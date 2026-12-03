@@ -58,7 +58,7 @@ export function OfflineReasonBadge({ team }: { team: TeamStatus }) {
       title={text}
       aria-label={text}
     >
-      <Icon name={OFFLINE_REASON_ICONS[team.offlineReason]} className='size-3' />
+      <Icon name={OFFLINE_REASON_ICONS[team.offlineReason]} className='size-2.5' />
     </span>
   );
 }

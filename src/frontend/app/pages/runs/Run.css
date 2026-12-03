@@ -24,7 +24,7 @@
 
   /* Why an offline team went offline (#110): top-left, opposite the answer badge. */
   .team-badge-offline-reason {
-    @apply absolute -top-1 -left-1 rounded-full p-0.5 shadow-md border border-base-100;
+    @apply absolute -top-1 -left-1 rounded-full p-px shadow-md border border-base-100;
   }
 
   .team-badge-offline-reason--left_page {
