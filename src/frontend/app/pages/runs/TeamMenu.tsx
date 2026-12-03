@@ -1,14 +1,15 @@
-// A team badge's menu on the Run screen (#44): the team's join code, copying its join link, releasing the
-// device that joined (the team moves computers) and making a new code (the old link stops working).
+// A team badge's menu on the Run screen (#44): the team's join code, copying its join link, disconnecting its device
+// (#110) and making a new code (the old link stops working).
 import type { TeamStatus } from '@/frontend/app/pages/runs/runValt';
 import { useRunValt } from '@/frontend/app/pages/runs/runValt';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
-import { Icon } from '@/frontend/components/Icon';
+import { Icon, type IconName } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { copyText } from '@/frontend/utils/clipboard';
 import { serverNow, useServerNow } from '@/frontend/utils/serverClock';
 import { formatAwayClock } from '@/away';
 import { formatJoinCode, joinLink } from '@/joinCode';
+import { OFFLINE_REASON_LABELS, type TeamOfflineReason } from '@/types';
 import type { CSSProperties, ReactNode } from 'react';
 
 interface Props {
@@ -21,28 +22,49 @@ interface Props {
   readOnly: boolean;
 }
 
-// "Connected", "Reconnecting, last seen 20 s ago", "Offline since 10:42" (#48).
+// The offline reason badge's icon (#110).
+export const OFFLINE_REASON_ICONS: Record<TeamOfflineReason, IconName> = {
+  left_page: 'arrow-right-start-on-rectangle',
+  dropped: 'signal-slash',
+  disconnected: 'no-symbol'
+};
+
+// "Online", "Left the page 0:42 ago", "Connection dropped 1:10 ago", "Offline" (#110).
 export function connectionText(team: TeamStatus, now = serverNow()) {
   if (team.status === 'connected') {
-    return 'Connected';
+    return 'Online';
   }
 
   if (!team.lastSeenAt) {
     return 'Not connected yet';
   }
 
-  const seconds = Math.max(Math.round((now - team.lastSeenAt) / 1000), 0);
-  const ago = seconds < 60 ? `${seconds} s ago` : `${Math.round(seconds / 60)} min ago`;
+  const ago = `${formatAwayClock(Math.max(now - team.lastSeenAt, 0))} ago`;
 
-  return team.status === 'reconnecting'
-    ? team.leftPage
-      ? `Left the page ${ago}`
-      : `Reconnecting, last seen ${ago}`
-    : `Offline since ${new Date(team.lastSeenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  return team.offlineReason ? `${OFFLINE_REASON_LABELS[team.offlineReason]} ${ago}` : `Offline ${ago}`;
+}
+
+// The top-left corner of an offline team's badge (#110): why it went offline; hover for how long ago.
+export function OfflineReasonBadge({ team }: { team: TeamStatus }) {
+  const text = connectionText(team, useServerNow(team.status !== 'connected' && Boolean(team.offlineReason), 1000));
+
+  if (team.status === 'connected' || !team.offlineReason) {
+    return null;
+  }
+
+  return (
+    <span
+      className={`team-badge-offline-reason team-badge-offline-reason--${team.offlineReason}`}
+      title={text}
+      aria-label={text}
+    >
+      <Icon name={OFFLINE_REASON_ICONS[team.offlineReason]} className='size-3' />
+    </span>
+  );
 }
 
 // Away detection (#97): "Away for 0:12" while the team's page is away (only while it's connected: a disconnected team
-// is reconnecting or offline, not away), else null.
+// is offline, not away), else null.
 export function awayNow(team: TeamStatus, now = serverNow()) {
   return team.status === 'connected' && team.awaySince ? formatAwayClock(now - team.awaySince) : null;
 }
@@ -54,14 +76,9 @@ interface AwayProps {
 }
 
 // Under a team's badge (#97): while its page is away, how long so far, on a yellow background; once back, its
-// counted time away (if any) without it. The tooltip says which. "left page" when its page closed the connection as it
-// went away (closed, reloaded, navigated elsewhere) rather than the connection dropping.
+// counted time away (if any) without it. The tooltip says which.
 export function TeamAway({ team, awayDetection }: AwayProps) {
   const away = awayNow(team, useServerNow(team.status === 'connected' && Boolean(team.awaySince), 1000));
-
-  if (team.status === 'reconnecting' && team.leftPage) {
-    return <span className='text-xs font-semibold text-error whitespace-nowrap'>left page</span>;
-  }
 
   if (!awayDetection || (!away && !team.awayMs)) {
     return null;
@@ -84,8 +101,8 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
   const popoverId = `team-menu-${team.id}`;
   const anchorName = `--team-menu-${team.id}`;
   const label = `Team ${team.number}`;
-  // Keeps "last seen 20 s ago" current while the team isn't connected.
-  const status = connectionText(team, useServerNow(team.status !== 'connected', 5000));
+  // Keeps "Left the page 0:42 ago" current while the team isn't connected.
+  const status = connectionText(team, useServerNow(team.status !== 'connected', 1000));
 
   const close = () => document.getElementById(popoverId)?.hidePopover();
 
@@ -105,17 +122,11 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
     }
   };
 
-  const handleRelease = async () => {
+  // No confirmation (#110): the team can join again with its code, on any device.
+  const handleDisconnect = async () => {
     close();
-
-    const confirmed = await confirmModal.open(
-      `Release ${label}’s device? It will be disconnected, and the team can join again on any device with its code.`
-    );
-
-    if (confirmed) {
-      // A refusal shows its own toast (runValt.send).
-      await valt.releaseTeamDevice(team.id);
-    }
+    // A refusal shows its own toast (runValt.send).
+    await valt.disconnectTeam(team.id);
   };
 
   const handleResetAway = async () => {
@@ -130,7 +141,7 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
     close();
 
     const confirmed = await confirmModal.open(
-      `Make a new code for ${label}? The old code and link will stop working. A device that already joined stays connected.`
+      `Make a new code for ${label}? The old code and link will stop working. A device that’s connected stays connected.`
     );
 
     if (confirmed) {
@@ -166,7 +177,6 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
               {awayNow(team) ? `Away for ${awayNow(team)}. ` : ''}Time away: {formatAwayClock(team.awayMs ?? 0)}
             </span>
           )}
-          <span className='font-normal'>{team.hasDevice ? 'A device has joined' : 'No device has joined yet'}</span>
         </li>
         <li>
           <button onClick={handleCopyLink}>
@@ -174,10 +184,10 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
             Copy join link
           </button>
         </li>
-        <li className={team.hasDevice && !readOnly ? '' : 'menu-disabled'}>
-          <button onClick={handleRelease} disabled={!team.hasDevice || readOnly}>
-            <Icon name='signal-slash' className='size-4' />
-            Release device
+        <li className={team.status === 'connected' && !readOnly ? '' : 'menu-disabled'}>
+          <button onClick={handleDisconnect} disabled={team.status !== 'connected' || readOnly}>
+            <Icon name='no-symbol' className='size-4' />
+            Disconnect
           </button>
         </li>
         <li className={readOnly ? 'menu-disabled' : ''}>

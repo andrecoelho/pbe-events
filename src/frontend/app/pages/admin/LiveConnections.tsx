@@ -35,18 +35,15 @@ function People({ event }: { event: LiveEventSummary }) {
   );
 }
 
-// "2 / 3", flagging teams missing while the run is going and teams reconnecting.
+// "2 / 3", flagging teams missing while the run is going.
 function Teams({ event }: { event: LiveEventSummary }) {
-  const missing = event.teamCount - event.counts.team - event.teamsReconnecting;
+  const missing = event.teamCount - event.counts.team;
 
   return (
     <span className='flex flex-wrap items-center gap-2'>
       <span>
         {event.counts.team} / {event.teamCount}
       </span>
-      {event.teamsReconnecting > 0 && (
-        <span className='badge badge-sm badge-warning'>{event.teamsReconnecting} reconnecting</span>
-      )}
       {missing > 0 && isRunning(event) && <span className='badge badge-sm badge-warning'>{missing} not connected</span>}
     </span>
   );

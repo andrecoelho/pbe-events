@@ -28,18 +28,18 @@ test(
     await lions.getByRole('button', { name: 'Join' }).click();
     await expect(lions.getByText('Team: Lions')).toBeVisible();
 
-    // A second device with team 1's code is refused.
+    // A second device with team 1's code is refused while team 1 is connected (#110).
     const other = await (await browser.newContext({ extraHTTPHeaders: { 'X-Real-IP': '10.78.200.3' } })).newPage();
     await other.goto('/join');
     await other.getByLabel('Team code').fill(event.teams[0]!.joinCode);
     await other.getByRole('button', { name: 'Join' }).click();
-    await expect(other.getByRole('alert')).toHaveText(/Team 1 is already connected on another device/);
+    await expect(other.getByRole('alert')).toHaveText(/Team 1 is connected on another device/);
 
     // The host sees every team connected.
     for (const n of [1, 2, 3]) {
       await expect(host.page.getByRole('button', { name: `Team ${n} options` })).toHaveAttribute(
         'title',
-        `Team ${n}: Connected`
+        `Team ${n}: Online`
       );
     }
     await expect(host.page.getByText('3 active')).toBeVisible();

@@ -1,5 +1,5 @@
 // Away detection in the browser (#97): a team page whose tab is hidden shows as away on the Run page, and the time
-// beyond the grace period is added to its total, on both screens.
+// beyond the grace period is added to its total, on both screens. Counted only while connected (#110).
 import type { Page } from '@playwright/test';
 import { expect, joinAsTeam, openRunPage, RunHost, test } from './helpers';
 
@@ -46,109 +46,56 @@ test(
 );
 
 test(
-  'an absence counts only if the team page was connected when it went away, and then counts whole',
+  'away counts only while connected: a page away while offline shows as away once it is back online',
   { tag: '@team' },
   async ({ browser, event }) => {
     const host = new RunHost(await openRunPage(browser, event));
     const eagles = await joinAsTeam(browser, event, 1);
     const notConnected = eagles.getByText(/Your internet is down|Reconnecting/);
-    const waitMs = async (ms: number) => {
-      const from = await eagles.evaluate(() => Date.now());
-      await expect.poll(() => eagles.evaluate(() => Date.now())).toBeGreaterThan(from + ms);
-    };
+    const awayNow = host.page.getByTitle('Away from the app now');
 
     await host.start();
     await expectNothingCounted(eagles);
 
-    // The network is down and the team goes to its settings: nothing counts, even once the connection is back
-    // while it's still away.
+    // The network is down and the team goes to its settings: the host doesn't see it away.
     await eagles.context().setOffline(true);
     await expect(notConnected).toBeVisible();
     await setHidden(eagles, true);
+    await expect(awayNow).toHaveCount(0);
+
+    // Back online while still away: from then on it counts.
     await eagles.context().setOffline(false);
     await expect(notConnected).toHaveCount(0);
-    // The page checks again (as it does when it reconnects or gets an event) while still away.
-    await setHidden(eagles, true);
-    await waitMs(2500);
-    await expect(host.page.getByTitle('Away from the app now')).toHaveCount(0);
+    await expect(awayNow).toHaveText(/^0:0[2-9]$/);
     await setHidden(eagles, false);
-
-    // Away while connected, then the network drops: the whole absence counts once the team is back online, and only
-    // this one.
-    await setHidden(eagles, true);
-    await expect(host.page.getByTitle('Away from the app now')).toHaveText(/^0:0[2-9]$/);
-    await eagles.context().setOffline(true);
-    await expect(notConnected).toBeVisible();
-    await waitMs(2500);
-    await setHidden(eagles, false);
-    await eagles.context().setOffline(false);
-
-    await expect(eagles.getByText(/^Time away: [3-9] s$/)).toBeVisible();
+    await expect(eagles.getByText(/^Time away: [1-9] s$/)).toBeVisible();
   }
 );
 
-test.describe('an absence survives the team page going away', () => {
-  // Waits until `ms` have passed on the page's clock.
-  const waitMs = async (page: Page, ms: number) => {
-    const from = await page.evaluate(() => Date.now());
-    await expect.poll(() => page.evaluate(() => Date.now())).toBeGreaterThan(from + ms);
-  };
-
-  const expectCounted = async (eagles: Page) => {
-    await expect(eagles.getByText(/^Time away: [1-9]\d* s$/)).toBeVisible();
-    await expect(eagles.getByText(/^You were away/)).toHaveCount(0);
-  };
-
-  test('a search typed in the team page’s own tab, then Back', { tag: '@team' }, async ({ browser, event }) => {
+test(
+  'leaving the page ends an absence; the Run page shows why the team is offline until it is back',
+  { tag: '@team' },
+  async ({ browser, event }) => {
     const host = new RunHost(await openRunPage(browser, event));
     const eagles = await joinAsTeam(browser, event, 1);
     const teamUrl = eagles.url();
+    const leftPage = host.page.getByLabel(/^Left the page \d+:\d\d ago$/);
 
     await host.start();
     await expectNothingCounted(eagles);
 
+    await setHidden(eagles, true);
+    await expect(host.page.getByTitle('Away from the app now')).toBeVisible();
+
+    // A search typed in the team page's own tab: it left the page, and is offline rather than away.
     await eagles.goto('about:blank');
-    await waitMs(eagles, 2500);
+    await expect(leftPage).toBeVisible();
+    await expect(host.page.getByTitle('Away from the app now')).toHaveCount(0);
+
+    // Back: online, no reason.
     await eagles.goto(teamUrl);
-
-    await expectCounted(eagles);
-    await expect(host.page.getByTitle(/^Time away from the app detected/)).toHaveText(/^0:0[1-9]$/);
-  });
-
-  test(
-    'the tab closed, and the event opened again in a new one',
-    { tag: '@team' },
-    async ({ browser, browserName, event }) => {
-      const host = new RunHost(await openRunPage(browser, event));
-      const eagles = await joinAsTeam(browser, event, 1);
-      const teamUrl = eagles.url();
-
-      await host.start();
-      await expectNothingCounted(eagles);
-
-      // On an iPad, closing a tab goes through Safari's tab overview, which hides the page first: the absence is saved
-      // then. (Playwright's WebKit drops a storage write made only as the page closes; Chromium keeps it, so it checks
-      // a tab closed straight away.)
-      if (browserName === 'webkit') {
-        await setHidden(eagles, true);
-        await expect(host.page.getByTitle('Away from the app now')).toBeVisible();
-      }
-
-      await eagles.close({ runBeforeUnload: true });
-      // The page closed its connection as it went away: the Run page says so, rather than "reconnecting". (Playwright's
-      // WebKit keeps a closed page's connection open until the test ends, so only Chromium checks it.)
-      if (browserName !== 'webkit') {
-        await expect(host.page.getByText('left page', { exact: true })).toBeVisible();
-      }
-      await waitMs(host.page, 2500);
-
-      // Opened in a tab that's in front, as a person would.
-      const reopened = await eagles.context().newPage();
-      await reopened.goto(teamUrl);
-      await reopened.bringToFront();
-
-      await expectCounted(reopened);
-      await expect(host.page.getByTitle(/^Time away from the app detected/)).toHaveText(/^0:0[1-9]$/);
-    }
-  );
-});
+    await expect(eagles.getByText('PATHFINDER BIBLE EXPERIENCE')).toBeVisible();
+    await expect(leftPage).toHaveCount(0);
+    await expect(host.page.getByRole('button', { name: 'Team 1 options' })).toHaveAttribute('title', 'Team 1: Online');
+  }
+);

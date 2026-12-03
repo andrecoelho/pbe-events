@@ -122,7 +122,6 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
                 activeItem: describeActiveItem(event.activeItem),
                 counts,
                 teamCount: teamCounts.get(event.eventId) ?? 0,
-                teamsReconnecting: wsServer.teamsReconnecting(event.eventId),
                 lastMessageAt: latest(event.sockets.map((socket) => socket.lastMessageAt))
               };
             })
@@ -165,7 +164,6 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
                 number: team.number,
                 name: team.name,
                 languageCode: team.language_code,
-                hasDevice: team.has_device,
                 ...wsServer.teamConnection(id, team.id),
                 connectedAt: socket?.connectedAt ?? null,
                 lastMessageAt: socket?.lastMessageAt ?? null
@@ -295,18 +293,18 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
       })
     },
 
-    // Frees a team for another device, as the host's Release device does (#57).
-    '/api/admin/events/:id/teams/:teamId/release': {
+    // Disconnects a team's device, as the host's Disconnect does (#57, #110).
+    '/api/admin/events/:id/teams/:teamId/disconnect': {
       POST: route(eventRoleOrSuperAdmin(...MANAGER_ROLES), async ({ params: { id = '', teamId = '' }, user }) => {
         const team = await getTeam(id, teamId);
 
-        if (!team || !(await wsServer.releaseDevice(id, teamId))) {
+        if (!team || !(await wsServer.disconnectTeam(id, teamId))) {
           throw notFound('Team not found');
         }
 
         await logAdminAction({
           user,
-          action: 'team.release_device',
+          action: 'team.disconnect',
           event: await getEventName(id),
           details: { teamId, teamNumber: team.number, teamName: team.name }
         });

@@ -10,23 +10,35 @@ import { NotLiveBanner } from '@/frontend/app/pages/runs/NotLiveBanner';
 import { LOCKED_COLOR, RunNavigator, UNLOCKED_COLOR } from '@/frontend/app/pages/runs/RunNavigator';
 import { RunSettingsPanel } from '@/frontend/app/pages/runs/RunSettingsPanel';
 import { TimerControls } from '@/frontend/app/pages/runs/TimerControls';
-import { TeamAway, TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
+import { OFFLINE_REASON_ICONS, OfflineReasonBadge, TeamAway, TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
 import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/ActiveItemScreen';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { OFFLINE_REASON_LABELS, type TeamOfflineReason } from '@/types';
 import logo from '@/assets/PBE-logo_600px.png';
 import { useSnapshot } from 'valtio';
 import './Run.css';
 
 const TEAM_STATE_CLASSES: Record<TeamStatus['status'], string> = {
   offline: 'team-badge--offline',
-  reconnecting: 'team-badge--reconnecting',
   connected: 'team-badge--connected'
 };
 
 const RESET_MENU_ID = 'Run__reset-menu';
+
+const OFFLINE_REASONS: TeamOfflineReason[] = ['left_page', 'dropped', 'disconnected'];
+
+// One entry of the team badges' legend: an example badge and what it means.
+function LegendItem({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className='flex items-center gap-2'>
+      <span className='inline-flex shrink-0'>{children}</span>
+      <span>{label}</span>
+    </div>
+  );
+}
 
 const formatTeamNumber = (value: number) => value.toString().padStart(2, '0');
 
@@ -417,6 +429,7 @@ export const Run = () => {
                       <div key={teamId} className='flex flex-col items-center gap-0.5'>
                         <TeamMenu team={team} awayDetection={snap.settings.awayDetection} readOnly={!canControl}>
                           <span className={`team-badge ${stateClass}`}>{formatTeamNumber(team.number)}</span>
+                          <OfflineReasonBadge team={team} />
                           {isBadgeAllowed && teamHasAnswer && (
                             <span className='team-badge-check'>
                               <Icon name='check' className='size-3' />
@@ -429,7 +442,7 @@ export const Run = () => {
                           )}
                           {teamChallenged && (
                             <span className='team-badge-challenged'>
-                              <Icon name='face-frown' variant='solid' className='size-4' />
+                              <Icon name='face-frown' variant='solid' className='size-3' />
                             </span>
                           )}
                         </TeamMenu>
@@ -445,7 +458,7 @@ export const Run = () => {
                 still ends with the teams. */}
             <p className='absolute top-full left-0 mt-2 flex items-center gap-2 text-xs text-base-content/70'>
               <Icon name='key' className='size-4' />
-              Click a team for its join code, or to release its device.
+              Click a team for its join code, or to disconnect it.
             </p>
           </div>
 
@@ -454,56 +467,49 @@ export const Run = () => {
           <div className='flex flex-col gap-3 w-200 order-first min-[75rem]:order-none min-[75rem]:w-72'>
             {snap.initialized && hasQuestions && <RunSettingsPanel readOnly={!canControl} />}
 
-            {/* Team connection status legend */}
+            {/* The team badges' legend (#110): the team's status, then the badges on its corners. */}
             <div
-              className={`px-1 text-xs text-base-content/70 flex flex-wrap gap-x-6 gap-y-2 min-[75rem]:flex-col ${
+              className={`px-1 text-xs text-base-content/70 flex flex-col gap-3 ${
                 snap.connectionState !== 'connected' ? 'opacity-50' : ''
               }`}
             >
-              <div className='flex items-center gap-2'>
-                <span className='relative inline-flex'>
-                  <span className='team-badge team-badge--sm team-badge--offline'>04</span>
-                </span>
-                <span>Offline</span>
+              <div className='flex flex-col gap-2'>
+                <span className='font-semibold'>Team status</span>
+                <div className='flex flex-wrap gap-x-6 gap-y-2'>
+                  <LegendItem label='Offline'>
+                    <span className='team-badge team-badge--sm team-badge--offline'>04</span>
+                  </LegendItem>
+                  <LegendItem label='Online'>
+                    <span className='team-badge team-badge--sm team-badge--connected'>23</span>
+                  </LegendItem>
+                </div>
               </div>
-              <div className='flex items-center gap-2'>
-                <span className='relative inline-flex'>
-                  <span className='team-badge team-badge--sm team-badge--offline'>04</span>
-                  <span className='team-badge-no-answer'>
-                    <Icon name='x-mark' />
-                  </span>
-                </span>
-                <span>Offline + No Answer</span>
-              </div>
-              <div className='flex items-center gap-2'>
-                <span className='relative inline-flex'>
-                  <span className='team-badge team-badge--sm team-badge--connected'>23</span>
-                </span>
-                <span>Connected</span>
-              </div>
-              <div className='flex items-center gap-2'>
-                <span className='relative inline-flex'>
-                  <span className='team-badge team-badge--sm team-badge--connected'>23</span>
-                  <span className='team-badge-check'>
-                    <Icon name='check' />
-                  </span>
-                </span>
-                <span>Connected + Answer</span>
-              </div>
-              <div className='flex items-center gap-2'>
-                <span className='relative inline-flex'>
-                  <span className='team-badge team-badge--sm team-badge--connected'>23</span>
-                  <span className='team-badge-no-answer'>
-                    <Icon name='x-mark' />
-                  </span>
-                </span>
-                <span>Connected + No Answer</span>
-              </div>
-              <div className='flex items-center gap-2'>
-                <span className='relative inline-flex'>
-                  <span className='team-badge team-badge--sm team-badge--reconnecting'>12</span>
-                </span>
-                <span>Reconnecting</span>
+              <div className='flex flex-col gap-2'>
+                <span className='font-semibold'>Badges</span>
+                <div className='grid grid-cols-2 gap-x-4 gap-y-2'>
+                  <LegendItem label='Answer'>
+                    <span className='team-badge-check legend-icon'>
+                      <Icon name='check' />
+                    </span>
+                  </LegendItem>
+                  <LegendItem label='No answer'>
+                    <span className='team-badge-no-answer legend-icon'>
+                      <Icon name='x-mark' />
+                    </span>
+                  </LegendItem>
+                  <LegendItem label='Challenged'>
+                    <span className='team-badge-challenged legend-icon'>
+                      <Icon name='face-frown' variant='solid' />
+                    </span>
+                  </LegendItem>
+                  {OFFLINE_REASONS.map((reason) => (
+                    <LegendItem key={reason} label={OFFLINE_REASON_LABELS[reason]}>
+                      <span className={`team-badge-offline-reason team-badge-offline-reason--${reason} legend-icon`}>
+                        <Icon name={OFFLINE_REASON_ICONS[reason]} />
+                      </span>
+                    </LegendItem>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

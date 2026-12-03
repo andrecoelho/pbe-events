@@ -8,7 +8,6 @@ import {
   getTeamByJoinCode,
   listTeams,
   newDeviceToken,
-  releaseTeamDevice,
   renewJoinCode,
   saveTeams
 } from '@/server/services/teams';
@@ -47,24 +46,21 @@ describe.skipIf(!hasLocalDatabase)('team join codes', () => {
     expect((await getTeamByJoinCode(a.joinCode))?.id).toBe(a.id);
   });
 
-  test('one device holds a team until it is released', async () => {
+  test('a device that claims a team takes it from the one that held it (#110)', async () => {
     const { eventId, id } = await makeTeam();
     const first = newDeviceToken();
     const second = newDeviceToken();
 
     expect(await getTeamByDeviceToken(first)).toBeNull();
     expect(await claimTeamDevice(id, first)).toBe(true);
-    expect(await claimTeamDevice(id, second)).toBe(false);
     expect((await getTeamByDeviceToken(first))?.id).toBe(id);
     expect((await getTeam(eventId, id))?.has_device).toBe(true);
 
-    // Another event can't release it.
-    expect(await releaseTeamDevice('another-event', id)).toBe(false);
-    expect((await getTeamByDeviceToken(first))?.id).toBe(id);
-
-    expect(await releaseTeamDevice(eventId, id)).toBe(true);
-    expect(await getTeamByDeviceToken(first)).toBeNull();
     expect(await claimTeamDevice(id, second)).toBe(true);
+    expect(await getTeamByDeviceToken(first)).toBeNull();
+    expect((await getTeamByDeviceToken(second))?.id).toBe(id);
+
+    expect(await claimTeamDevice('not-a-team', first)).toBe(false);
   });
 
   test('a new code replaces the old one and keeps the device', async () => {

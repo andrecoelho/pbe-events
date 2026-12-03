@@ -17,8 +17,6 @@ export interface Team {
   languageId: string | null;
   // The code the team joins with (#44).
   joinCode: string;
-  // Whether a device has joined with the code.
-  hasDevice: boolean;
 }
 
 export interface TeamsStore {
@@ -102,7 +100,7 @@ export class TeamsValt {
 
     const { id, number, joinCode } = result.data;
 
-    this.store.teams.push({ id, name, number, languageId, joinCode, hasDevice: false });
+    this.store.teams.push({ id, name, number, languageId, joinCode });
 
     return { ok: true, id };
   }
@@ -212,23 +210,6 @@ export class TeamsValt {
 
     if (team) {
       team.joinCode = result.data.joinCode;
-    }
-
-    return { ok: true };
-  }
-
-  // Frees the team for another device, as the Run screen does (#44); the device that held it is disconnected.
-  async releaseDevice(teamId: string): Promise<Outcome> {
-    const result = await this.api(`/api/events/${this.store.eventId}/teams/${teamId}/release`, { method: 'POST' });
-
-    if (!result.ok) {
-      return { ok: false, error: result.error };
-    }
-
-    const team = this.store.teams.find((t) => t.id === teamId);
-
-    if (team) {
-      team.hasDevice = false;
     }
 
     return { ok: true };

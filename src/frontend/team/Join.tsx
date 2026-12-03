@@ -1,6 +1,7 @@
 // Where a team joins its event (#44): typing the team's code at /join, or opening the link /join/K7P4QX.
 // The server remembers this device in a cookie, then the team screen opens.
 import { Icon } from '@/frontend/components/Icon';
+import { rememberedJoinCode, rememberJoinCode } from '@/frontend/team/rememberedJoinCode';
 import { api } from '@/frontend/utils/api';
 import { formatJoinCode, normalizeJoinCode } from '@/joinCode';
 import logo from '@/assets/PBE-logo_600px.png';
@@ -18,8 +19,15 @@ function codeFromPath() {
   return code ? formatJoinCode(code) : '';
 }
 
+// The link's code, else the one this device last joined with (#110), filled in for one click.
+function initialCode() {
+  const code = codeFromPath() || normalizeJoinCode(rememberedJoinCode() ?? '');
+
+  return code ? formatJoinCode(code) : '';
+}
+
 export const Join = () => {
-  const [code, setCode] = useState(codeFromPath);
+  const [code, setCode] = useState(initialCode);
   const [error, setError] = useState('');
   const [joining, setJoining] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -32,6 +40,7 @@ export const Join = () => {
     const result = await join(value);
 
     if (result.ok) {
+      rememberJoinCode(value);
       window.location.replace('/event-run/team');
       return;
     }

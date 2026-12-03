@@ -2,6 +2,7 @@ import { setServerClock, type ClockSample } from '@/frontend/utils/serverClock';
 import {
   EVENT_RESET_CLOSE_CODE,
   SESSION_ENDED_CLOSE_CODE,
+  TEAM_DISCONNECTED_CLOSE_CODE,
   TEAM_REPLACED_CLOSE_CODE,
   type AckMessage,
   type ServerMessage
@@ -10,7 +11,12 @@ import {
 // Reconnecting never gives up (#49): 1 s, 2 s, 4 s … up to 30 s between attempts, each randomly shortened by up
 // to half so a room of devices doesn't reconnect all at once after a deploy.
 const MAX_RECONNECT_DELAY_MS = 30_000;
-const ACK_TIMEOUT_MS = 2000;
+// A message whose ACK hasn't come in this long means the connection is dead: the page hangs up and redials (#110).
+// The same as the server's idle timeout (12–16 s), so both sides agree. A late ACK before then is only slow.
+const ACK_TIMEOUT_MS = 15_000;
+// A quiet page pings after this long with nothing sent, so a dead connection is found within ACK_TIMEOUT_MS (#110).
+// Every message gets an ACK, so a page that's sending is already checking.
+const HEARTBEAT_MS = 5000;
 const SERVER_TIMEOUT_MS = 10000;
 
 // Every page message is one of the shared client message types (src/types.ts, #55); this is their common shape.
@@ -30,8 +36,9 @@ export const NOT_CONNECTED: MessageResult = {
   ok: false,
   error: 'Not connected to the event. Check your connection and try again.'
 };
-// 'replaced': another tab or window of this device took over the team (#30); nothing reconnects until connect().
-export type WebSocketStatus = 'init' | 'connected' | 'connecting' | 'offline' | 'error' | 'replaced';
+// 'replaced': another tab or window of this device took over the team (#30); 'disconnected': the host disconnected
+// the team's device (#110). Nothing reconnects until connect().
+export type WebSocketStatus = 'init' | 'connected' | 'connecting' | 'offline' | 'error' | 'replaced' | 'disconnected';
 
 // A message waiting to be sent, kept across reconnects (#50); see sendMessage's `queueKey`.
 type Queued = { message: OutgoingMessage; resolvers: ((result: MessageResult) => void)[]; sending: boolean };
@@ -46,6 +53,9 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
   private offlineTimer: number | null = null;
   private pendingACKs: Map<string, { resolve: (ack: Ack) => void; timerId: number }> = new Map();
   private clockSyncTimer: number | null = null;
+  private heartbeatTimer: number | null = null;
+  // ACK ids come from a counter: crypto.randomUUID() needs HTTPS, which a LAN address in Safari doesn't have (#110).
+  private ackCounter = 0;
   private outbox = new Map<string, Queued>();
   private wsURL: string;
   private onStatusChange?: (status: WebSocketStatus) => void;
@@ -98,6 +108,7 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
     this.changeStatus('connected');
 
     this.flushOutbox();
+    this.scheduleHeartbeat();
     void this.syncClock();
     this.clearClockSyncTimer();
     this.clockSyncTimer = window.setInterval(this.syncClock, CLOCK_SYNC_MS);
@@ -122,6 +133,25 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
     setServerClock(samples);
   };
 
+  // Pings once the page has sent nothing for HEARTBEAT_MS; every message sent puts it off again.
+  private scheduleHeartbeat = () => {
+    this.clearHeartbeatTimer();
+    this.heartbeatTimer = window.setTimeout(() => {
+      this.heartbeatTimer = null;
+
+      if (this.ws?.readyState === WebSocket.OPEN) {
+        void this.request({ type: 'PING' });
+      }
+    }, HEARTBEAT_MS);
+  };
+
+  private clearHeartbeatTimer = () => {
+    if (this.heartbeatTimer) {
+      clearTimeout(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  };
+
   private clearClockSyncTimer = () => {
     if (this.clockSyncTimer) {
       clearInterval(this.clockSyncTimer);
@@ -143,6 +173,11 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
 
     if (event.code === TEAM_REPLACED_CLOSE_CODE) {
       this.changeStatus('replaced');
+      return;
+    }
+
+    if (event.code === TEAM_DISCONNECTED_CLOSE_CODE) {
+      this.changeStatus('disconnected');
       return;
     }
 
@@ -260,6 +295,7 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
     this.clearReconnectTimer();
     this.clearOfflineTimer();
     this.clearClockSyncTimer();
+    this.clearHeartbeatTimer();
 
     this.pendingACKs.forEach((pending) => {
       clearTimeout(pending.timerId);
@@ -345,7 +381,7 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
     const { promise, resolve } = Promise.withResolvers<Ack>();
 
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      const ackId = crypto.randomUUID();
+      const ackId = String(++this.ackCounter);
       const frame = { ...message, __ACK__: ackId };
 
       this.pendingACKs.set(ackId, {
@@ -358,6 +394,7 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
       });
 
       this.ws.send(JSON.stringify(frame));
+      this.scheduleHeartbeat();
     } else {
       console.warn('WebSocket is not open. Unable to send message:', message);
       resolve({ result: NOT_CONNECTED });

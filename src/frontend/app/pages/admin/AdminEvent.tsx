@@ -11,6 +11,7 @@ import {
 } from '@/frontend/app/pages/admin/adminFormat';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { OFFLINE_REASON_LABELS } from '@/types';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -171,22 +172,15 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
     }
   };
 
-  const handleRelease = async (team: { id: string; number: number; name: string; status: string }) => {
-    const confirmed = await confirmModal.open(
-      `Release team ${team.number} (${team.name}) from its device? ` +
-        (team.status === 'connected' ? 'That device disconnects right away. ' : '') +
-        'The team can join again on any device with its code.'
+  // No confirmation (#110): the team can join again with its code.
+  const handleDisconnect = async (team: { id: string; number: number }) => {
+    const result = await valt.disconnectTeam(event.id, team.id);
+
+    toast.show(
+      result.ok
+        ? { type: 'success', message: `Team ${team.number} disconnected.` }
+        : { type: 'error', message: `Couldn’t disconnect the team. ${result.error}` }
     );
-
-    if (confirmed) {
-      const result = await valt.releaseDevice(event.id, team.id);
-
-      toast.show(
-        result.ok
-          ? { type: 'success', message: `Team ${team.number} released.` }
-          : { type: 'error', message: `Couldn’t release the team. ${result.error}` }
-      );
-    }
   };
   const connectedTeams = teams.filter((team) => team.status === 'connected').length;
 
@@ -281,7 +275,6 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
                   <th>Team</th>
                   <th>Language</th>
                   <th>Connection</th>
-                  <th>Device</th>
                   <th>Connected for</th>
                   <th>Last message</th>
                   <th />
@@ -299,17 +292,19 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
                       <td className='whitespace-nowrap'>
                         <span className={`status ${statusClass} mr-2`} />
                         {statusLabel}
+                        {team.offlineReason && (
+                          <span className='text-base-content/60'> · {OFFLINE_REASON_LABELS[team.offlineReason]}</span>
+                        )}
                         {team.status !== 'connected' && team.lastSeenAt !== null && (
                           <span className='text-base-content/60'> · seen {formatAgo(serverTime, team.lastSeenAt)}</span>
                         )}
                       </td>
-                      <td>{team.hasDevice ? 'Joined' : <span className='text-base-content/60'>No device</span>}</td>
                       <td>{team.connectedAt === null ? '—' : formatDuration(serverTime - team.connectedAt)}</td>
                       <td>{team.status === 'connected' ? formatAgo(serverTime, team.lastMessageAt) : '—'}</td>
                       <td className='text-right'>
-                        {team.hasDevice && (
-                          <button className='btn btn-xs' onClick={() => handleRelease(team)}>
-                            Release device
+                        {team.status === 'connected' && (
+                          <button className='btn btn-xs' onClick={() => handleDisconnect(team)}>
+                            Disconnect
                           </button>
                         )}
                       </td>

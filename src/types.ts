@@ -136,6 +136,10 @@ export const TEAM_REPLACED_CLOSE_CODE = 4003;
 // a deploy, and the event's state is read again from the database.
 export const EVENT_RESET_CLOSE_CODE = 4004;
 
+// WebSocket close code for a team socket the host disconnected (#110). The team page doesn't reconnect on its own:
+// it shows a button to join again.
+export const TEAM_DISCONNECTED_CLOSE_CODE = 4005;
+
 // ---------------------------------------------------------------------------------------------------------
 // Live run WebSocket messages (#55), shared so the server and the pages can't drift apart.
 // docs/WEBSOCKET_ARCHITECTURE.md describes when each is sent.
@@ -144,8 +148,19 @@ export type RunStatus = 'not_started' | 'in_progress' | 'paused' | 'completed';
 
 export type LanguageInfo = { id: string; code: string; name: string };
 
-// Connected; reconnecting for a while after its socket drops (its page keeps retrying); offline (#48).
-export type TeamConnectionStatus = 'connected' | 'reconnecting' | 'offline';
+// A team is online while a socket is open, else offline (#110).
+export type TeamConnectionStatus = 'connected' | 'offline';
+
+// Why an offline team went offline (#110): its page closed the connection as it went away (closed, reloaded,
+// navigated elsewhere; close code 1001), the connection dropped, or the host disconnected it. Null when no device
+// has connected since the server started.
+export type TeamOfflineReason = 'left_page' | 'dropped' | 'disconnected';
+
+export const OFFLINE_REASON_LABELS: Record<TeamOfflineReason, string> = {
+  left_page: 'Left the page',
+  dropped: 'Connection dropped',
+  disconnected: 'Disconnected by the host'
+};
 
 // A team's entry in TEAM_STATUS (hosts only). Updates carry only the fields that changed.
 export type TeamStatusUpdate = {
@@ -154,16 +169,14 @@ export type TeamStatusUpdate = {
   name?: string;
   languageCode?: string | null;
   joinCode?: string;
-  hasDevice?: boolean;
   status?: TeamConnectionStatus;
   lastSeenAt?: number | null;
   // Away detection (#97): when the team's page went away (server time, ms), or null while it's back (or offline);
   // and its counted time away in the run (ms beyond each absence's grace period).
   awaySince?: number | null;
   awayMs?: number;
-  // Not connected because its page closed the connection as it went away (closed, reloaded, navigated elsewhere),
-  // rather than the connection dropping.
-  leftPage?: boolean;
+  // While offline: why (null while online, or when no device has connected since the server started).
+  offlineReason?: TeamOfflineReason | null;
 };
 
 // One absence the team page reported (#97), as the team is told about it: how long it was away, how much of that
@@ -175,8 +188,9 @@ export type RunController = { hostId: string; userId: string; name: string; devi
 
 // Server → pages.
 export type ServerMessage =
-  // A socket the server refused when it opened (a team page: NOT_JOINED goes to /join; RELEASED by the host).
-  | { type: 'CONNECTION_ERROR'; message: string; code?: 'NOT_JOINED' | 'RELEASED' }
+  // A socket the server refused when it opened. A team page: NOT_JOINED (this device never joined) goes to /join;
+  // TAKEN_OVER (#110): this device had joined, but another device has taken the team since.
+  | { type: 'CONNECTION_ERROR'; message: string; code?: 'NOT_JOINED' | 'TAKEN_OVER' }
   // A frame that wasn't valid (its ACK also says so).
   | { type: 'ERROR'; code: 'INVALID_MESSAGE'; message: string }
   | { type: 'EVENT_INFO'; event: { id: string; name: string } }
@@ -224,10 +238,10 @@ export type TeamClientMessage =
   // `questionId`: an answer resent after a reconnect is refused once its question has closed (#50).
   | { type: 'SUBMIT_ANSWER'; answer: string | boolean; questionId?: string }
   | { type: 'SUBMIT_CHALLENGE'; questionId: string; challenged: boolean }
-  // Away detection (#97), in server time (ms): the page went away (tab hidden or window unfocused), and an absence
-  // that ended (sent again after a reconnect until the server answers). Only absences that began while connected.
+  // Away detection (#97), in server time (ms): the page went away (tab hidden or window unfocused), and came back.
+  // Counted only while connected (#110): the server ends an absence itself when the socket closes.
   | { type: 'AWAY_START'; at: number }
-  | { type: 'AWAY_END'; startedAt: number; endedAt: number };
+  | { type: 'AWAY_END'; at: number };
 
 export type HostClientMessage =
   | Ping
@@ -253,7 +267,7 @@ export type HostClientMessage =
   | { type: 'RESUME_PAUSE_TIMER' }
   // Shows the pause message instead of the pause slide on screen (#25), until the run resumes.
   | { type: 'REPLACE_PAUSE_SLIDE' }
-  | { type: 'RELEASE_TEAM_DEVICE'; teamId: string }
+  | { type: 'DISCONNECT_TEAM'; teamId: string }
   | { type: 'RENEW_JOIN_CODE'; teamId: string }
   // Sets the team's counted time away back to 0 (#97).
   | { type: 'RESET_AWAY'; teamId: string }
@@ -295,9 +309,8 @@ export type LiveEventSummary = {
   // What the presenter shows, e.g. "Question 3 · answering"; null before the run starts.
   activeItem: string | null;
   counts: Record<LiveConnectionRole, number>;
-  // Every team in the event, and how many of them are reconnecting (their socket dropped a moment ago).
+  // Every team in the event.
   teamCount: number;
-  teamsReconnecting: number;
   lastMessageAt: number | null;
 };
 
@@ -309,9 +322,9 @@ export type AdminTeam = {
   number: number;
   name: string;
   languageCode: string | null;
-  hasDevice: boolean;
   status: TeamConnectionStatus;
   lastSeenAt: number | null;
+  offlineReason: TeamOfflineReason | null;
   // While connected.
   connectedAt: number | null;
   lastMessageAt: number | null;
@@ -324,6 +337,7 @@ export type AuditAction =
   | 'event.join'
   | 'event.leave'
   | 'team.release_device'
+  | 'team.disconnect'
   | 'question.clear_grades'
   | 'question.clear_answers'
   | 'user.update'

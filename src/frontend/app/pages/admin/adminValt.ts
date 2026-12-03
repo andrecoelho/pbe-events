@@ -275,9 +275,9 @@ export class AdminValt {
     return result.ok ? { ok: true } : result;
   }
 
-  // Frees the team for another device (#57).
-  async releaseDevice(eventId: string, teamId: string): Promise<Outcome> {
-    const result = await api(`/api/admin/events/${eventId}/teams/${teamId}/release`, { method: 'POST' });
+  // Disconnects the team's device (#57, #110).
+  async disconnectTeam(eventId: string, teamId: string): Promise<Outcome> {
+    const result = await api(`/api/admin/events/${eventId}/teams/${teamId}/disconnect`, { method: 'POST' });
 
     await this.loadEvent(eventId);
 

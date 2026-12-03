@@ -52,7 +52,7 @@ async function checkTeam(eventId: string, team: { name: string; languageId: stri
   return language;
 }
 
-// wsServer: a new code or a released device reaches an open Run screen and the team's device.
+// wsServer: a new code reaches an open Run screen.
 export const createTeamsRoutes = (wsServer: WebSocketServer): Routes => ({
   '/api/events/:id/teams': {
     GET: route(managers(), async ({ event }) => {
@@ -139,17 +139,6 @@ export const createTeamsRoutes = (wsServer: WebSocketServer): Routes => ({
       }
 
       return { joinCode };
-    })
-  },
-
-  // Frees the team for another device, as the Run screen's Release device does (#44).
-  '/api/events/:id/teams/:teamId/release': {
-    POST: route(managers(), async ({ event, params: { teamId = '' } }) => {
-      if (!(await wsServer.releaseDevice(event.id, teamId))) {
-        throw notFound('Team not found');
-      }
-
-      return {};
     })
   }
 });

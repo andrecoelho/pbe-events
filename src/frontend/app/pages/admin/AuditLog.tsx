@@ -10,6 +10,7 @@ const ACTION_LABELS: Record<AuditLogEntry['action'], string> = {
   'event.join': 'Joined the event as admin',
   'event.leave': 'Left the event',
   'team.release_device': 'Released a team’s device',
+  'team.disconnect': 'Disconnected a team',
   'question.clear_grades': 'Cleared a question’s grades',
   'question.clear_answers': 'Cleared a question’s answers',
   'user.update': 'Edited a user',

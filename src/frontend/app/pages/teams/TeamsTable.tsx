@@ -172,23 +172,6 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
     }
   };
 
-  const handleRelease = async (team: Snapshot<Team>) => {
-    const confirmed = await confirmModal.open(
-      `Release team ${team.number}, “${team.name}”, from its device? It will be disconnected, and the team can ` +
-        'join again on any device with its code.'
-    );
-
-    if (confirmed) {
-      const result = await valt.releaseDevice(team.id);
-
-      reportFailure(result);
-
-      if (result.ok) {
-        toast.show({ type: 'success', message: `Team ${team.number} released.` });
-      }
-    }
-  };
-
   const handleCopyLink = async (team: Snapshot<Team>) => {
     const result = await valt.copyTeamLink(team.id);
 
@@ -269,7 +252,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
           <col />
           <col className='w-40' />
           <col className='w-36' />
-          <col className='w-20' />
+          <col className='w-16' />
         </colgroup>
         <thead>
           <tr>
@@ -296,16 +279,6 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
                     onClick={() => handleNewCode(team)}
                   >
                     <Icon name='key' className='size-3.5' />
-                  </button>
-                  <button
-                    type='button'
-                    className='btn btn-ghost btn-xs btn-square w-5 text-warning tooltip tooltip-left tooltip-neutral'
-                    data-tip={team.hasDevice ? 'Release device' : 'No device has joined'}
-                    aria-label={`Release device for team ${team.name}`}
-                    aria-disabled={!team.hasDevice}
-                    onClick={() => team.hasDevice && handleRelease(team)}
-                  >
-                    <Icon name='signal-slash' className={`size-3.5 ${team.hasDevice ? '' : 'opacity-30'}`} />
                   </button>
                   <button
                     type='button'

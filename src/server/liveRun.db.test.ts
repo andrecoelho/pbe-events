@@ -50,10 +50,10 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       const { host, presenter, judge, teams, event } = await open();
 
       const statuses = host.all('TEAM_STATUS')[0]!.teams;
-      expect(statuses.map((t) => [t.number, t.name, t.hasDevice])).toEqual([
-        [1, 'Eagles', false],
-        [2, 'Lions', false],
-        [3, 'Águilas', false]
+      expect(statuses.map((t) => [t.number, t.name, t.status, t.offlineReason])).toEqual([
+        [1, 'Eagles', 'offline', null],
+        [2, 'Lions', 'offline', null],
+        [3, 'Águilas', 'offline', null]
       ]);
       // Then each team connected.
       await host.waitFor('TEAM_STATUS', (m) =>
@@ -116,7 +116,8 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       expect((await refusal('host', otherOwner.cookie)).message).toBe('Host permission denied');
       expect((await refusal('judge', otherOwner.cookie)).message).toBe('Judge permission denied');
       expect(await refusal('team')).toMatchObject({ code: 'NOT_JOINED' });
-      expect(await refusal('team', 'teamToken=not-a-token')).toMatchObject({ code: 'NOT_JOINED' });
+      // A token no team holds: another device took the team since (#110).
+      expect(await refusal('team', 'teamToken=not-a-token')).toMatchObject({ code: 'TAKEN_OVER' });
     });
 
     test('connections that set the event up at the same moment share one live state (#52)', async () => {
@@ -526,7 +527,7 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
 
       for (const message of [
         { type: 'SET_QUESTION_LOCKED', questionId: other.questionIds[0], locked: true },
-        { type: 'RELEASE_TEAM_DEVICE', teamId: other.teams[0]!.id },
+        { type: 'DISCONNECT_TEAM', teamId: other.teams[0]!.id },
         { type: 'RENEW_JOIN_CODE', teamId: other.teams[0]!.id }
       ]) {
         expect((await host.send(message)).ok).toBe(false);

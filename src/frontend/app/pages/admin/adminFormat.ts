@@ -26,7 +26,6 @@ export const RUN_STATUS: Record<RunStatus, [label: string, badge: string]> = {
 
 export const TEAM_STATUS: Record<TeamConnectionStatus, [label: string, status: string]> = {
   connected: ['Connected', 'status-success'],
-  reconnecting: ['Reconnecting', 'status-warning'],
   offline: ['Offline', 'status-neutral']
 };
 

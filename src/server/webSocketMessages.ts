@@ -43,7 +43,7 @@ export const TeamMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SUBMIT_CHALLENGE'), questionId: id, challenged: z.boolean(), __ACK__: ack }),
   // Away detection (#97): server time in ms.
   z.object({ type: z.literal('AWAY_START'), at: serverTime, __ACK__: ack }),
-  z.object({ type: z.literal('AWAY_END'), startedAt: serverTime, endedAt: serverTime, __ACK__: ack })
+  z.object({ type: z.literal('AWAY_END'), at: serverTime, __ACK__: ack })
 ]);
 
 export const HostMessage = z.discriminatedUnion('type', [
@@ -66,7 +66,7 @@ export const HostMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('PAUSE_PAUSE_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('RESUME_PAUSE_TIMER'), __ACK__: ack }),
   z.object({ type: z.literal('REPLACE_PAUSE_SLIDE'), __ACK__: ack }),
-  z.object({ type: z.literal('RELEASE_TEAM_DEVICE'), teamId: id, __ACK__: ack }),
+  z.object({ type: z.literal('DISCONNECT_TEAM'), teamId: id, __ACK__: ack }),
   z.object({ type: z.literal('RENEW_JOIN_CODE'), teamId: id, __ACK__: ack }),
   z.object({ type: z.literal('RESET_AWAY'), teamId: id, __ACK__: ack }),
   z.object({ type: z.literal('TAKE_CONTROL'), __ACK__: ack })

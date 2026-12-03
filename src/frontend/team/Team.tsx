@@ -1,8 +1,10 @@
 import { formatAwaySeconds } from '@/away';
 import { Icon } from '@/frontend/components/Icon';
 import { TeamActiveItemScreen } from '@/frontend/team/TeamActiveScreen/TeamActiveItemScreen';
+import { rememberedJoinCode } from '@/frontend/team/rememberedJoinCode';
 import { TeamValt, TeamValtContext } from '@/frontend/team/teamValt';
-import { useEffect, useMemo, useState } from 'react';
+import { api } from '@/frontend/utils/api';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import logo from '@/assets/PBE-logo_600px.png';
 import { useSnapshot } from 'valtio';
 import '../base.css';
@@ -18,6 +20,66 @@ const init = () => {
 
   return { valt, handleReconnect };
 };
+
+// A card over the whole page, for the screens that stop the team page.
+function StopCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className='fixed inset-0 flex justify-center items-center bg-primary p-4'>
+      <div className='card bg-base-100 shadow-xl w-full max-w-md'>
+        <div className='card-body items-center text-center gap-4'>
+          <img src={logo} className='h-24' alt='Pathfinder Bible Experience' />
+          <h1 className='card-title text-2xl'>{title}</h1>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Joins again with the code remembered on this device (#110): one click. Refused while another device has the team
+// open. Without a remembered code, the join page asks for it.
+function JoinAgainButton() {
+  const [joining, setJoining] = useState(false);
+  const [error, setError] = useState('');
+  const code = rememberedJoinCode();
+
+  if (!code) {
+    return (
+      <a className='btn btn-primary btn-lg w-full' href='/join'>
+        Join again
+      </a>
+    );
+  }
+
+  const handleJoin = async () => {
+    setJoining(true);
+    setError('');
+
+    const result = await api('/api/join', { method: 'POST', json: { code } });
+
+    if (result.ok) {
+      window.location.reload();
+      return;
+    }
+
+    setJoining(false);
+    setError(result.error);
+  };
+
+  return (
+    <>
+      {error && (
+        <div role='alert' className='alert alert-error alert-soft w-full text-left'>
+          <Icon name='x-circle' className='size-5' />
+          <span>{error}</span>
+        </div>
+      )}
+      <button className='btn btn-primary btn-lg w-full' onClick={handleJoin} disabled={joining}>
+        {joining ? <span className='loading loading-spinner' /> : 'Join again'}
+      </button>
+    </>
+  );
+}
 
 export const Team = () => {
   const { valt, handleReconnect } = useMemo(init, []);
@@ -63,23 +125,40 @@ export const Team = () => {
     );
   }
 
+  // The host disconnected this device (#110): it doesn't reconnect on its own.
+  if (snap.connectionState === 'disconnected') {
+    return (
+      <StopCard title='Disconnected by the host'>
+        <p className='text-base-content/70'>
+          The host disconnected this device from the team. To continue, join again.
+        </p>
+        <JoinAgainButton />
+      </StopCard>
+    );
+  }
+
+  // Another device has taken the team since this one joined (#110).
+  if (snap.errorCode === 'TAKEN_OVER') {
+    return (
+      <StopCard title='Your team was opened on another device'>
+        <p className='text-base-content/70'>
+          Only one device can be connected for the team. To use this one, close the team on the other device first.
+        </p>
+        <JoinAgainButton />
+      </StopCard>
+    );
+  }
+
   if (snap.connectionState === 'connected' && snap.errorMessage) {
     return (
       <div className='absolute bottom-2 left-2'>
         <span className='alert alert-error w-lg'>
           <Icon name='x-circle' className='size-5' />
           {snap.errorMessage}
-          {snap.errorCode === 'RELEASED' ? (
-            <a className='btn btn-primary btn-xs' href='/join'>
-              <Icon name='chevron-right' className='size-3' />
-              Join Again
-            </a>
-          ) : (
-            <button className='btn btn-primary btn-xs' onClick={handleReconnect}>
-              <Icon name='arrow-path' className='size-3' />
-              Try Again
-            </button>
-          )}
+          <button className='btn btn-primary btn-xs' onClick={handleReconnect}>
+            <Icon name='arrow-path' className='size-3' />
+            Try Again
+          </button>
         </span>
       </div>
     );

@@ -1,6 +1,7 @@
 import { BLANK, PART_SEPARATOR } from '@/fillInTheBlank';
 import { QuestionTimer } from '@/frontend/components/ActiveItemScreens/QuestionTimer';
 import { toast } from '@/frontend/components/Toast';
+import { SaveIndicator } from '@/frontend/team/TeamActiveScreen/SaveIndicator';
 import { useTeamValt } from '@/frontend/team/teamValt';
 import type { ActiveItem } from '@/types';
 import { debounce } from '@/frontend/utils/debounce';
@@ -255,7 +256,10 @@ export const TeamQuestionPrompt = () => {
       />
       <div className='flex items-center gap-10 mt-10'>
         <img src={logo} className='h-28' />
-        <h1 className='text-5xl uppercase text-center text-base-100 font-serif'>Question #{activeItem.number}</h1>
+        <div className='flex flex-col items-start gap-2'>
+          <h1 className='text-5xl uppercase text-center text-base-100 font-serif'>Question #{activeItem.number}</h1>
+          <SaveIndicator />
+        </div>
       </div>
       {translation && activeItem.questionType !== 'FB' && (
         <div className='text-2xl font-serif text-base-100 leading-loose'>

@@ -1,5 +1,6 @@
-// Away detection for team devices in a live run (#97): the team page reports when it goes away and each absence
-// once it ends (in server time), hosts see it and each team's counted total. See liveRun.db.test.ts.
+// Away detection for team devices in a live run (#97): the team page reports when it goes away and comes back (in
+// server time), hosts see it and each team's counted total. Counted only while connected (#110): the server ends an
+// absence when the socket closes. See liveRun.db.test.ts.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
@@ -31,10 +32,13 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
       settings: { awayDetection: true, awayGracePeriod: 5, ...options.settings }
     }));
 
-  // An absence of `seconds` that ended `endedAgo` ms ago (server and tests share the clock).
-  const absence = (seconds: number, endedAgo = 0) => {
+  // The team's page is away for `seconds`, back `endedAgo` ms ago (server and tests share the clock): AWAY_START, then
+  // AWAY_END. Resolves with AWAY_END's ACK.
+  const absence = async (team: LiveClient, seconds: number, endedAgo = 0) => {
     const endedAt = Date.now() - endedAgo;
-    return { type: 'AWAY_END', startedAt: endedAt - seconds * 1000, endedAt };
+
+    await team.ok({ type: 'AWAY_START', at: endedAt - seconds * 1000 });
+    return await team.ok({ type: 'AWAY_END', at: endedAt });
   };
 
   const storedTotal = async (teamId: string) =>
@@ -56,8 +60,7 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
     expect(await teams[0]!.waitFor('AWAY_SETTINGS')).toMatchObject({ enabled: false });
 
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
-    await teams[0]!.ok({ type: 'AWAY_START', at: Date.now() });
-    await teams[0]!.ok(absence(20));
+    await absence(teams[0]!, 20);
     await host.sync();
 
     expect(host.messages.some((m) => m.type === 'TEAM_STATUS' && m.teams.some((t) => t.awaySince))).toBe(false);
@@ -76,13 +79,13 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
 
     // Away: the host sees it right away, with no grace period.
-    const at = Date.now() - 1000;
+    const at = Date.now() - 63_000;
     await eagles.ok({ type: 'AWAY_START', at });
     expect(await hostView(host, team.id)).toMatchObject({ awaySince: at, status: 'connected' });
 
     // Back after 3 s: under the grace period, nothing counts.
     eagles.mark();
-    await eagles.ok(absence(3, 60_000));
+    await eagles.ok({ type: 'AWAY_END', at: at + 3000 });
     expect(await eagles.waitFor('AWAY_TOTAL')).toMatchObject({
       awayMs: 0,
       absence: { awayMs: 3000, countedMs: 0, gracePeriod: 5 }
@@ -93,7 +96,7 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
     // told, and lists each team's time away.
     const results = await LiveClient.connect(server.url, 'results', { eventId: event.id, cookie: run!.owner.cookie });
     eagles.mark();
-    await eagles.ok(absence(20, 30_000));
+    await absence(eagles, 20, 30_000);
     expect(await eagles.waitFor('AWAY_TOTAL')).toMatchObject({
       awayMs: 15_000,
       absence: { awayMs: 20_000, countedMs: 15_000, gracePeriod: 5 }
@@ -105,15 +108,16 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
     expect(scores.data.awayDetection).toBe(true);
     expect(scores.data.teams.map((t: { awayMs: number }) => t.awayMs)).toEqual([15_000, 0, 0]);
 
-    const last = absence(8);
+    const back = Date.now();
     eagles.mark();
-    await eagles.ok(last);
+    await eagles.ok({ type: 'AWAY_START', at: back - 8000 });
+    await eagles.ok({ type: 'AWAY_END', at: back });
     expect(await eagles.waitFor('AWAY_TOTAL')).toMatchObject({ awayMs: 18_000 });
     expect(await hostView(host, team.id)).toMatchObject({ awayMs: 18_000 });
 
-    // The same absence sent again (its ACK was lost) counts once.
+    // Back again (its ACK was lost and it was resent) with no absence open: nothing more counts.
     const before = eagles.messages.length;
-    await eagles.ok(last);
+    await eagles.ok({ type: 'AWAY_END', at: back });
     await eagles.sync();
     expect(eagles.messages.slice(before).some((m) => m.type === 'AWAY_TOTAL')).toBe(false);
     expect(await storedTotal(team.id)).toBe(18_000);
@@ -126,37 +130,43 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
     otherHost.close();
   });
 
-  test('a disconnected team is offline, not away; absences from while it was disconnected count on reconnect', async () => {
+  test('away counts only while connected: the server ends the absence when the socket closes (#110)', async () => {
     const { host, teams, event, reconnectTeam } = await open();
     const team = event.teams[0]!;
 
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
-    await teams[0]!.ok({ type: 'AWAY_START', at: Date.now() });
+    await teams[0]!.ok({ type: 'AWAY_START', at: Date.now() - 20_000 });
     expect(await hostView(host, team.id)).toMatchObject({ awaySince: expect.any(Number) });
 
-    // The iPad drops the hidden tab's connection: reconnecting, no longer away.
+    // The iPad drops the hidden tab's connection: offline, no longer away, and the absence ends at the last time the
+    // server heard from the device (just now): 20 s, 15 s counted.
     teams[0]!.close();
-    await host.waitFor('TEAM_STATUS', (m) => m.teams.some((t) => t.id === team.id && t.status === 'reconnecting'));
-    expect(await hostView(host, team.id)).toMatchObject({ awaySince: null });
+    await host.waitFor('TEAM_STATUS', (m) => m.teams.some((t) => t.id === team.id && t.status === 'offline'));
+    await host.waitFor('TEAM_STATUS', (m) => m.teams.some((t) => t.id === team.id && (t.awayMs ?? 0) > 0));
+    const counted = await storedTotal(team.id);
+    expect(counted).toBeGreaterThanOrEqual(15_000);
+    expect(counted).toBeLessThan(16_000);
+    expect(await hostView(host, team.id)).toMatchObject({ awaySince: null, awayMs: counted });
 
-    // Back: the queued absence arrives after reconnecting and counts.
+    // Back: the page's AWAY_END finds no absence open, so nothing counts twice; the time offline never counts.
     const eagles = await reconnectTeam(1);
-    expect(await eagles.waitFor('AWAY_TOTAL')).toMatchObject({ awayMs: 0 });
-    await eagles.ok(absence(30));
-    expect(await eagles.waitFor('AWAY_TOTAL', (m) => m.awayMs > 0)).toMatchObject({ awayMs: 25_000 });
-    expect(await hostView(host, team.id)).toMatchObject({ awayMs: 25_000, status: 'connected' });
+    expect(await eagles.waitFor('AWAY_TOTAL')).toMatchObject({ awayMs: counted });
+    await eagles.ok({ type: 'AWAY_END', at: Date.now() });
+    expect(await storedTotal(team.id)).toBe(counted);
+    expect(await hostView(host, team.id)).toMatchObject({ awayMs: counted, status: 'connected' });
 
-    // It survives the event being reset in memory.
-    expect(await storedTotal(team.id)).toBe(25_000);
+    // Still away after reconnecting: a new absence starts.
+    await eagles.ok({ type: 'AWAY_START', at: Date.now() });
+    expect(await hostView(host, team.id)).toMatchObject({ awaySince: expect.any(Number) });
   });
 
   test('absences count only while the run is in progress', async () => {
     const { host, teams, event } = await open();
 
-    await teams[0]!.ok(absence(20));
+    await absence(teams[0]!, 20, 60_000);
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'paused' });
-    await teams[0]!.ok(absence(20));
+    await absence(teams[0]!, 20);
 
     expect(await storedTotal(event.teams[0]!.id)).toBe(0);
   });
@@ -166,8 +176,8 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
     const [eagles, lions] = event.teams;
 
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
-    await teams[0]!.ok(absence(20, 60_000));
-    await teams[1]!.ok(absence(10, 60_000));
+    await absence(teams[0]!, 20, 60_000);
+    await absence(teams[1]!, 10, 60_000);
     expect(await hostView(host, lions!.id)).toMatchObject({ awayMs: 5000 });
 
     // One team: its page is told too.
@@ -180,7 +190,7 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
     expect((await host.send({ type: 'RESET_AWAY', teamId: 'not-a-team' })).ok).toBe(false);
 
     // Back to start: every team.
-    await teams[0]!.ok(absence(20));
+    await absence(teams[0]!, 20);
     teams[1]!.mark();
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'not_started' });
     expect(await teams[1]!.waitFor('AWAY_TOTAL')).toMatchObject({ awayMs: 0 });
@@ -190,7 +200,7 @@ describe.skipIf(!hasLocalDatabase)('live run: away detection', () => {
 
     // Erase all answers (allowed once the run isn't in progress): every team, and the pages reconnect.
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
-    await teams[1]!.ok(absence(20));
+    await absence(teams[1]!, 20);
     expect(await storedTotal(lions!.id)).toBe(15_000);
     await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'completed' });
     await sql`UPDATE team_away SET away_ms = 7000 WHERE team_id = ${eagles!.id}`;

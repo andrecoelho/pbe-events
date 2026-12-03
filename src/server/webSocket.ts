@@ -9,6 +9,7 @@ import type {
   RunStatus,
   ServerMessage,
   TeamConnectionStatus,
+  TeamOfflineReason,
   TeamStatusUpdate
 } from '@/types';
 import { buildActiveItem, nextItemRef, rebuildActiveItem } from '@/server/services/activeItem';
@@ -39,7 +40,6 @@ import {
   getTeam,
   getTeamByDeviceToken,
   listTeams,
-  releaseTeamDevice,
   renewJoinCode,
   TEAM_TOKEN_COOKIE,
   type Team
@@ -49,7 +49,13 @@ import { getCookie } from '@/server/utils/cookies';
 import { describeDevice } from '@/server/utils/device';
 import { getUserName } from '@/server/services/users';
 import { getLiveSessionIds, onSessionEnded } from '@/server/session';
-import { EVENT_RESET_CLOSE_CODE, MAX_PAUSE_SECONDS, SESSION_ENDED_CLOSE_CODE, TEAM_REPLACED_CLOSE_CODE } from '@/types';
+import {
+  EVENT_RESET_CLOSE_CODE,
+  MAX_PAUSE_SECONDS,
+  SESSION_ENDED_CLOSE_CODE,
+  TEAM_DISCONNECTED_CLOSE_CODE,
+  TEAM_REPLACED_CLOSE_CODE
+} from '@/types';
 import {
   HostMessage,
   JudgeMessage,
@@ -69,8 +75,11 @@ export type TeamWebsocketData = {
   number: number;
   languageId: string;
   languageCode: string;
-  // Set when the host released this device, so its disconnect shows as offline rather than reconnecting.
-  released?: boolean;
+  // Set when the host disconnected this device (#110), so the team shows as disconnected by the host.
+  disconnected?: boolean;
+  // The last time the server heard from the device (a message or a pong; server time, ms). A silent drop is noticed
+  // only at the idle timeout, so an absence ends here rather than then (#110).
+  lastHeardAt?: number;
 };
 
 export type HostWebsocketData = {
@@ -106,8 +115,9 @@ export type ResultsWebsocketData = {
 export type ErrorWebsocketData = {
   role: 'error';
   message: string;
-  // NOT_JOINED: a team socket from a device that hasn't joined a team (or was released).
-  code?: 'NOT_JOINED';
+  // NOT_JOINED: a team socket from a device that hasn't joined a team. TAKEN_OVER: it had, but another device has
+  // taken the team since (#110).
+  code?: 'NOT_JOINED' | 'TAKEN_OVER';
 };
 
 type SignedInWebsocketData = HostWebsocketData | JudgeWebsocketData | PresenterWebsocketData | ResultsWebsocketData;
@@ -159,9 +169,6 @@ const encode = (message: ServerMessage | AckMessage) => JSON.stringify(message);
 
 type PromptItem = Extract<ActiveItem, { type: 'question'; phase: 'prompt' }>;
 
-// A team whose socket dropped shows as reconnecting this long (its page keeps retrying), then offline (#48).
-const RECONNECTING_MS = 2 * 60_000;
-
 // The close code a browser sends when its page goes away: closed, reloaded or navigated elsewhere.
 const GOING_AWAY_CLOSE_CODE = 1001;
 
@@ -202,10 +209,9 @@ export class WebSocketServer {
   // When each team was last connected, by event then team id (#48). Kept apart from the event's live state,
   // which is dropped when nobody is connected.
   private teamLastSeen = new Map<string, Map<string, number>>();
-  private teamOfflineTimers = new Map<string, NodeJS.Timeout>();
-  // Teams (`eventId:teamId`) whose page closed its connection itself, as a page does when it's closed, reloaded or
-  // navigated away (close code 1001, "going away"), rather than the connection dropping. Until they're back.
-  private teamsLeftPage = new Set<string>();
+  // Why each offline team (`eventId:teamId`) went offline (#110), until it's back. In memory only: after a restart
+  // a team that hasn't come back is offline with no reason.
+  private teamOfflineReasons = new Map<string, TeamOfflineReason>();
   private server: Bun.Server<WebsocketData> | null = null;
   // Host, judge and presenter sockets by session id, so they can be closed when the session ends.
   private sessionSockets = new Map<string, Set<ServerWebSocket<SignedInWebsocketData>>>();
@@ -281,6 +287,8 @@ export class WebSocketServer {
       open: this.handleOpen,
       close: this.handleClose,
       message: this.handleMessage,
+      // Bun pings a quiet socket and closes it when no pong comes: a silent drop is noticed after 12–16 s.
+      pong: this.handlePong,
       idleTimeout: 10,
       maxPayloadLength: MAX_MESSAGE_BYTES
     };
@@ -307,7 +315,7 @@ export class WebSocketServer {
     const role = url.searchParams.get('role');
 
     // An error socket only tells the client why (CONNECTION_ERROR) when it opens.
-    const refuse = (message: string, code?: 'NOT_JOINED') => {
+    const refuse = (message: string, code?: 'NOT_JOINED' | 'TAKEN_OVER') => {
       this.server?.upgrade(req, { data: { role: 'error', message, code } });
       return undefined;
     };
@@ -330,7 +338,10 @@ export class WebSocketServer {
       team = token ? await getTeamByDeviceToken(token) : null;
 
       if (!team) {
-        return refuse('This device hasn’t joined a team. Join with your team’s code.', 'NOT_JOINED');
+        // A token that no team holds any more: another device took the team (#110).
+        return token
+          ? refuse('Your team was opened on another device.', 'TAKEN_OVER')
+          : refuse('This device hasn’t joined a team. Join with your team’s code.', 'NOT_JOINED');
       }
 
       eventId = team.event_id;
@@ -441,11 +452,6 @@ export class WebSocketServer {
     return [...this.eventConnections.values()].map(this.liveState);
   }
 
-  // How many of the event's teams dropped a moment ago and are expected back (#48), for the admin page.
-  teamsReconnecting(eventId: string) {
-    return [...this.teamOfflineTimers.keys()].filter((key) => key.startsWith(`${eventId}:`)).length;
-  }
-
   // One event's, or null when it isn't open in memory.
   liveEvent(eventId: string): LiveEventState | null {
     const connection = this.eventConnections.get(eventId);
@@ -497,7 +503,13 @@ export class WebSocketServer {
       return;
     }
 
-    ws.data.connectedAt = Date.now();
+    const now = Date.now();
+
+    ws.data.connectedAt = now;
+
+    if (this.isTeamWebSocket(ws)) {
+      ws.data.lastHeardAt = now;
+    }
 
     const sockets = this.eventSockets.get(eventId) ?? new Set();
 
@@ -547,6 +559,8 @@ export class WebSocketServer {
 
       if (team) {
         connection.teams.set(id, ws);
+        this.markTeamSeen(eventId, id);
+        this.teamOfflineReasons.delete(`${eventId}:${id}`);
 
         ws.data.languageId = team.language_id;
         ws.data.languageCode = team.language_code ?? '';
@@ -569,9 +583,10 @@ export class WebSocketServer {
         this.sendAwaySettings(ws, connection);
         ws.send(encode({ type: 'AWAY_TOTAL', awayMs: await getAwayTotal(id) }));
 
-        this.markTeamSeen(eventId, id);
-        this.clearOfflineTimer(`${eventId}:${id}`);
-        this.teamsLeftPage.delete(`${eventId}:${id}`);
+        // Closed while this was being set up: it's offline, and the close has said so (with the reason).
+        if (connection.teams.get(id) !== ws) {
+          return;
+        }
 
         this.server?.publish(
           `${eventId}:hosts`,
@@ -632,56 +647,46 @@ export class WebSocketServer {
     this.cleanUpEventConnection(eventId);
   };
 
-  // Stops a team's reconnecting → offline timer. Its key must go too: a key left behind makes the team look
-  // reconnecting (teamConnection). True when there was one.
-  private clearOfflineTimer(key: string) {
-    const timer = this.teamOfflineTimers.get(key);
-
-    clearTimeout(timer);
-    this.teamOfflineTimers.delete(key);
-
-    return timer !== undefined;
-  }
-
-  // The team's socket is going away: it's reconnecting for a while (its page keeps retrying), or offline when
-  // its device was released. `code`: how it closed; 1001 means its page went away (closed, reloaded, navigated).
+  // The team's socket closed (#110): it's offline, with the reason. `code`: how it closed; 1001 means its page went
+  // away (closed, reloaded, navigated). An absence still open ends now (or, for a dropped connection, at the last
+  // time the server heard from the device).
   private teamDisconnected(connection: EventConnection, ws: ServerWebSocket<TeamWebsocketData>, code?: number) {
     const { eventId } = connection;
     const { id, number } = ws.data;
+    const reason: TeamOfflineReason = ws.data.disconnected
+      ? 'disconnected'
+      : code === GOING_AWAY_CLOSE_CODE
+        ? 'left_page'
+        : 'dropped';
 
     connection.teams.delete(id);
-    // A team that isn't connected shows as reconnecting or offline, not away (#97).
-    connection.awaySince.delete(id);
     this.markTeamSeen(eventId, id);
+    this.teamOfflineReasons.set(`${eventId}:${id}`, reason);
 
-    const status: TeamConnectionStatus = ws.data.released ? 'offline' : 'reconnecting';
-    const key = `${eventId}:${id}`;
+    const awaySince = connection.awaySince.get(id);
 
-    if (!ws.data.released && code === GOING_AWAY_CLOSE_CODE) {
-      this.teamsLeftPage.add(key);
-    } else {
-      this.teamsLeftPage.delete(key);
-    }
+    if (awaySince !== undefined) {
+      const endedAt = reason === 'dropped' ? (ws.data.lastHeardAt ?? Date.now()) : Date.now();
 
-    this.publishTeamConnection(eventId, id, number, status);
-
-    this.clearOfflineTimer(key);
-
-    if (status === 'reconnecting') {
-      this.teamOfflineTimers.set(
-        key,
-        setTimeout(() => {
-          this.teamOfflineTimers.delete(key);
-
-          if (!this.eventConnections.get(eventId)?.teams.has(id)) {
-            this.publishTeamConnection(eventId, id, number, 'offline');
-          }
-        }, RECONNECTING_MS)
+      connection.awaySince.delete(id);
+      connection.queue = connection.queue.then(() =>
+        this.endAbsence(connection, id, awaySince, endedAt).catch((error) =>
+          console.error('Ending an absence failed for team', id, error)
+        )
       );
     }
 
-    console.log(`Team ${number} disconnected for event`, eventId, id, `(close code ${code ?? 'none'})`);
+    this.publishTeamConnection(eventId, id, number, 'offline');
+
+    console.log(`Team ${number} disconnected for event`, eventId, id, `(close code ${code ?? 'none'}, ${reason})`);
   }
+
+  // A pong from a page (Bun pings quiet sockets): the device is still there.
+  private handlePong = (ws: ServerWebSocket<WebsocketData>) => {
+    if (this.isTeamWebSocket(ws)) {
+      ws.data.lastHeardAt = Date.now();
+    }
+  };
 
   // Called when a WebSocket message is received
   // Called when a WebSocket message is received. An event's messages are handled one at a time, in the order
@@ -695,6 +700,10 @@ export class WebSocketServer {
 
     if (!connection) {
       return;
+    }
+
+    if (this.isTeamWebSocket(ws)) {
+      ws.data.lastHeardAt = Date.now();
     }
 
     connection.queue = connection.queue.then(() => this.processMessage(ws, connection, message));
@@ -749,7 +758,7 @@ export class WebSocketServer {
         case 'AWAY_START':
           return this.handleAWAY_START(ws, connection, msg.at);
         case 'AWAY_END':
-          return await this.handleAWAY_END(ws, connection, msg.startedAt, msg.endedAt);
+          return await this.handleAWAY_END(ws, connection, msg.at);
       }
     } else if (this.isHostWebSocket(ws)) {
       if (msg.type === 'TAKE_CONTROL') {
@@ -790,8 +799,8 @@ export class WebSocketServer {
           return await this.handleRESUME_PAUSE_TIMER(connection);
         case 'REPLACE_PAUSE_SLIDE':
           return await this.handleREPLACE_PAUSE_SLIDE(connection);
-        case 'RELEASE_TEAM_DEVICE':
-          return await this.handleRELEASE_TEAM_DEVICE(connection, msg.teamId);
+        case 'DISCONNECT_TEAM':
+          return await this.handleDISCONNECT_TEAM(connection, msg.teamId);
         case 'RENEW_JOIN_CODE':
           return await this.handleRENEW_JOIN_CODE(connection, msg.teamId);
         case 'RESET_AWAY':
@@ -983,31 +992,28 @@ export class WebSocketServer {
     this.teamLastSeen.set(eventId, seen);
   }
 
-  // Connected; reconnecting within RECONNECTING_MS of last being seen (its page keeps retrying); else offline.
-  // Also read by the admin page (#56), for events that may not be open.
+  // Connected while a socket is open, else offline with the reason (#110). Also read by the admin page (#56), for
+  // events that may not be open.
   teamConnection(eventId: string, teamId: string) {
     const lastSeenAt = this.teamLastSeen.get(eventId)?.get(teamId) ?? null;
-    const status: TeamConnectionStatus = this.eventConnections.get(eventId)?.teams.has(teamId)
-      ? 'connected'
-      : lastSeenAt !== null &&
-          Date.now() - lastSeenAt < RECONNECTING_MS &&
-          this.teamOfflineTimers.has(`${eventId}:${teamId}`)
-        ? 'reconnecting'
-        : 'offline';
+    const connected = this.eventConnections.get(eventId)?.teams.has(teamId) ?? false;
+    const status: TeamConnectionStatus = connected ? 'connected' : 'offline';
+    const offlineReason = connected ? null : (this.teamOfflineReasons.get(`${eventId}:${teamId}`) ?? null);
 
-    return { status, lastSeenAt };
+    return { status, lastSeenAt, offlineReason };
+  }
+
+  // Whether a device has the team open right now (#110): only then may no other device join it.
+  isTeamConnected(eventId: string, teamId: string) {
+    return this.eventConnections.get(eventId)?.teams.has(teamId) ?? false;
   }
 
   private publishTeamConnection(eventId: string, id: string, number: number, status: TeamConnectionStatus) {
-    const lastSeenAt = this.teamLastSeen.get(eventId)?.get(id) ?? null;
-
     this.server?.publish(
       `${eventId}:hosts`,
       encode({
         type: 'TEAM_STATUS',
-        teams: [
-          { id, number, status, lastSeenAt, awaySince: null, leftPage: this.teamsLeftPage.has(`${eventId}:${id}`) }
-        ]
+        teams: [{ id, number, awaySince: null, ...this.teamConnection(eventId, id), status }]
       })
     );
   }
@@ -1020,9 +1026,7 @@ export class WebSocketServer {
       name: team.name,
       languageCode: team.language_code,
       joinCode: team.join_code,
-      hasDevice: team.has_device,
       ...this.teamConnection(connection.eventId, team.id),
-      leftPage: this.teamsLeftPage.has(`${connection.eventId}:${team.id}`),
       awaySince: connection.awaySince.get(team.id) ?? null
     };
   }
@@ -1287,51 +1291,27 @@ export class WebSocketServer {
     this.sendActiveItem(ws, connection);
   }
 
-  // Frees the team for another device (#44): the device that held it is told and disconnected.
-  private async handleRELEASE_TEAM_DEVICE(connection: EventConnection, teamId: string): Promise<MessageResult | void> {
-    if (!(await this.releaseDevice(connection.eventId, teamId))) {
+  // The host disconnects a team's device (#110).
+  private async handleDISCONNECT_TEAM(connection: EventConnection, teamId: string): Promise<MessageResult | void> {
+    if (!(await this.disconnectTeam(connection.eventId, teamId))) {
       return refused('That team isn’t in this event.');
     }
   }
 
-  // Frees the team for another device: its device's token stops working and its socket, if any, closes (#44).
-  // Also used by the admin and teams pages (#57), so the event needn't be open. False when the event has no such team.
-  async releaseDevice(eventId: string, teamId: string): Promise<boolean> {
-    if (!(await releaseTeamDevice(eventId, teamId))) {
+  // Closes the team's socket, if it's open, with its own close code (#110): its page goes back to the join screen
+  // and doesn't reconnect on its own. Any device may then join with the team's code, that one too. Also used by the
+  // admin page (#57), so the event needn't be open. False when the event has no such team.
+  async disconnectTeam(eventId: string, teamId: string): Promise<boolean> {
+    if (!(await getTeam(eventId, teamId))) {
       return false;
     }
 
     const teamWs = this.eventConnections.get(eventId)?.teams.get(teamId);
 
     if (teamWs) {
-      teamWs.send(
-        encode({
-          type: 'CONNECTION_ERROR',
-          code: 'RELEASED',
-          message: 'This device was released from the team. To join again, use your team’s code.'
-        })
-      );
-      teamWs.data.released = true;
-      teamWs.close();
-    } else {
-      // Already disconnected: it won't be back on that device, so it's offline now rather than reconnecting.
-      const key = `${eventId}:${teamId}`;
-
-      this.teamsLeftPage.delete(key);
-
-      if (this.clearOfflineTimer(key)) {
-        const team = await getTeam(eventId, teamId);
-
-        if (team) {
-          this.publishTeamConnection(eventId, teamId, team.number, 'offline');
-        }
-      }
+      teamWs.data.disconnected = true;
+      teamWs.close(TEAM_DISCONNECTED_CLOSE_CODE, 'Disconnected by the host');
     }
-
-    this.server?.publish(
-      `${eventId}:hosts`,
-      encode({ type: 'TEAM_STATUS', teams: [{ id: teamId, hasDevice: false }] })
-    );
 
     return true;
   }
@@ -1347,7 +1327,7 @@ export class WebSocketServer {
 
     console.log('Resetting event connection:', eventId);
     this.clearTimer(connection);
-    // Their sockets close after the event is gone, so mark the teams as reconnecting here.
+    // Their sockets close after the event is gone, so mark the teams as offline here.
     [...connection.teams.values()].forEach((ws) => this.teamDisconnected(connection, ws));
     this.eventConnections.delete(eventId);
 
@@ -1478,29 +1458,42 @@ export class WebSocketServer {
     );
   }
 
-  // An absence ended (sent again after a reconnect until the server answers, #50): the time beyond the grace period
-  // is added to the team's total while the run is in progress. The team is told what counted.
+  // The team's page is back (#97): its absence ends. Ignored when none is open (e.g. it ended when the socket closed).
   private async handleAWAY_END(
     ws: ServerWebSocket<TeamWebsocketData>,
     connection: EventConnection,
-    startedAt: number,
-    endedAt: number
+    at: number
   ): Promise<MessageResult | void> {
     const { id } = ws.data;
-    const { awayDetection, awayGracePeriod } = connection.run.settings;
-    const update: TeamStatusUpdate = { id };
+    const startedAt = connection.awaySince.get(id);
 
-    if (connection.awaySince.delete(id)) {
-      update.awaySince = null;
+    if (startedAt === undefined) {
+      return;
     }
 
+    connection.awaySince.delete(id);
+    await this.endAbsence(connection, id, startedAt, Math.min(at, Date.now()), ws);
+  }
+
+  // Ends a team's absence (#97): hosts see it's back, and the time beyond the grace period is added to its total while
+  // the run is in progress. Its page, if still open, is told what counted.
+  private async endAbsence(
+    connection: EventConnection,
+    id: string,
+    startedAt: number,
+    endedAt: number,
+    ws?: ServerWebSocket<TeamWebsocketData>
+  ): Promise<void> {
+    const { awayDetection, awayGracePeriod } = connection.run.settings;
+    const update: TeamStatusUpdate = { id, awaySince: null };
+
     if (awayDetection && connection.run.status === 'in_progress') {
-      const end = Math.min(endedAt, Date.now());
-      const recorded = await recordAbsence(id, Math.min(startedAt, end), end, awayGracePeriod);
+      const end = Math.max(startedAt, endedAt);
+      const recorded = await recordAbsence(id, startedAt, end, awayGracePeriod);
 
       if (recorded.absence) {
         update.awayMs = recorded.awayMs;
-        ws.send(encode({ type: 'AWAY_TOTAL', awayMs: recorded.awayMs, absence: recorded.absence }));
+        ws?.send(encode({ type: 'AWAY_TOTAL', awayMs: recorded.awayMs, absence: recorded.absence }));
 
         // The Results page shows each team's time away.
         if (recorded.absence.countedMs > 0) {
@@ -1509,9 +1502,7 @@ export class WebSocketServer {
       }
     }
 
-    if (Object.keys(update).length > 1) {
-      this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'TEAM_STATUS', teams: [update] }));
-    }
+    this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'TEAM_STATUS', teams: [update] }));
   }
 
   // The host sets a team's time away back to 0 (#97, e.g. after a technical problem); its page shows it too.

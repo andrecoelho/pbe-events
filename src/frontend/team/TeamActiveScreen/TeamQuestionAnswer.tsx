@@ -1,5 +1,6 @@
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
+import { SaveIndicator } from '@/frontend/team/TeamActiveScreen/SaveIndicator';
 import { useTeamValt } from '@/frontend/team/teamValt';
 import type { ActiveItem } from '@/types';
 import logo from '@/assets/PBE-logo_600px.png';
@@ -29,7 +30,10 @@ export const TeamQuestionAnswer = () => {
     <div className='absolute inset-0 flex flex-col text-base-100 gap-8 px-10'>
       <div className='flex items-center gap-10 mt-10'>
         <img src={logo} className='h-28' />
-        <h1 className='text-5xl uppercase text-center font-serif'>Question #{activeItem.number}</h1>
+        <div className='flex flex-col items-start gap-2'>
+          <h1 className='text-5xl uppercase text-center font-serif'>Question #{activeItem.number}</h1>
+          <SaveIndicator />
+        </div>
       </div>
       <h2 className='border-b border-accent pb-4 flex justify-between'>
         <span className='text-4xl font-serif font-semibold '>Answer:</span>

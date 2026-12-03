@@ -24,7 +24,9 @@ import type {
   RunPause,
   RunQuestion,
   RunSlide,
-  ServerMessage
+  ServerMessage,
+  TeamConnectionStatus,
+  TeamOfflineReason
 } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
@@ -33,19 +35,18 @@ export interface TeamStatus {
   id: string;
   number: number;
   name: string;
-  // Reconnecting: its connection dropped recently and its page is retrying (#48).
-  status: 'offline' | 'reconnecting' | 'connected';
+  // Online while a device has it open, else offline (#110).
+  status: TeamConnectionStatus;
   // When the team was last connected (server time, ms), or null if not since the server started.
   lastSeenAt?: number | null;
   languageCode: string | null;
-  // The code the team joins with (#44), and whether a device has joined with it.
+  // The code the team joins with (#44).
   joinCode: string;
-  hasDevice: boolean;
   // Away detection (#97): since when its page is away (server time, ms), or null; its counted time away (ms).
   awaySince?: number | null;
   awayMs?: number;
-  // Not connected because its page went away (closed, reloaded, navigated elsewhere), not a dropped connection.
-  leftPage?: boolean;
+  // While offline, why (#110); null when no device has connected since the server started.
+  offlineReason?: TeamOfflineReason | null;
 }
 
 export type Question = RunQuestion;
@@ -483,9 +484,9 @@ export class RunValt {
     return result;
   };
 
-  // Frees the team for another device; the device that held it is disconnected (#44).
-  releaseTeamDevice = async (teamId: string) => {
-    return await this.send({ type: 'RELEASE_TEAM_DEVICE', teamId });
+  // Disconnects the team's device (#110): its page goes back to the join screen; any device may join again.
+  disconnectTeam = async (teamId: string) => {
+    return await this.send({ type: 'DISCONNECT_TEAM', teamId });
   };
 
   // Gives the team a new join code; the old code and link stop working (#44).

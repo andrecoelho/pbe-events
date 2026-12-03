@@ -4,8 +4,8 @@ How a team's device connects to a live event, when it counts as online or offlin
 the team and the host see when the connection is slow or gone. The live protocol itself is in
 `WEBSOCKET_ARCHITECTURE.md`.
 
-Status: decided Dec 2, 2026; being built in #110. Until then the code still works as `WEBSOCKET_ARCHITECTURE.md`
-describes (the lasting device lock, the 2-minute reconnecting state).
+Status: decided Dec 2, 2026; built in #110. Scenario 5 (iPad backgrounded or locked) is still to be measured on a
+real iPad.
 
 ## The rule
 

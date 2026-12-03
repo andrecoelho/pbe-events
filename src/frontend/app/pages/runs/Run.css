@@ -10,10 +10,6 @@
     @apply from-slate-500 via-gray-700 to-slate-900 opacity-75;
   }
 
-  .team-badge--reconnecting {
-    @apply from-amber-400 via-orange-400 to-amber-600 animate-pulse;
-  }
-
   .team-badge--connected {
     @apply from-green-500 via-emerald-500 to-teal-600;
   }
@@ -26,20 +22,50 @@
     @apply absolute -top-1 -right-1 rounded-full bg-error text-base-100 shadow-md border border-base-100;
   }
 
+  /* Why an offline team went offline (#110): top-left, opposite the answer badge. */
+  .team-badge-offline-reason {
+    @apply absolute -top-1 -left-1 rounded-full p-0.5 shadow-md border border-base-100;
+  }
+
+  .team-badge-offline-reason--left_page {
+    @apply bg-info text-info-content;
+  }
+
+  .team-badge-offline-reason--dropped {
+    @apply bg-accent text-accent-content;
+  }
+
+  /* Not the theme's secondary: it's red, like No answer. */
+  .team-badge-offline-reason--disconnected {
+    @apply bg-violet-600 text-white;
+  }
+
+  /* Built like the other badges: a circle with a thin white border. The solid face draws its own circle at 81% of the
+     icon, so the icon is scaled up to fill the badge; the white background shows through its eyes and mouth. */
   .team-badge-challenged {
-    @apply absolute -bottom-1 -right-1 rounded-full bg-base-100 text-error shadow-md border-base-100;
+    @apply absolute -bottom-1 -right-1 rounded-full bg-base-100 text-error shadow-md border border-base-100 overflow-hidden;
   }
 
-  /* The legend's badges: a reconnecting example keeps its color but doesn't pulse, so nothing looks like it's happening. */
+  .team-badge-challenged svg {
+    @apply scale-[1.23];
+  }
+
+  /* The legend's badges. */
   .team-badge--sm {
-    @apply size-8 text-sm rounded-lg ring-offset-1 animate-none;
+    @apply size-8 text-sm rounded-lg ring-offset-1;
   }
 
-  .team-badge--sm + .team-badge-check {
-    @apply size-3.5 -top-1 -right-1;
+  /* The legend's badges (#110): just the icon, twice the legend's text, not on a team box. */
+  .legend-icon {
+    @apply static size-6 p-1 shadow-none flex items-center justify-center;
   }
 
-  .team-badge--sm + .team-badge-no-answer {
-    @apply size-3.5 -top-1 -right-1;
+  /* The face is its own circle: no padding, so it's as big as the others. */
+  .legend-icon.team-badge-challenged {
+    @apply p-0;
+  }
+
+  .legend-icon svg {
+    @apply size-full;
   }
 }

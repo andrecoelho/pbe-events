@@ -159,21 +159,11 @@ export async function getTeamByDeviceToken(token: string) {
   return rows[0] ?? null;
 }
 
-// Gives the team to the device holding this token, only if no device holds it yet. Returns whether it did.
+// Gives the team to the device holding this token (#110): the device that held it before loses it. The caller
+// checks that the team isn't connected. Returns false when there's no such team.
 export async function claimTeamDevice(teamId: string, token: string) {
   const rows = await sql`
-    UPDATE teams SET device_token_hash = ${hashDeviceToken(token)}
-    WHERE id = ${teamId} AND device_token_hash IS NULL
-    RETURNING id
-  `;
-
-  return rows.length > 0;
-}
-
-// Frees the team for another device. Returns false when the event has no such team.
-export async function releaseTeamDevice(eventId: string, teamId: string) {
-  const rows = await sql`
-    UPDATE teams SET device_token_hash = NULL WHERE id = ${teamId} AND event_id = ${eventId} RETURNING id
+    UPDATE teams SET device_token_hash = ${hashDeviceToken(token)} WHERE id = ${teamId} RETURNING id
   `;
 
   return rows.length > 0;

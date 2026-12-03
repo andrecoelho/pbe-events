@@ -1,12 +1,13 @@
-// Teams in a live run (#78): joining with a code, one device per team, releasing a device, new codes, reconnecting
-// with the device's token and answers resent after a reconnect (#44, #48, #49, #50, #30). See liveRun.db.test.ts.
+// Teams in a live run (#78): joining with a code, a device holding its team only while connected, offline reasons,
+// the host disconnecting a device, new codes, reconnecting with the device's token and answers resent after a
+// reconnect (#44, #49, #50, #30, #110). See liveRun.db.test.ts.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
 import { joinTeam, LiveClient } from '@/server/testing/liveClient';
 import { isItem, openLiveRun, type LiveRun, type LiveRunOptions } from '@/server/testing/liveRun';
 import { startTestServer, type TestServer } from '@/server/testing/testServer';
-import { TEAM_REPLACED_CLOSE_CODE } from '@/types';
+import { TEAM_DISCONNECTED_CLOSE_CODE, TEAM_REPLACED_CLOSE_CODE, type TeamStatusUpdate } from '@/types';
 
 describe.skipIf(!hasLocalDatabase)('live run: teams', () => {
   let server: TestServer;
@@ -27,7 +28,13 @@ describe.skipIf(!hasLocalDatabase)('live run: teams', () => {
 
   const open = async (options: LiveRunOptions = {}) => (run = await openLiveRun(server.url, options));
 
-  test('a team joins with its code; a second device is refused, the same device may join again', async () => {
+  // A TEAM_STATUS that updates the team with these fields.
+  const teamUpdate = (id: string, fields: Partial<TeamStatusUpdate>) => (m: { teams: TeamStatusUpdate[] }) =>
+    m.teams.some(
+      (t) => t.id === id && Object.entries(fields).every(([key, value]) => t[key as keyof TeamStatusUpdate] === value)
+    );
+
+  test('a team joins with its code; the same device may join again', async () => {
     const { event } = await open({ teams: 0 });
     const team = event.teams[0]!;
 
@@ -38,58 +45,99 @@ describe.skipIf(!hasLocalDatabase)('live run: teams', () => {
     expect(first.data).toEqual({ event: { name: event.name }, team: { number: 1, name: 'Eagles' } });
     expect(first.cookie).toMatch(/^teamToken=/);
 
-    const second = await joinTeam(server.url, team.joinCode);
-    expect(second.status).toBe(409);
-    expect(second.data.error).toBe('Team 1 is already connected on another device. Ask the host to release it.');
-
     const again = await joinTeam(server.url, team.joinCode, first.cookie!);
     expect(again.status).toBe(200);
 
     expect((await joinTeam(server.url, 'ZZZZZZ')).status).toBe(404);
   });
 
-  test('the host releases a device: it is disconnected, its token stops working, and another device can join', async () => {
+  test('a device holds its team only while connected: another device is refused, then takes the team over', async () => {
     const { host, teams, event, teamCookies } = await open({ teams: 1 });
     const team = event.teams[0]!;
 
-    await host.ok({ type: 'RELEASE_TEAM_DEVICE', teamId: team.id });
+    // Connected: refused.
+    const refused = await joinTeam(server.url, team.joinCode);
+    expect(refused.status).toBe(409);
+    expect(refused.data.error).toBe(
+      'Team 1 is connected on another device. Close it there first, or ask the host to disconnect it.'
+    );
 
-    expect(await teams[0]!.waitFor('CONNECTION_ERROR')).toMatchObject({ code: 'RELEASED' });
+    // Its connection closes: the lock is gone, and another device takes the team.
+    teams[0]!.close(1001);
     await teams[0]!.closed;
-    await host.waitFor('TEAM_STATUS', (m) => m.teams.some((t) => t.id === team.id && t.hasDevice === false));
-    // Released, so it shows offline at once rather than reconnecting.
-    await host.waitFor('TEAM_STATUS', (m) => m.teams.some((t) => t.id === team.id && t.status === 'offline'));
+    await host.waitFor('TEAM_STATUS', teamUpdate(team.id, { status: 'offline' }));
 
+    const other = await joinTeam(server.url, team.joinCode);
+    expect(other.status).toBe(200);
+    expect(other.cookie).not.toBe(teamCookies[0]);
+
+    // The first device comes back: its token no longer works, and it's told why.
     const old = await LiveClient.connect(server.url, 'team', { cookie: teamCookies[0] });
-    expect(await old.waitFor('CONNECTION_ERROR')).toMatchObject({ code: 'NOT_JOINED' });
+    expect(await old.waitFor('CONNECTION_ERROR')).toMatchObject({ code: 'TAKEN_OVER' });
     old.close();
 
-    const replacement = await joinTeam(server.url, team.joinCode);
-    expect(replacement.status).toBe(200);
-    expect(replacement.cookie).not.toBe(teamCookies[0]);
+    // The new device connects; now the first is refused.
+    const taken = await LiveClient.connect(server.url, 'team', { cookie: other.cookie! });
+    expect((await taken.waitFor('TEAM_INFO')).team.id).toBe(team.id);
+    await host.waitFor('TEAM_STATUS', teamUpdate(team.id, { status: 'connected' }));
+    expect((await joinTeam(server.url, team.joinCode, teamCookies[0])).status).toBe(409);
+    taken.close();
   });
 
-  test('a team whose page went away (close code 1001) shows as having left the page, until it is back', async () => {
+  test('an offline team shows why: it left the page (1001) or its connection dropped; online again, no reason', async () => {
     const { host, teams, event, reconnectTeam } = await open({ teams: 2 });
     const [eagles, lions] = event.teams;
-    const status = (id: string) => (m: { teams: { id: string; status?: string }[] }) =>
-      m.teams.some((t) => t.id === id && t.status === 'reconnecting');
+
+    // Before anything happened: online, no reason.
+    const online = await host.waitFor('TEAM_STATUS', teamUpdate(eagles!.id, { status: 'connected' }));
+    expect(online.teams.find((t) => t.id === eagles!.id)).toMatchObject({ offlineReason: null });
 
     // Closed, reloaded or navigated away: the page says it's going away.
     teams[0]!.close(1001);
-    expect((await host.waitFor('TEAM_STATUS', status(eagles!.id))).teams[0]).toMatchObject({ leftPage: true });
+    await host.waitFor('TEAM_STATUS', teamUpdate(eagles!.id, { status: 'offline', offlineReason: 'left_page' }));
 
-    // A dropped connection says nothing of the kind.
+    // A connection that ends with no code (the page closing a socket that looked broken, 1005) dropped.
     teams[1]!.close();
-    expect((await host.waitFor('TEAM_STATUS', status(lions!.id))).teams[0]).toMatchObject({ leftPage: false });
+    await host.waitFor('TEAM_STATUS', teamUpdate(lions!.id, { status: 'offline', offlineReason: 'dropped' }));
 
-    // Back: no longer.
+    // A new host screen gets the reasons too.
+    const otherHost = await LiveClient.connect(server.url, 'host', { eventId: event.id, cookie: run!.owner.cookie });
+    const statuses = (await otherHost.waitFor('TEAM_STATUS')).teams;
+    expect(statuses.find((t) => t.id === eagles!.id)).toMatchObject({ status: 'offline', offlineReason: 'left_page' });
+    expect(statuses.find((t) => t.id === lions!.id)).toMatchObject({ status: 'offline', offlineReason: 'dropped' });
+    otherHost.close();
+
+    // Back: no reason.
     host.mark();
     await reconnectTeam(1);
-    const back = await host.waitFor('TEAM_STATUS', (m) =>
-      m.teams.some((t) => t.id === eagles!.id && t.status === 'connected')
-    );
-    expect(back.teams[0]).toMatchObject({ leftPage: false });
+    await host.waitFor('TEAM_STATUS', teamUpdate(eagles!.id, { status: 'connected', offlineReason: null }));
+  });
+
+  test('the host disconnects a device (4005): offline, disconnected by the host; any device may join again', async () => {
+    const { host, teams, event, teamCookies } = await open({ teams: 2 });
+    const team = event.teams[0]!;
+
+    await host.ok({ type: 'DISCONNECT_TEAM', teamId: team.id });
+    expect((await teams[0]!.closed).code).toBe(TEAM_DISCONNECTED_CLOSE_CODE);
+    await host.waitFor('TEAM_STATUS', teamUpdate(team.id, { status: 'offline', offlineReason: 'disconnected' }));
+
+    // The other team is untouched.
+    await teams[1]!.sync();
+
+    // The same device joins again with the code (the page's Join again button) and connects.
+    expect((await joinTeam(server.url, team.joinCode, teamCookies[0])).status).toBe(200);
+    const back = await LiveClient.connect(server.url, 'team', { cookie: teamCookies[0] });
+    expect((await back.waitFor('TEAM_INFO')).team.id).toBe(team.id);
+    await host.waitFor('TEAM_STATUS', teamUpdate(team.id, { status: 'connected', offlineReason: null }));
+
+    // Disconnected again, another device may take it instead.
+    await host.ok({ type: 'DISCONNECT_TEAM', teamId: team.id });
+    await back.closed;
+    expect((await joinTeam(server.url, team.joinCode)).status).toBe(200);
+
+    // A team that isn't connected: nothing to do. One that isn't in the event: refused.
+    expect((await host.send({ type: 'DISCONNECT_TEAM', teamId: team.id })).ok).toBe(true);
+    expect((await host.send({ type: 'DISCONNECT_TEAM', teamId: 'not-a-team' })).ok).toBe(false);
   });
 
   test('a new join code replaces the old one; the joined device stays connected', async () => {
@@ -109,7 +157,7 @@ describe.skipIf(!hasLocalDatabase)('live run: teams', () => {
     expect((await teams[0]!.send({ type: 'SUBMIT_ANSWER', answer: 'Ten days' })).ok).toBe(true);
   });
 
-  test('a dropped team shows as reconnecting, and its device reconnects with its token and sees its answer', async () => {
+  test('a dropped team shows as offline, and its device reconnects with its token and sees its answer', async () => {
     const { host, teams, event, openQuestion, reconnectTeam } = await open({ teams: 1 });
     const team = event.teams[0]!;
 
@@ -118,7 +166,7 @@ describe.skipIf(!hasLocalDatabase)('live run: teams', () => {
 
     host.mark();
     teams[0]!.close();
-    await host.waitFor('TEAM_STATUS', (m) => m.teams.some((t) => t.id === team.id && t.status === 'reconnecting'));
+    await host.waitFor('TEAM_STATUS', teamUpdate(team.id, { status: 'offline', offlineReason: 'dropped' }));
 
     const back = await reconnectTeam(1);
     await host.waitFor('TEAM_STATUS', (m) => m.teams.some((t) => t.id === team.id && t.status === 'connected'));

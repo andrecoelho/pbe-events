@@ -6,15 +6,6 @@ import {
   type MessageResult,
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
-import {
-  clearAbsences,
-  endOpenAbsence,
-  readAbsences,
-  removeUnsentAbsence,
-  saveOpenAbsence,
-  type OpenAbsence,
-  type UnsentAbsence
-} from '@/frontend/team/awayStorage';
 import { serverNow } from '@/frontend/utils/serverClock';
 import type { ActiveItem, ServerMessage, TeamClientMessage } from '@/types';
 import { createContext, useContext } from 'react';
@@ -32,7 +23,7 @@ interface TeamStore {
     languageCode: string | null;
   };
   errorMessage?: string;
-  // RELEASED when the host released this device from the team.
+  // TAKEN_OVER when another device has taken the team since this one joined (#110).
   errorCode?: string;
   activeItem: ActiveItem | null;
   answer: string | null;
@@ -47,13 +38,17 @@ interface TeamStore {
   // Away detection (#97): whether it's on, its grace period (seconds), the team's counted time away (ms), and the
   // last absence that counted, shown once the page is back until dismissed.
   away: { enabled: boolean; gracePeriod: number; awayMs: number };
+  // Whether the server has the team's latest answer to the open question (#110); null while there's nothing to show.
+  save: SaveStatus | null;
 }
 
-// An open absence ends now (#97). Measured on this device's clock from when it started, since a page that just loaded
-// hasn't measured its offset from the server yet.
-function endAbsence(open: OpenAbsence): UnsentAbsence {
-  return { startedAt: open.startedAt, endedAt: open.startedAt + Math.max(Date.now() - open.deviceStartedAt, 0) };
-}
+// The save indicator (#110): saved (the latest answer is confirmed), saving (the latest isn't confirmed 2 s after the
+// change), not saved (the question closed, or the server refused, with no answer of theirs saved), last change not
+// saved (the same, with an earlier answer saved).
+export type SaveStatus = 'saved' | 'saving' | 'not_saved' | 'last_change_not_saved';
+
+// Under this long an unconfirmed answer leaves the indicator as it was, so a quick save never flickers.
+const SAVING_AFTER_MS = 2000;
 
 // Away (#97): the page's tab is hidden or its window isn't focused (closing a laptop or locking an iPad hides it).
 function isPageAway() {
@@ -76,13 +71,19 @@ function answerCleared(previous: ActiveItem | null, next: ActiveItem | null, tea
 export class TeamValt {
   store: TeamStore;
   private ws: WebSocketManager<TeamClientMessage> | null = null;
-  // The current absence, or null while the page is here. Also kept on the device (awayStorage), with absences not
-  // sent yet, so a reload or a closed tab doesn't lose them.
-  private absence: OpenAbsence | null = null;
-  // Absences kept on the device by an earlier page are sent once, when away detection's settings first arrive.
-  private restoredAbsences = false;
-  // The page went away while disconnected: that absence doesn't count, even if the connection comes back meanwhile.
-  private leftWhileOffline = false;
+  // Away detection (#97): an absence is open on the server for this connection. Counted only while connected (#110):
+  // the server ends it when the socket closes, so a new connection starts a new one if the page is still away.
+  private awayOpen = false;
+  // The save indicator's question (#110): its latest answer, the one the server last confirmed, and when it changed.
+  private saving: {
+    questionId: string;
+    latest: string | null;
+    confirmed: string | null;
+    changedAt: number;
+    refused: boolean;
+    closed: boolean;
+  } | null = null;
+  private savingTimer: number | null = null;
 
   constructor() {
     this.store = proxy({
@@ -92,17 +93,17 @@ export class TeamValt {
       runStatus: 'not_started',
       pause: { message: DEFAULT_PAUSE_MESSAGE, endsAt: null, pausedMs: null, replaced: false },
       connectionState: 'init',
-      away: { enabled: false, gracePeriod: 0, awayMs: 0 }
+      away: { enabled: false, gracePeriod: 0, awayMs: 0 },
+      save: null
     });
   }
 
-  // The page measures each absence itself, in server time (#97), so it's counted even when sent after a reconnect.
-  // A page that's closing (a reload, a search typed in its address bar, its tab closed) is leaving too: some browsers
-  // don't report it hidden first.
+  // Away detection (#97). The page's focus and visibility; a closing page (pagehide) isn't an absence (#110): its
+  // socket closes, which ends any open one.
   private watchAway = () => {
     document.addEventListener('visibilitychange', this.checkAway);
 
-    for (const type of ['pagehide', 'pageshow', 'focus', 'blur']) {
+    for (const type of ['pageshow', 'focus', 'blur']) {
       window.addEventListener(type, this.checkAway);
     }
   };
@@ -110,87 +111,26 @@ export class TeamValt {
   private unwatchAway = () => {
     document.removeEventListener('visibilitychange', this.checkAway);
 
-    for (const type of ['pagehide', 'pageshow', 'focus', 'blur']) {
+    for (const type of ['pageshow', 'focus', 'blur']) {
       window.removeEventListener(type, this.checkAway);
     }
   };
 
-  // An absence counts only if the page was connected when it went away (#97): a team whose network is down can't
-  // look anything up, and is likely checking its Wi-Fi settings. Decided at that moment, which every device's page
-  // sees, so it's the same everywhere: one that started connected counts whole, even if the connection then drops
-  // (iOS often drops a hidden tab's, and a frozen iPad page couldn't see when); one that started offline never counts.
-  checkAway = (event?: Event) => {
-    const away = this.store.away.enabled && (event?.type === 'pagehide' || isPageAway());
-    const teamId = this.store.team?.id;
+  // Away counts only while connected (#110): the page reports going away and coming back while its socket is open,
+  // and the server ends an absence itself when the socket closes. Nothing is kept on the device.
+  checkAway = () => {
+    const away = this.store.away.enabled && isPageAway();
 
-    if (!away) {
-      this.leftWhileOffline = false;
-    }
-
-    if (away && !this.absence && !this.leftWhileOffline && teamId) {
-      if (this.store.connectionState !== 'connected') {
-        this.leftWhileOffline = true;
-        return;
-      }
-
-      this.absence = { startedAt: Math.round(serverNow()), deviceStartedAt: Date.now() };
-      saveOpenAbsence(teamId, this.absence);
-      // The Run page shows it at once; the absence itself is sent when it ends.
-      void this.ws?.sendMessage({ type: 'AWAY_START', at: this.absence.startedAt });
-    } else if (!away && this.absence && teamId) {
-      const open = this.absence;
-
-      this.absence = null;
-
-      // Turned off while away: the absence doesn't count.
-      if (this.store.away.enabled) {
-        this.sendAbsence(teamId, endAbsence(open));
-      } else {
-        clearAbsences(teamId);
-      }
+    if (away && !this.awayOpen && this.store.connectionState === 'connected') {
+      this.awayOpen = true;
+      // The Run page shows it at once.
+      void this.ws?.sendMessage({ type: 'AWAY_START', at: Math.round(serverNow()) });
+    } else if (!away && this.awayOpen) {
+      // Sent if the socket is still open (it may be, while the browser says it's offline).
+      this.awayOpen = false;
+      void this.ws?.sendMessage({ type: 'AWAY_END', at: Math.round(serverNow()) });
     }
   };
-
-  // Queued like answers (#50): sent once the connection is back, until the server answers. Kept on the device until
-  // then.
-  private sendAbsence(teamId: string, absence: UnsentAbsence) {
-    endOpenAbsence(teamId, absence);
-
-    void this.ws
-      ?.sendMessage({ type: 'AWAY_END', ...absence }, { queueKey: `away:${absence.startedAt}` })
-      .then(() => removeUnsentAbsence(teamId, absence.startedAt));
-  }
-
-  // What an earlier page of this team left on the device (#97): absences it couldn't send, and one still open when it
-  // went away (reloaded, navigated away, closed). The team is back now unless this page is away too, in which case the
-  // absence goes on.
-  private restoreAbsences() {
-    const teamId = this.store.team?.id;
-
-    if (this.restoredAbsences || !teamId) {
-      return;
-    }
-
-    this.restoredAbsences = true;
-
-    if (!this.store.away.enabled) {
-      clearAbsences(teamId);
-      return;
-    }
-
-    const { open, unsent } = readAbsences(teamId);
-
-    unsent.forEach((absence) => this.sendAbsence(teamId, absence));
-
-    if (open && !this.absence) {
-      if (isPageAway()) {
-        this.absence = open;
-        void this.ws?.sendMessage({ type: 'AWAY_START', at: open.startedAt });
-      } else {
-        this.sendAbsence(teamId, endAbsence(open));
-      }
-    }
-  }
 
   connect = () => {
     this.store.errorMessage = undefined;
@@ -213,6 +153,7 @@ export class TeamValt {
 
   cleanup = () => {
     this.unwatchAway();
+    this.clearSavingTimer();
     this.ws?.destroy();
     this.ws = null;
   };
@@ -220,12 +161,17 @@ export class TeamValt {
   onStatusChange = (status: WebSocketStatus) => {
     this.store.connectionState = status;
 
-    // Still away after a reconnect (e.g. the page came back hidden): the Run page shows it again.
-    if (status === 'connected' && this.absence) {
-      void this.ws?.sendMessage({ type: 'AWAY_START', at: this.absence.startedAt });
+    // The socket is gone: the server ended any absence when it closed. Still away once connected, a new one starts.
+    // (The browser's offline signal alone leaves the socket open.)
+    if (status === 'connecting' || status === 'error' || status === 'disconnected' || status === 'replaced') {
+      this.awayOpen = false;
     }
 
-    if (status === 'error') {
+    if (status === 'connected') {
+      this.checkAway();
+    }
+
+    if (status === 'error' || status === 'disconnected') {
       this.cleanup();
     }
   };
@@ -235,7 +181,7 @@ export class TeamValt {
       case 'CONNECTION_ERROR':
         this.cleanup();
 
-        // This device hasn't joined a team (or its token is gone): join with the code.
+        // This device hasn't joined a team: join with the code (the join page fills in a remembered one).
         if (message.code === 'NOT_JOINED') {
           window.location.replace('/join');
           return;
@@ -277,6 +223,7 @@ export class TeamValt {
           }
         }
 
+        this.trackSavedAnswer(message.activeItem);
         break;
       case 'LANGUAGES':
         this.store.languages = message.languages;
@@ -284,7 +231,6 @@ export class TeamValt {
       case 'AWAY_SETTINGS':
         this.store.away.enabled = message.enabled;
         this.store.away.gracePeriod = message.gracePeriod;
-        this.restoreAbsences();
         this.checkAway();
         break;
       case 'AWAY_TOTAL':
@@ -302,11 +248,113 @@ export class TeamValt {
       return NOT_CONNECTED;
     }
 
-    return await this.ws.sendMessage(
+    const value = String(answer);
+
+    this.answerChanged(activeItem.id, value);
+
+    const result = await this.ws.sendMessage(
       { type: 'SUBMIT_ANSWER', questionId: activeItem.id, answer },
       { queueKey: `answer:${activeItem.id}` }
     );
+
+    this.answerResult(activeItem.id, value, result);
+
+    return result;
   };
+
+  // The save indicator (#110) ----------------------------------------------------------------------------------------
+
+  // The server's view of the team's answer, from ACTIVE_ITEM (on every change, every few seconds while the timer runs,
+  // and after a reconnect).
+  private trackSavedAnswer(activeItem: ActiveItem | null) {
+    const teamId = this.store.team?.id ?? '';
+    const open = activeItem?.type === 'question' && activeItem.phase === 'prompt' ? activeItem : null;
+    const saving = this.saving;
+
+    if (open && saving?.questionId !== open.id) {
+      // A question opened: what the server has is saved.
+      const saved = open.answers[teamId]?.answerText ?? null;
+
+      this.saving = {
+        questionId: open.id,
+        latest: saved,
+        confirmed: saved,
+        changedAt: 0,
+        refused: false,
+        closed: false
+      };
+    } else if (open && saving) {
+      // The same question, open again or still. Nothing waiting: the server's answer is the saved one (it may have
+      // been cleared, #96).
+      saving.closed = false;
+
+      if (saving.latest === saving.confirmed) {
+        const saved = open.answers[teamId]?.answerText ?? null;
+
+        saving.latest = saved;
+        saving.confirmed = saved;
+      }
+    } else if (!open && saving) {
+      // The question closed (or another item is on screen): whatever wasn't confirmed by now isn't saved.
+      saving.closed = true;
+    }
+
+    this.updateSaveStatus();
+  }
+
+  private answerChanged(questionId: string, value: string) {
+    if (this.saving?.questionId !== questionId) {
+      this.saving = { questionId, latest: null, confirmed: null, changedAt: 0, refused: false, closed: false };
+    }
+
+    this.saving.latest = value;
+    this.saving.changedAt = Date.now();
+    this.saving.refused = false;
+    this.clearSavingTimer();
+    this.savingTimer = window.setTimeout(this.updateSaveStatus, SAVING_AFTER_MS);
+    this.updateSaveStatus();
+  }
+
+  // Every caller of a queued answer gets the newest one's result, oldest first, so the newest is confirmed last.
+  private answerResult(questionId: string, value: string, result: MessageResult) {
+    if (this.saving?.questionId !== questionId) {
+      return;
+    }
+
+    if (result.ok) {
+      this.saving.confirmed = value;
+    } else if (result !== NOT_CONNECTED) {
+      this.saving.refused = true;
+    }
+
+    this.updateSaveStatus();
+  }
+
+  private updateSaveStatus = () => {
+    const saving = this.saving;
+
+    if (!saving || saving.latest === null) {
+      this.store.save = null;
+      return;
+    }
+
+    if (saving.latest === saving.confirmed) {
+      // Saved; once the question is closed there's nothing to show.
+      this.store.save = saving.closed ? null : 'saved';
+    } else if (saving.closed || saving.refused) {
+      this.store.save = saving.confirmed === null ? 'not_saved' : 'last_change_not_saved';
+    } else if (Date.now() - saving.changedAt >= SAVING_AFTER_MS) {
+      this.store.save = 'saving';
+    }
+    // Under 2 s it stays as it was.
+  };
+
+  private clearSavingTimer() {
+    if (this.savingTimer) {
+      clearTimeout(this.savingTimer);
+      this.savingTimer = null;
+    }
+  }
 
   submitChallenge = async (challenged: boolean): Promise<MessageResult> => {
     const activeItem = this.store.activeItem;
