@@ -13,7 +13,7 @@ export type TeamResult = {
   languageId: string;
   languageName: string;
   totalPoints: number;
-  percentage: number;
+  // Points as a percentage of the event's max points.
   absPercentage: number;
   // Counted time away (#97, ms).
   awayMs: number;
@@ -21,19 +21,44 @@ export type TeamResult = {
 
 export type ResultsSortKey = 'rank' | 'number' | 'name' | 'language' | 'awayMs';
 
-// Competition ranking (1, 1, 3) by total points among the included teams; excluded teams have none.
-export const rankTeams = (teams: readonly TeamResult[], excludedTeamIds: ReadonlySet<string>) => {
-  const included = teams.filter((team) => !excludedTeamIds.has(team.id)).toSorted(byScore);
+// Competition ranking (1, 1, 3) by total points.
+export const rankTeams = (teams: readonly TeamResult[]) => {
+  const ranked = teams.toSorted(byScore);
   const ranks = new Map<string, number>();
 
-  included.forEach((team, index) => {
-    const previous = included[index - 1];
+  ranked.forEach((team, index) => {
+    const previous = ranked[index - 1];
 
     ranks.set(team.id, previous && previous.totalPoints === team.totalPoints ? ranks.get(previous.id)! : index + 1);
   });
 
-  return { included, ranks };
+  return { ranked, ranks };
 };
+
+// PBE places teams by their percentage of a reference score that counts as 100%: 90% or more is 1st place, 80% or
+// more 2nd, the rest 3rd. The official rules use the event's max points; organizers may pick a lower reference
+// (often a team's score) to be generous, and then a team can be over 100% (still 1st place).
+export type Placement = 'over' | 'first' | 'second' | 'third';
+
+export const FIRST_PLACE_PERCENT = 90;
+export const SECOND_PLACE_PERCENT = 80;
+
+// Compared in whole numbers, so 9 of 10 is exactly 90%.
+export const placementOf = (points: number, referencePoints: number): Placement =>
+  points > referencePoints
+    ? 'over'
+    : points * 100 >= referencePoints * FIRST_PLACE_PERCENT
+      ? 'first'
+      : points * 100 >= referencePoints * SECOND_PLACE_PERCENT
+        ? 'second'
+        : 'third';
+
+// The points that count as 100%: the chosen reference, never above the event's max points.
+export const referencePointsOf = ({ reference, maxPoints }: { reference: number | null; maxPoints: number }) =>
+  reference !== null && reference < maxPoints ? reference : maxPoints;
+
+export const percentOf = (points: number, referencePoints: number) =>
+  referencePoints > 0 ? (points / referencePoints) * 100 : 0;
 
 // Highest score first; ties by team number, so the order is stable as scores change.
 export const byScore = (a: TeamResult, b: TeamResult) => b.totalPoints - a.totalPoints || a.number - b.number;
@@ -45,11 +70,11 @@ export type ResultsStore = {
   maxPoints: number;
   // Questions with answers no person has graded yet (#106): the results are final at 0.
   questionsBeingGraded: number;
-  highestPoints: number;
+  // The points that count as 100% for placement; null is the event's max points (the official rule).
+  reference: number | null;
   // Show each team's time away (#97): away detection is on, or a team has some.
   showAway: boolean;
   teams: TeamResult[];
-  excludedTeamIds: Set<string>;
   // Connected for live updates.
   live: boolean;
   sortKey: ResultsSortKey;
@@ -67,10 +92,9 @@ export class ResultsValt {
       eventName: '',
       maxPoints: 0,
       questionsBeingGraded: 0,
-      highestPoints: 0,
+      reference: null,
       showAway: false,
       teams: [],
-      excludedTeamIds: new Set(),
       live: false,
       sortKey: 'rank',
       sortDescending: false
@@ -93,14 +117,14 @@ export class ResultsValt {
     return { ok: true } as const;
   }
 
-  // Loads the totals; a reload keeps the excluded teams and doesn't show the loading state.
+  // Loads the totals; a reload keeps the 100% reference and doesn't show the loading state.
   private async load(): Promise<Outcome> {
     const result = await api<{
       eventName: string;
       maxPoints: number | string;
       questionsBeingGraded: number;
       awayDetection: boolean;
-      teams: (Omit<TeamResult, 'totalPoints' | 'percentage' | 'absPercentage'> & { totalPoints: number | string })[];
+      teams: (Omit<TeamResult, 'totalPoints' | 'absPercentage'> & { totalPoints: number | string })[];
     }>(`/api/events/${this.store.eventId}/results`);
 
     if (!result.ok) {
@@ -115,11 +139,9 @@ export class ResultsValt {
     this.store.teams = response.teams.map((team) => ({
       ...team,
       totalPoints: Number(team.totalPoints),
-      absPercentage: this.store.maxPoints > 0 ? (Number(team.totalPoints) / this.store.maxPoints) * 100 : 0,
-      percentage: 0
+      absPercentage: percentOf(Number(team.totalPoints), this.store.maxPoints)
     }));
     this.store.showAway = response.awayDetection || this.store.teams.some((team) => team.awayMs > 0);
-    this.applyHighest();
 
     return { ok: true };
   }
@@ -170,31 +192,21 @@ export class ResultsValt {
     }
   }
 
-  excludeTeam(teamId: string) {
-    if (this.store.excludedTeamIds.has(teamId)) {
-      this.store.excludedTeamIds.delete(teamId);
-    } else {
-      this.store.excludedTeamIds.add(teamId);
-    }
-
-    this.store.excludedTeamIds = new Set(this.store.excludedTeamIds);
-    this.applyHighest();
+  get referencePoints() {
+    return referencePointsOf(this.store);
   }
 
-  // The highest total among the included teams, and each team's percentage of it.
-  private applyHighest() {
-    this.store.highestPoints = this.store.teams.reduce(
-      (highest, team) => (this.store.excludedTeamIds.has(team.id) ? highest : Math.max(highest, team.totalPoints)),
-      0
-    );
-
-    this.store.teams = this.store.teams.map((team) => ({
-      ...team,
-      percentage: this.store.highestPoints > 0 ? (team.totalPoints / this.store.highestPoints) * 100 : 0
-    }));
+  // A whole number from 1 up to the event's max points; the max points (or null) is the official default.
+  setReference(points: number | null) {
+    if (points === null || points >= this.store.maxPoints) {
+      this.store.reference = null;
+    } else if (Number.isInteger(points) && points > 0) {
+      this.store.reference = points;
+    }
   }
 
   downloadResultsCSV() {
+    const PLACE_LABEL: Record<Placement, string> = { over: '1st', first: '1st', second: '2nd', third: '3rd' };
     const rows = [
       [
         'Team Number',
@@ -202,9 +214,10 @@ export class ResultsValt {
         'Language',
         'Total Points',
         'Max Points',
-        'ABS Percentage',
-        'Highest Points',
+        'Max Percentage',
+        '100% Points',
         'Percentage',
+        'Place',
         'Time Away (seconds)'
       ],
       ...this.store.teams.map((team) => [
@@ -213,9 +226,10 @@ export class ResultsValt {
         team.languageName,
         team.totalPoints.toString(),
         this.store.maxPoints.toString(),
-        team.absPercentage.toString(),
-        this.store.highestPoints.toString(),
-        `${team.percentage.toFixed(2)}%`,
+        `${team.absPercentage.toFixed(2)}%`,
+        this.referencePoints.toString(),
+        `${percentOf(team.totalPoints, this.referencePoints).toFixed(2)}%`,
+        PLACE_LABEL[placementOf(team.totalPoints, this.referencePoints)],
         Math.floor(team.awayMs / 1000).toString()
       ])
     ];
@@ -242,7 +256,7 @@ export class ResultsValt {
     const response = result.data;
 
     const rows = [
-      ['Question Number', 'Team Number', 'Team Name', 'Language', 'Answer', 'Points', 'Highest Points', 'Max Points'],
+      ['Question Number', 'Team Number', 'Team Name', 'Language', 'Answer', 'Points', '100% Points', 'Max Points'],
       ...response.answers.map((answer: any) => [
         answer.questionNumber.toString(),
         answer.teamNumber.toString(),
@@ -250,7 +264,7 @@ export class ResultsValt {
         answer.languageName,
         answer.answer,
         answer.points.toString(),
-        this.store.highestPoints.toString(),
+        this.referencePoints.toString(),
         this.store.maxPoints.toString()
       ])
     ];
