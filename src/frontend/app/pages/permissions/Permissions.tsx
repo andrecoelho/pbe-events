@@ -1,7 +1,7 @@
 import { eventIdFromPath } from '@/eventUrls';
 import { Avatar } from '@/frontend/components/Avatar';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
-import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
+import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/GridTable';
 import { Icon } from '@/frontend/components/Icon';
 import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
@@ -10,10 +10,15 @@ import { roleBadgeColors } from '@/frontend/utils/roleColors';
 import { useMemo, useRef } from 'react';
 import { useSnapshot, type Snapshot } from 'valtio';
 import './Permissions.css';
-import { PermissionsValt, type Permission } from './permissionsValt';
+import { parseRole, PermissionsValt, type Permission } from './permissionsValt';
 
 const DRAFT_EMAIL = 'draft:email';
 const roleKey = (userId: string) => `${userId}:role`;
+// The roles a cell can pick (#101); an event's owner isn't one of them.
+const ROLE_OPTIONS = [
+  { value: 'admin', label: 'admin' },
+  { value: 'judge', label: 'judge' }
+] as const;
 
 const init = () => {
   const valt = new PermissionsValt();
@@ -87,11 +92,11 @@ export function Permissions() {
         title={editable ? undefined : 'An event’s owner can’t be changed here'}
       >
         {editing?.key === key ? (
-          <CellEditor
-            text={permission.roleId}
-            caret={editing.caret}
-            placeholder='admin or judge'
-            onDone={async (value) => reportFailure(await valt.saveRole(permission.userId, value))}
+          <CellSelect
+            options={ROLE_OPTIONS}
+            value={permission.roleId as 'admin' | 'judge'}
+            parse={parseRole}
+            onPick={async (value) => reportFailure(await valt.saveRole(permission.userId, value))}
             onClose={() => close(key)}
             onMove={move}
           />

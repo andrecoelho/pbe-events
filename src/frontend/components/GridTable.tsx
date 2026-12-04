@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import './GridTable.css';
+import { filterOptions, stepIndex, type SelectOption } from './gridSelect';
+import { Icon } from './Icon';
 
 // Click-to-edit tables, built like the questions (#66) and teams (#67) tables, for the languages and
 // permissions pages: every value is plain text, and clicking an editable cell (a td with data-key) edits it in
 // place. Tab and Shift+Tab move between cells, Enter finishes (Shift+Enter is a new line in a multiline cell),
-// Esc cancels, and the value is saved when the cell closes.
+// Esc cancels, and the value is saved when the cell closes. Cells with fixed choices use CellSelect instead (#101).
 
 export type Caret = { x: number; y: number } | 'all';
 
@@ -121,6 +123,178 @@ export const CellEditor = ({ text, caret, placeholder, multiline, onDone, onClos
       onPaste={handlePaste}
       onBlur={onClose}
     />
+  );
+};
+
+interface SelectProps<T extends string> {
+  options: readonly SelectOption<T>[];
+  value: T;
+  onPick: (value: T) => void;
+  onClose: () => void;
+  onMove: (step: 1 | -1) => void;
+  // Reads one pasted value (a code or a label); null when it isn't one.
+  parse: (text: string) => T | null;
+  // As in CellEditor: a block pasted across cells.
+  onPaste?: (text: string) => boolean;
+}
+
+// A cell with fixed choices (#101): edited like any other cell, with its options in a list under it. Typing
+// narrows the list, the arrows move through it, Enter or Tab picks (Tab also moves on), and Esc closes without
+// changing. The list sits in the top layer, so the table's scrolling and pinned header don't clip it.
+export const CellSelect = <T extends string>({
+  options,
+  value,
+  onPick,
+  onClose,
+  onMove,
+  parse,
+  onPaste
+}: SelectProps<T>) => {
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const label = options.find((option) => option.value === value)?.label ?? '';
+  // Until something's typed, the cell shows its value and the list shows every option.
+  const [typed, setTyped] = useState<string | null>(null);
+  const shown = typed === null ? [...options] : filterOptions(options, typed);
+  const [active, setActive] = useState(() => options.findIndex((option) => option.value === value));
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const list = listRef.current;
+    const td = element?.closest('td');
+
+    if (!element || !list || !td) {
+      return;
+    }
+
+    element.textContent = label;
+    // All of it, so typing replaces it and narrows the list.
+    element.focus();
+    placeCaret(element, 'all');
+
+    const place = () => {
+      const rect = td.getBoundingClientRect();
+
+      list.style.top = `${rect.bottom}px`;
+      list.style.left = `${rect.left}px`;
+      list.style.minWidth = `${rect.width}px`;
+    };
+
+    place();
+    list.showPopover?.();
+    addEventListener('scroll', place, true);
+    addEventListener('resize', place);
+
+    return () => {
+      removeEventListener('scroll', place, true);
+      removeEventListener('resize', place);
+    };
+    // Mounted once per edit: later renders must not touch the text being typed.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+  }, []);
+
+  const pick = (option: SelectOption<T> | undefined) => {
+    if (option && option.value !== value) {
+      onPick(option.value);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((index) => stepIndex(index, e.key === 'ArrowDown' ? 1 : -1, shown.length));
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      pick(shown[active]);
+      onMove(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pick(shown[active]);
+      onClose();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    }
+  };
+
+  const handleInput = (e: React.FormEvent<HTMLDivElement>) => {
+    const text = e.currentTarget.innerText;
+
+    setTyped(text);
+    setActive(filterOptions(options, text).length > 0 ? 0 : -1);
+  };
+
+  // A pasted code or label picks it; a block spread across cells goes to the table.
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const pasted = e.clipboardData.getData('text/plain');
+
+    if (onPaste?.(pasted)) {
+      e.preventDefault();
+      return;
+    }
+
+    const parsed = parse(pasted);
+
+    e.preventDefault();
+
+    if (parsed) {
+      pick(options.find((option) => option.value === parsed));
+      onClose();
+    } else {
+      document.execCommand('insertText', false, pasted.replace(/\s+/g, ' ').trim());
+    }
+  };
+
+  return (
+    <>
+      <div
+        ref={ref}
+        contentEditable='plaintext-only'
+        suppressContentEditableWarning
+        className='GridTableEditor'
+        role='combobox'
+        aria-expanded
+        aria-controls={`${id}-list`}
+        aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
+        aria-autocomplete='list'
+        onInput={handleInput}
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        onBlur={onClose}
+      />
+      <ul
+        ref={listRef}
+        id={`${id}-list`}
+        popover='manual'
+        role='listbox'
+        className='GridTableSelectList menu menu-sm bg-base-100 rounded-box shadow-lg'
+      >
+        {shown.length === 0 && <li className='menu-disabled px-3 py-1.5 text-sm'>No match</li>}
+        {shown.map((option, index) => (
+          <li key={option.value} role='presentation'>
+            <button
+              type='button'
+              id={`${id}-${index}`}
+              role='option'
+              aria-selected={index === active}
+              tabIndex={-1}
+              className={index === active ? 'menu-active' : ''}
+              // Keeps the focus (and the cell open) until the pick.
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setActive(index)}
+              onClick={() => {
+                pick(option);
+                onClose();
+              }}
+            >
+              <Icon name='check' className={`size-3.5 ${option.value === value ? '' : 'invisible'}`} />
+              {option.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 };
 

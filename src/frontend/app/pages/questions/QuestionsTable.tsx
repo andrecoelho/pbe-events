@@ -3,10 +3,11 @@ import { clearAnswersQuestion, clearGradesQuestion } from '@/frontend/app/clearQ
 import { graderName, graderShortName } from '@/grading';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
-import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
+import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/GridTable';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
+import type { QuestionType, SlideType } from '@/types';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSnapshot, type Snapshot } from 'valtio';
 import {
@@ -16,10 +17,14 @@ import {
   encodeTsv,
   isBlock,
   isQuestionColumn,
+  parseSlideType,
+  parseType,
   planPaste,
   QUESTION_COLUMNS,
   rowStarts,
+  SLIDE_TYPE_LABELS,
   slideCellText,
+  TYPE_LABELS,
   type Column,
   type GridItem,
   type Rect
@@ -42,6 +47,13 @@ const cellKey = (questionId: string, column: Column, language: string) =>
   `${questionId}:${column}:${isQuestionColumn(COLUMNS.indexOf(column)) ? '' : language}`;
 
 const PLACEHOLDERS: Partial<Record<Column, string>> = { prompt: 'Prompt', answer: 'Answer' };
+
+// The Type column's choices (#101), for questions and for slides.
+const TYPE_OPTIONS = Object.entries(TYPE_LABELS).map(([value, label]) => ({ value: value as QuestionType, label }));
+const SLIDE_TYPE_OPTIONS = Object.entries(SLIDE_TYPE_LABELS).map(([value, label]) => ({
+  value: value as SlideType,
+  label
+}));
 
 const cellOf = (node: Node | null | undefined) => {
   const element = node?.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null);
@@ -258,7 +270,17 @@ export const QuestionsTable = memo(() => {
                     )}
                   </div>
                 )}
-                {editing?.key === key ? (
+                {editing?.key === key && column === 'type' ? (
+                  <CellSelect
+                    options={SLIDE_TYPE_OPTIONS}
+                    value={slide.type}
+                    parse={parseSlideType}
+                    onPick={async (value) => reportFailure(await valt.saveSlideCell(slide.id, column, value))}
+                    onClose={() => close(key)}
+                    onMove={move}
+                    onPaste={(value) => pasteIfBlock(value, row, c)}
+                  />
+                ) : editing?.key === key ? (
                   <CellEditor
                     text={editText}
                     caret={editing.caret}
@@ -372,7 +394,17 @@ export const QuestionsTable = memo(() => {
             )}
           </div>
         )}
-        {editing?.key === key ? (
+        {editing?.key === key && column === 'type' ? (
+          <CellSelect
+            options={TYPE_OPTIONS}
+            value={question.type}
+            parse={parseType}
+            onPick={(value) => save(question, column, language, value)}
+            onClose={() => close(key)}
+            onMove={move}
+            onPaste={(value) => pasteIfBlock(value, row, c)}
+          />
+        ) : editing?.key === key ? (
           <CellEditor
             text={text}
             caret={editing.caret}
