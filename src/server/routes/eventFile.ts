@@ -11,6 +11,7 @@ import {
 } from '@/server/eventFile';
 import { getEventFileData, importEventFile, importNewEvent } from '@/server/services/eventFile';
 import { MANAGER_ROLES } from '@/server/services/permissions';
+import { logAwayReset } from '@/server/services/audit';
 import { resetAnswers } from '@/server/services/runs';
 import type { Routes } from '@/server/types';
 import type { WebSocketServer } from '@/server/webSocket';
@@ -154,10 +155,11 @@ export function createEventFileRoutes(wsServer: WebSocketServer): Routes {
 
     // Erases the event's answers and grades so an import can go ahead. Refused while the run is in progress.
     '/api/events/:eventId/answers/reset': {
-      POST: route(managers(), questionsUnlocked(), async ({ event }) => {
-        const erased = await resetAnswers(event.id);
+      POST: route(managers(), questionsUnlocked(), async ({ event, user }) => {
+        const { erased, awayReset } = await resetAnswers(event.id);
 
         wsServer.resetEvent(event.id);
+        await logAwayReset(user, event, 'erase_answers', awayReset);
 
         return { erased };
       })

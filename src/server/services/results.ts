@@ -1,5 +1,6 @@
 import { sql } from 'bun';
 import { DEFAULT_TIERS, type ResultsTiers } from '@/resultsTiers';
+import type { TeamDeduction } from '@/types';
 
 // The most points a team can score in the event.
 export async function getMaxPoints(eventId: string) {
@@ -22,7 +23,8 @@ export async function countQuestionsBeingGraded(eventId: string) {
   return rows[0]?.count ?? 0;
 }
 
-// Each team's total, counting a judge's points over the automatic ones, and its counted time away (#97, ms).
+// Each team's total, counting a judge's points over the automatic ones, its counted time away (#97, ms) and its
+// deduction (#108; the final points are the total minus it).
 export async function getTeamScores(eventId: string) {
   const rows: {
     id: string;
@@ -32,6 +34,7 @@ export async function getTeamScores(eventId: string) {
     language_name: string;
     total_points: number;
     away_ms: number;
+    deduction: TeamDeduction | null;
   }[] = await sql`
     SELECT
       t.id,
@@ -40,7 +43,13 @@ export async function getTeamScores(eventId: string) {
       t.language_id,
       l.name AS language_name,
       COALESCE(SUM(COALESCE(a.points_awarded, a.auto_points_awarded, 0)), 0) AS total_points,
-      COALESCE((SELECT away_ms FROM team_away WHERE team_id = t.id), 0)::float8 AS away_ms
+      COALESCE((SELECT away_ms FROM team_away WHERE team_id = t.id), 0)::float8 AS away_ms,
+      (
+        SELECT json_build_object(
+          'points', d.points, 'updatedByName', d.updated_by_name, 'updatedAt', d.updated_at
+        )
+        FROM team_deductions d WHERE d.team_id = t.id
+      ) AS deduction
     FROM teams t
     LEFT JOIN languages l ON l.id = t.language_id
     LEFT JOIN answers a ON a.team_id = t.id
@@ -106,4 +115,27 @@ export async function saveResultsTiers(eventId: string, tiers: ResultsTiers) {
         second_place_percent = ${tiers.secondPlacePercent}
     WHERE id = ${eventId}
   `;
+}
+
+// Sets or clears (null) a team's deduction in points (#108). Returns the one it replaced (null: none), for the
+// audit log.
+export async function saveDeduction(teamId: string, points: number | null, userName: string): Promise<number | null> {
+  return await sql.begin(async (tx) => {
+    const rows: { points: number }[] = await tx`
+      SELECT points FROM team_deductions WHERE team_id = ${teamId} FOR UPDATE
+    `;
+
+    if (points !== null) {
+      await tx`
+        INSERT INTO team_deductions (team_id, points, updated_by_name)
+        VALUES (${teamId}, ${points}, ${userName})
+        ON CONFLICT (team_id) DO UPDATE
+        SET points = EXCLUDED.points, updated_by_name = EXCLUDED.updated_by_name, updated_at = CURRENT_TIMESTAMP
+      `;
+    } else {
+      await tx`DELETE FROM team_deductions WHERE team_id = ${teamId}`;
+    }
+
+    return rows[0]?.points ?? null;
+  });
 }

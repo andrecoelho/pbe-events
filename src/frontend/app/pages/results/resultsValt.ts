@@ -2,7 +2,7 @@ import { toast } from '@/frontend/components/Toast';
 import { WebSocketManager } from '@/frontend/components/WebSocketManager';
 import { api, type Outcome } from '@/frontend/utils/api';
 import { debounce } from '@/frontend/utils/debounce';
-import type { ResultsClientMessage, ServerMessage } from '@/types';
+import type { AwayLogEntry, ResultsClientMessage, ServerMessage, TeamDeduction } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
 import {
@@ -20,11 +20,16 @@ export type TeamResult = {
   name: string;
   languageId: string;
   languageName: string;
+  // The points scored, before the deduction (#108).
+  points: number;
+  deduction: TeamDeduction | null;
+  // The final points: the points minus the deduction. Ranks, percentages and tiers use them.
   totalPoints: number;
-  // Points as a percentage of the event's max points.
+  // Final points as a percentage of the event's max points.
   absPercentage: number;
-  // Counted time away (#97, ms).
+  // Counted time away (#97, ms), and entry by entry (#108).
   awayMs: number;
+  awayLog: readonly AwayLogEntry[];
 };
 
 export type ResultsSortKey = 'rank' | 'number' | 'name' | 'language' | 'awayMs';
@@ -124,7 +129,7 @@ export class ResultsValt {
       questionsBeingGraded: number;
       awayDetection: boolean;
       tiers: ResultsTiers;
-      teams: (Omit<TeamResult, 'totalPoints' | 'absPercentage'> & { totalPoints: number | string })[];
+      teams: (Omit<TeamResult, 'points' | 'totalPoints' | 'absPercentage'> & { totalPoints: number | string })[];
     }>(`/api/events/${this.store.eventId}/results`);
 
     if (loadNumber !== this.loadCount) {
@@ -145,12 +150,14 @@ export class ResultsValt {
       this.store.tiers = response.tiers;
     }
 
-    this.store.teams = response.teams.map((team) => ({
-      ...team,
-      totalPoints: Number(team.totalPoints),
-      absPercentage: percentOf(Number(team.totalPoints), this.store.maxPoints)
-    }));
-    this.store.showAway = response.awayDetection || this.store.teams.some((team) => team.awayMs > 0);
+    this.store.teams = response.teams.map((team) => {
+      const points = Number(team.totalPoints);
+      const totalPoints = Math.max(points - (team.deduction?.points ?? 0), 0);
+
+      return { ...team, points, totalPoints, absPercentage: percentOf(totalPoints, this.store.maxPoints) };
+    });
+    this.store.showAway =
+      response.awayDetection || this.store.teams.some((team) => team.awayMs > 0 || team.awayLog.length > 0);
 
     return { ok: true };
   }
@@ -267,6 +274,31 @@ export class ResultsValt {
     }
   }, 400);
 
+  // Sets, changes or clears (null) a team's deduction in points (#108), shown at once; the results reload when the
+  // server says so, or put back the saved one if it failed.
+  async saveDeduction(teamId: string, points: number | null): Promise<Outcome> {
+    const team = this.store.teams.find((t) => t.id === teamId);
+
+    if (!team || (team.deduction?.points ?? null) === points) {
+      return { ok: true };
+    }
+
+    team.deduction = points === null ? null : { points, updatedByName: '', updatedAt: new Date().toISOString() };
+    team.totalPoints = Math.max(team.points - (points ?? 0), 0);
+    team.absPercentage = percentOf(team.totalPoints, this.store.maxPoints);
+
+    const url = `/api/events/${this.store.eventId}/results/teams/${teamId}/deduction`;
+    const result = await api(url, points === null ? { method: 'DELETE' } : { method: 'PUT', json: { points } });
+
+    this.reloadSoon();
+
+    if (!result.ok) {
+      return { ok: false, error: `Couldn’t save the deduction. ${result.error}` };
+    }
+
+    return { ok: true };
+  }
+
   downloadResultsCSV() {
     const PLACE_LABEL: Record<Placement, string> = { over: '1st', first: '1st', second: '2nd', third: '3rd' };
     const rows = [
@@ -274,7 +306,9 @@ export class ResultsValt {
         'Team Number',
         'Team Name',
         'Language',
-        'Total Points',
+        'Points',
+        'Deduction',
+        'Final Points',
         'Max Points',
         'Max Percentage',
         '100% Points',
@@ -286,6 +320,8 @@ export class ResultsValt {
         team.number.toString(),
         team.name,
         team.languageName,
+        team.points.toString(),
+        (team.deduction?.points ?? 0).toString(),
         team.totalPoints.toString(),
         this.store.maxPoints.toString(),
         `${team.absPercentage.toFixed(2)}%`,
@@ -296,7 +332,8 @@ export class ResultsValt {
       ])
     ];
 
-    const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(',')).join('\n');
+    // Quotes in a name or a deduction's note are doubled, as CSV escapes them.
+    const csv = rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

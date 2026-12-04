@@ -336,6 +336,8 @@ export type AuditAction =
   | 'event.leave'
   | 'team.release_device'
   | 'team.disconnect'
+  | 'team.reset_away'
+  | 'team.deduction'
   | 'question.clear_grades'
   | 'question.clear_answers'
   | 'user.update'
@@ -345,6 +347,27 @@ export type AuditAction =
   | 'user.enable'
   | 'announcement.update'
   | 'announcement.clear';
+
+// Time away in detail (#108): what was on screen when an absence started.
+export type AbsenceItem =
+  | { type: 'question'; number: number; phase: 'reading' | 'prompt' | 'answer' }
+  | { type: 'slide' | 'pause'; number: number };
+
+// One entry of a team's time away (#108): an absence that counted (`awayMs` long, `countedMs` of it beyond the grace
+// period), or a host resetting the total (`awayMs` is the total before; `userName` who). Times are server ms.
+export type AwayLogEntry =
+  | {
+      kind: 'absence';
+      startedAt: number;
+      endedAt: number;
+      awayMs: number;
+      countedMs: number;
+      item: AbsenceItem | null;
+    }
+  | { kind: 'reset'; startedAt: number; awayMs: number; userName: string };
+
+// A team's point deduction on the Results page (#108).
+export type TeamDeduction = { points: number; updatedByName: string; updatedAt: string };
 
 // One entry of the admin audit log (#61).
 export type AuditLogEntry = {

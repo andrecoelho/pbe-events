@@ -1,5 +1,6 @@
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
+import { formatAwayClock } from '@/away';
 import type { AuditLogEntry } from '@/types';
 import { useEffect } from 'react';
 import { useSnapshot } from 'valtio';
@@ -11,6 +12,8 @@ const ACTION_LABELS: Record<AuditLogEntry['action'], string> = {
   'event.leave': 'Left the event',
   'team.release_device': 'Released a team’s device',
   'team.disconnect': 'Disconnected a team',
+  'team.reset_away': 'Reset time away',
+  'team.deduction': 'Changed a deduction',
   'question.clear_grades': 'Cleared a question’s grades',
   'question.clear_answers': 'Cleared a question’s answers',
   'user.update': 'Edited a user',
@@ -25,6 +28,39 @@ const ACTION_LABELS: Record<AuditLogEntry['action'], string> = {
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
 
+type Deduction = number | null;
+
+const describeDeduction = (points: Deduction) =>
+  points === null ? 'none' : `${points} ${points === 1 ? 'point' : 'points'}`;
+
+// Time away reset and deductions (#108): the team and what it had before.
+function describeTimeAway(details: Record<string, unknown>) {
+  const { teamNumber, teamName, awayMs, from, to, reason, teams } = details as {
+    teamNumber?: number;
+    teamName?: string;
+    awayMs?: number;
+    from?: Deduction;
+    to?: Deduction;
+    reason?: 'back_to_start' | 'erase_answers';
+    teams?: { teamNumber: number; teamName: string; awayMs: number; deduction: number }[];
+  };
+
+  if (teams) {
+    const each = teams.map(
+      (team) =>
+        `Team ${team.teamNumber} ${formatAwayClock(team.awayMs)}${team.deduction ? `, −${team.deduction} points` : ''}`
+    );
+
+    return `${reason === 'erase_answers' ? 'Erase all answers' : 'Back to start'}, every team · was ${each.join('; ')}`;
+  }
+
+  const team = `Team ${teamNumber ?? '?'} · ${teamName ?? ''}`;
+
+  return awayMs !== undefined
+    ? `${team} · was ${formatAwayClock(awayMs)}`
+    : `${team} · ${describeDeduction(from ?? null)} → ${describeDeduction(to ?? null)}`;
+}
+
 // What the action was done to, beyond the event.
 function describeDetails(entry: AuditLogEntry) {
   const { teamNumber, teamName, targetEmail, previousOwnerEmail, changes, message, questionNumber, answers } =
@@ -38,6 +74,10 @@ function describeDetails(entry: AuditLogEntry) {
       previousOwnerEmail?: string | null;
       changes?: Record<string, { from: string; to: string }>;
     };
+
+  if (entry.action === 'team.reset_away' || entry.action === 'team.deduction') {
+    return describeTimeAway(entry.details);
+  }
 
   if (teamNumber !== undefined) {
     return `Team ${teamNumber} · ${teamName ?? ''}`;

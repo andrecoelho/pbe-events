@@ -138,7 +138,7 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   await expect(bar('Lions')).toHaveAccessibleName('Lions: 4 of 10 points. Use as 100%');
 
   // The tiers (#114): dragging the 2nd place handle moves its cutoff, and Eagles' 40% becomes 2nd place.
-  const placement = (name: string) => results.getByRole('row').filter({ hasText: name }).getByRole('cell').nth(7);
+  const placement = (name: string) => results.getByRole('row').filter({ hasText: name }).getByRole('cell').nth(9);
   const secondCutoff = results.getByRole('slider', { name: '2nd place cutoff' });
   const firstBand = results.getByRole('slider', { name: /^Move the 1st place band/ });
   const savedTiers = () =>
@@ -166,25 +166,25 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   saved = savedTiers();
   await firstBand.focus();
   await firstBand.press('ArrowLeft');
-  await expect(results.getByRole('spinbutton')).toHaveValue('9');
+  await expect(results.getByRole('spinbutton', { name: /100% is/ })).toHaveValue('9');
 
   for (let i = 0; i < 5; i++) {
     await firstBand.press('ArrowLeft');
   }
 
-  await expect(results.getByRole('spinbutton')).toHaveValue('4');
+  await expect(results.getByRole('spinbutton', { name: /100% is/ })).toHaveValue('4');
   await expect(placement('Eagles')).toHaveText('1st · 100.00%');
   await saved;
 
   // Saved with the event: a reload shows the same tiers.
   await results.reload();
   await expect(secondCutoff).toHaveAttribute('aria-valuenow', '35');
-  await expect(results.getByRole('spinbutton')).toHaveValue('4');
+  await expect(results.getByRole('spinbutton', { name: /100% is/ })).toHaveValue('4');
   await expect(placement('Lions')).toHaveText('1st · 100.00%');
 
   // Reset, always there so it never pops up under the pointer: the max points and the default cutoffs again.
   await reset.click();
-  await expect(results.getByRole('spinbutton')).toHaveValue('10');
+  await expect(results.getByRole('spinbutton', { name: /100% is/ })).toHaveValue('10');
   await expect(secondCutoff).toHaveAttribute('aria-valuenow', '80');
   await expect(placement('Eagles')).toHaveText('3rd · 40.00%');
   await expect(reset).toBeDisabled();

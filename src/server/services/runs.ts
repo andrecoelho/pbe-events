@@ -106,18 +106,18 @@ export async function importLock(eventId: string, tx: Bun.TransactionSQL | typeo
   };
 }
 
-// Erases every answer (and grade), unlocks every question and sets every team's time away back to 0 (#97), keeping
-// the run's status. Callers make sure the run
-// isn't in progress. Returns how many answers it erased.
+// Erases every answer (and grade), unlocks every question and sets every team's time away back to 0 (#97), clearing
+// its log and deductions (#108), keeping the run's status. Callers make sure the run isn't in progress. Returns how
+// many answers it erased and the teams that had time away or a deduction.
 export async function resetAnswers(eventId: string) {
   return await sql.begin(async (tx) => {
     const rows = await tx`
       DELETE FROM answers WHERE question_id IN (SELECT id FROM questions WHERE event_id = ${eventId}) RETURNING id
     `;
     await tx`UPDATE questions SET locked = false WHERE event_id = ${eventId}`;
-    await resetAway(eventId, undefined, tx);
+    const awayReset = await resetAway(eventId, tx);
 
-    return rows.length;
+    return { erased: rows.length, awayReset };
   });
 }
 

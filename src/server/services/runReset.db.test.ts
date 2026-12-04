@@ -74,7 +74,7 @@ describe.skipIf(!hasLocalDatabase)('run reset actions', () => {
   test('erasing all answers also unlocks every question', async () => {
     const eventId = await makeCompletedEvent();
 
-    expect(await resetAnswers(eventId)).toBe(1);
+    expect((await resetAnswers(eventId)).erased).toBe(1);
     expect(await state(eventId)).toEqual({ status: 'completed', answers: 0, locked: false, graded: null });
   });
 });

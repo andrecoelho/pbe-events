@@ -1,7 +1,11 @@
-import { formatAwayClock } from '@/away';
+import { formatAwaySeconds } from '@/away';
+import '@/frontend/app/pages/questions/QuestionsTable.css';
+import '@/frontend/components/GridTable.css';
+import './Results.css';
 import { eventIdFromPath } from '@/eventUrls';
 import { Icon } from '@/frontend/components/Icon';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { AwayLogRows, DeductionCell } from './TimeAway';
 import { useSnapshot } from 'valtio';
 import { BAR_CLASS, ResultsChart } from './ResultsChart';
 import { DEFAULT_TIERS, placementOf } from '@/resultsTiers';
@@ -130,6 +134,19 @@ ReferenceControl.displayName = 'ReferenceControl';
 const ResultsContent = () => {
   const valt = useResultsValt();
   const snap = useSnapshot(valt.store);
+  // Teams whose time away is shown entry by entry (#108).
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+
+  const toggleExpanded = (teamId: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+
+      if (!next.delete(teamId)) {
+        next.add(teamId);
+      }
+
+      return next;
+    });
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -210,51 +227,86 @@ const ResultsContent = () => {
         )}
       </div>
 
+      {/* In the Questions and Grade tables' style; the Deduction cells are tinted beige as the ones to type into. */}
       <div className='mt-8 overflow-x-auto max-w-5xl mx-auto'>
-        <table className='table table-md'>
+        <table className='QuestionsTable ResultsTable table table-sm' aria-label='Team results'>
           <thead>
             <tr>
-              <SortHeader label='Rank' sortKey='rank' />
-              <SortHeader label='Team' sortKey='number' />
+              <SortHeader label='Rank' sortKey='rank' className='col-number' />
+              <SortHeader label='Team' sortKey='number' className='col-number' />
               <SortHeader label='Name' sortKey='name' />
               <SortHeader label='Language' sortKey='language' />
-              <SortHeader label='Points' sortKey='rank' className='text-right' />
+              <th className='text-right'>Points</th>
+              {snap.showAway && (
+                <SortHeader
+                  label='Time Away'
+                  sortKey='awayMs'
+                  className='text-right'
+                  title='Time away from the team page, beyond the grace period'
+                />
+              )}
+              <th className='text-right' title='Points deducted by an organizer, e.g. for time away. Type to change.'>
+                Deduction
+              </th>
+              <SortHeader label='Final' sortKey='rank' className='text-right' title='Points minus the deduction' />
               <th className='text-right'>Max Points</th>
-              <th className='text-right' title='Points as a percentage of the max points'>
+              <th className='text-right' title='Final points as a percentage of the max points'>
                 Max Percentage
               </th>
               <th className='text-right' title={`Place by percentage of ${referencePoints} points (100%)`}>
                 Placement
               </th>
-              {snap.showAway && (
-                <SortHeader
-                  label='Time Away'
-                  sortKey='awayMs'
-                  title='Time away from the team page, beyond the grace period'
-                />
-              )}
             </tr>
           </thead>
           <tbody>
             {sorted.map((team) => {
               const placement = placementOf(team.totalPoints, referencePoints, snap.tiers);
+              const isExpanded = expanded.has(team.id) && team.awayLog.length > 0;
 
               return (
-                <tr key={team.id}>
-                  <td className='font-semibold tabular-nums'>{ranks.get(team.id)}</td>
-                  <td className='tabular-nums'>{team.number}</td>
-                  <td className='font-medium'>{team.name}</td>
-                  <td>{team.languageName}</td>
-                  <td className='text-right tabular-nums'>{team.totalPoints}</td>
-                  <td className='text-right tabular-nums'>{snap.maxPoints}</td>
-                  <td className='text-right tabular-nums'>{team.absPercentage.toFixed(2)}%</td>
-                  <td className='text-right'>
-                    <span className={`badge border-0 tabular-nums whitespace-nowrap ${BAR_CLASS[placement]}`}>
-                      {PLACE_LABEL[placement]} · {percentOf(team.totalPoints, referencePoints).toFixed(2)}%
-                    </span>
-                  </td>
-                  {snap.showAway && <td className='tabular-nums'>{formatAwayClock(team.awayMs)}</td>}
-                </tr>
+                <Fragment key={team.id}>
+                  <tr>
+                    <td className='col-number font-semibold tabular-nums'>{ranks.get(team.id)}</td>
+                    <td className='col-number tabular-nums'>{team.number}</td>
+                    <td className='font-medium'>{team.name}</td>
+                    <td>{team.languageName}</td>
+                    <td className='text-right tabular-nums'>{team.points}</td>
+                    {snap.showAway && (
+                      <td className='text-right tabular-nums whitespace-nowrap'>
+                        {/* The time and an arrow's slot, the same on every row: times line up on the right and the
+                            arrows line up after them. */}
+                        {team.awayLog.length > 0 ? (
+                          <button
+                            type='button'
+                            className='inline-flex items-center gap-1.5 cursor-pointer hover:underline'
+                            aria-expanded={isExpanded}
+                            aria-label={`Time away for ${team.name}: ${formatAwaySeconds(team.awayMs)}. ${isExpanded ? 'Hide' : 'Show'} details`}
+                            onClick={() => toggleExpanded(team.id)}
+                          >
+                            {formatAwaySeconds(team.awayMs)}
+                            <Icon name='chevron-down' className={`size-3 ${isExpanded ? 'rotate-180' : ''}`} />
+                          </button>
+                        ) : (
+                          <span className='inline-flex items-center gap-1.5'>
+                            {formatAwaySeconds(team.awayMs)}
+                            <span className='size-3' aria-hidden />
+                          </span>
+                        )}
+                      </td>
+                    )}
+                    <DeductionCell team={team} />
+                    <td className='text-right tabular-nums font-semibold'>{team.totalPoints}</td>
+                    <td className='text-right tabular-nums'>{snap.maxPoints}</td>
+                    <td className='text-right tabular-nums'>{team.absPercentage.toFixed(2)}%</td>
+                    <td className='text-right'>
+                      <span className={`badge border-0 tabular-nums whitespace-nowrap ${BAR_CLASS[placement]}`}>
+                        {PLACE_LABEL[placement]} · {percentOf(team.totalPoints, referencePoints).toFixed(2)}%
+                      </span>
+                    </td>
+                  </tr>
+                  {/* Rank, Team, Name, Language and Points before Time Away; five columns after it. */}
+                  {isExpanded && <AwayLogRows team={team} before={5} after={5} />}
+                </Fragment>
               );
             })}
           </tbody>

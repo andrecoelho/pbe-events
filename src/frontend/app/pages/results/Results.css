@@ -1,0 +1,32 @@
+/* The results table (#108), in the Questions and Grade tables' style. */
+.ResultsTable td {
+  vertical-align: middle;
+}
+
+/* A deduction is typed straight into its beige cell, as the Grade page's points: no input box; the cell outlines
+   while it has the focus. */
+.ResultsTable td.deduction {
+  cursor: text;
+}
+
+.ResultsTable td.deduction:focus-within {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  background: var(--color-base-100);
+}
+
+.ResultsTable .deduction-input {
+  width: 4rem;
+  background: transparent;
+  border: none;
+  outline: none;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  appearance: textfield;
+}
+
+.ResultsTable .deduction-input::-webkit-inner-spin-button,
+.ResultsTable .deduction-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

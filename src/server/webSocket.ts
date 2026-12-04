@@ -3,6 +3,7 @@ import type { Session } from '@/server/types';
 import { textServerError } from '@/server/utils/responses';
 import type { RunSettings, RunSettingsUpdate } from '@/runSettings';
 import type {
+  AbsenceItem,
   ActiveItem,
   ActiveItemRef,
   AckMessage,
@@ -38,7 +39,8 @@ import {
   TEAM_TOKEN_COOKIE,
   type Team
 } from '@/server/services/teams';
-import { getAwayTotal, getAwayTotals, recordAbsence, resetAway } from '@/server/services/away';
+import { getAwayTotal, getAwayTotals, recordAbsence, resetAway, resetTeamAway } from '@/server/services/away';
+import { logAdminAction, logAwayReset } from '@/server/services/audit';
 import { getCookie } from '@/server/utils/cookies';
 import { describeDevice } from '@/server/utils/device';
 import { getUserName } from '@/server/services/users';
@@ -184,6 +186,8 @@ export interface EventConnection {
   resendTimer?: NodeJS.Timeout;
   // Away detection (#97): the connected teams whose page is away, and since when (server time, ms).
   awaySince: Map<string, number>;
+  // What was on screen when each of those absences started (#108), for the team's log.
+  awayItems: Map<string, AbsenceItem | null>;
   // Host devices by hostId, and the one in control of the run (#93), null while none is.
   hosts: Map<string, ServerWebSocket<HostWebsocketData>>;
   controllerId: string | null;
@@ -766,7 +770,7 @@ export class WebSocketServer {
 
       switch (msg.type) {
         case 'UPDATE_RUN_STATUS':
-          return await this.handleUPDATE_RUN_STATUS(connection, msg.status);
+          return await this.handleUPDATE_RUN_STATUS(connection, msg.status, ws.data);
         case 'UPDATE_SETTINGS':
           return await this.handleUPDATE_SETTINGS(connection, msg.settings);
         case 'SET_ACTIVE_ITEM':
@@ -798,7 +802,7 @@ export class WebSocketServer {
         case 'RENEW_JOIN_CODE':
           return await this.handleRENEW_JOIN_CODE(connection, msg.teamId);
         case 'RESET_AWAY':
-          return await this.handleRESET_AWAY(connection, msg.teamId);
+          return await this.handleRESET_AWAY(connection, msg.teamId, ws.data);
       }
     } else if (this.isJudgeWebSocket(ws)) {
       switch (msg.type) {
@@ -904,6 +908,7 @@ export class WebSocketServer {
       activeItem,
       languages,
       awaySince: new Map(),
+      awayItems: new Map(),
       hosts: new Map(),
       controllerId: null
     };
@@ -1350,7 +1355,12 @@ export class WebSocketServer {
     return joinCode;
   }
 
-  private async handleUPDATE_RUN_STATUS(connection: EventConnection, status: RunStatus): Promise<void> {
+  // `host`: the host device that changed it, absent when the server does (e.g. a pause slide).
+  private async handleUPDATE_RUN_STATUS(
+    connection: EventConnection,
+    status: RunStatus,
+    host?: HostWebsocketData
+  ): Promise<void> {
     const previous = connection.run.status;
 
     await setRunStatus(connection.eventId, status);
@@ -1377,9 +1387,9 @@ export class WebSocketServer {
       await this.lockForGrading(connection);
     }
 
-    // Back to start: every team's time away starts again from 0 (#97).
+    // Back to start: every team's time away starts again from 0 (#97), with no log or deductions (#108).
     if (status === 'not_started') {
-      await this.resetAwayTotals(connection);
+      await this.resetAwayTotals(connection, host);
     }
   }
 
@@ -1420,6 +1430,7 @@ export class WebSocketServer {
         const teams = [...connection.awaySince.keys()].map((id) => ({ id, awaySince: null }));
 
         connection.awaySince.clear();
+        connection.awayItems.clear();
 
         if (teams.length > 0) {
           this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'TEAM_STATUS', teams }));
@@ -1444,6 +1455,7 @@ export class WebSocketServer {
     const awaySince = Math.min(at, Date.now());
 
     connection.awaySince.set(ws.data.id, awaySince);
+    connection.awayItems.set(ws.data.id, absenceItemOf(connection.activeItem));
     this.server?.publish(
       `${connection.eventId}:hosts`,
       encode({ type: 'TEAM_STATUS', teams: [{ id: ws.data.id, awaySince }] })
@@ -1478,10 +1490,13 @@ export class WebSocketServer {
   ): Promise<void> {
     const { awayDetection, awayGracePeriod } = connection.run.settings;
     const update: TeamStatusUpdate = { id, awaySince: null };
+    const item = connection.awayItems.get(id) ?? null;
+
+    connection.awayItems.delete(id);
 
     if (awayDetection && connection.run.status === 'in_progress') {
       const end = Math.max(startedAt, endedAt);
-      const recorded = await recordAbsence(id, startedAt, end, awayGracePeriod);
+      const recorded = await recordAbsence(id, startedAt, end, awayGracePeriod, item);
 
       if (recorded.absence) {
         update.awayMs = recorded.awayMs;
@@ -1497,13 +1512,29 @@ export class WebSocketServer {
     this.server?.publish(`${connection.eventId}:hosts`, encode({ type: 'TEAM_STATUS', teams: [update] }));
   }
 
-  // The host sets a team's time away back to 0 (#97, e.g. after a technical problem); its page shows it too.
-  private async handleRESET_AWAY(connection: EventConnection, teamId: string): Promise<MessageResult | void> {
-    if (!(await getTeam(connection.eventId, teamId))) {
+  // The host sets a team's time away back to 0 (#97, e.g. after a technical problem); its page shows it too. The
+  // reset is in the team's log on the Results page and in the audit log, with the total before (#108).
+  private async handleRESET_AWAY(
+    connection: EventConnection,
+    teamId: string,
+    host: HostWebsocketData
+  ): Promise<MessageResult | void> {
+    const team = await getTeam(connection.eventId, teamId);
+
+    if (!team) {
       return refused('That team isn’t in this event.');
     }
 
-    await resetAway(connection.eventId, teamId);
+    const before = await resetTeamAway(teamId, host.name);
+
+    if (before > 0) {
+      await logAdminAction({
+        user: { id: host.session.user_id },
+        action: 'team.reset_away',
+        event: { id: connection.eventId },
+        details: { teamId, teamNumber: team.number, teamName: team.name, awayMs: before }
+      });
+    }
 
     this.server?.publish(
       `${connection.eventId}:hosts`,
@@ -1513,9 +1544,14 @@ export class WebSocketServer {
     this.notifyResults(connection);
   }
 
-  // Back to start sets every team's time away back to 0 (#97). (Erase all answers does too, then resets the event.)
-  private async resetAwayTotals(connection: EventConnection): Promise<void> {
-    await resetAway(connection.eventId);
+  // Back to start sets every team's time away back to 0 (#97) and clears the log and deductions (#108), recorded in
+  // the audit log. (Erase all answers does too, then resets the event.)
+  private async resetAwayTotals(connection: EventConnection, host?: HostWebsocketData): Promise<void> {
+    const awayReset = await resetAway(connection.eventId);
+
+    if (host) {
+      await logAwayReset({ id: host.session.user_id }, { id: connection.eventId }, 'back_to_start', awayReset);
+    }
 
     const teams = await listTeams(connection.eventId);
 
@@ -1732,8 +1768,9 @@ export class WebSocketServer {
     await this.setPause(connection, { ...NO_PAUSE, replaced: true });
   }
 
-  // The Results page's tiers were saved (#114): open Results screens reload, so every organizer sees the same ones.
-  resultsTiersChanged(eventId: string): void {
+  // The Results page's tiers (#114) or a deduction (#108) were saved: open Results screens reload, so every organizer
+  // sees the same ones.
+  resultsChanged(eventId: string): void {
     this.server?.publish(`${eventId}:results`, encode({ type: 'RESULTS_CHANGED' }));
   }
 
@@ -1978,4 +2015,15 @@ export class WebSocketServer {
       }
     }
   }
+}
+
+// What was on screen when an absence started (#108): the question and its phase, or the slide.
+function absenceItemOf(item: ActiveItem | null): AbsenceItem | null {
+  if (!item) {
+    return null;
+  }
+
+  return item.type === 'question'
+    ? { type: 'question', number: item.number, phase: item.phase }
+    : { type: item.type, number: item.number };
 }
