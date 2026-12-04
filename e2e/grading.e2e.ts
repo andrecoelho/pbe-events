@@ -260,9 +260,12 @@ test('a judge’s assignment narrows their Grade page; owners see each judge’s
   await expect(assignment.getByRole('cell', { name: '3', exact: true })).toBeVisible();
   await expect(assignment).toContainText('2 · Lions');
   await expect(permissions.getByRole('button', { name: 'Add an assignment for Test Judge' })).toHaveCount(0);
-  await expect(permissions.getByRole('alert', { name: 'Coverage gaps' })).toContainText(
-    'Question 3, teams 1, 3: no judge'
-  );
+  // The gaps sit beside the table as a question strip; the first one is spelled out (#113).
+  const gaps = permissions.getByRole('complementary', { name: 'Coverage gaps' });
+
+  await expect(gaps.getByRole('status')).toHaveText('Question 1: no judge for all teams');
+  await gaps.getByRole('button', { name: 'Question 3', exact: true }).click();
+  await expect(gaps.getByRole('status')).toHaveText('Question 3: no judge for teams 1, 3');
 
   // The judge sees only question 3 and team 2, and grading it finishes their part.
   const judge = await openGradePage(browser, event);
@@ -279,6 +282,16 @@ test('a judge’s assignment narrows their Grade page; owners see each judge’s
   const question3 = owner.getByRole('button', { name: 'Question 3', exact: true });
 
   await expect(question3).toHaveAttribute('title', 'Partially graded: 1 of 2 teams graded');
+
+  // A short warning about the gaps; its button opens them as a question strip (#113).
+  const gapsNote = owner.getByRole('note', { name: 'Coverage gaps' });
+
+  await expect(gapsNote).toContainText('5 questions have teams no judge grades.');
+  await gapsNote.getByRole('button', { name: 'Show gaps' }).click();
+  await expect(gapsNote.getByRole('status')).toHaveText('Question 1: no judge for all teams');
+  await gapsNote.getByRole('button', { name: 'Question 3', exact: true }).click();
+  await expect(gapsNote.getByRole('status')).toHaveText('Question 3: no judge for teams 1, 3');
+  await owner.keyboard.press('Escape');
   await owner.getByRole('button', { name: 'All judges' }).click();
   await expect(owner.getByRole('button', { name: 'Test Judge: all done' })).toBeVisible();
   await owner.getByRole('button', { name: /^Test Judge:/ }).click();

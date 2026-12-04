@@ -1,10 +1,10 @@
 import {
-  coverageGaps,
   formatQuestionSet,
   parseQuestionSet,
   questionSetFromNumbers,
   questionsInSet,
   resolvePart,
+  uncoveredQuestions,
   type QuestionTerm
 } from '@/judgeAssignments';
 import { describe, expect, test } from 'bun:test';
@@ -79,30 +79,38 @@ describe('resolvePart', () => {
   });
 });
 
-describe('coverageGaps', () => {
-  test('none while a judge grades everything', () => {
-    expect(coverageGaps([{ questionIds: null, teamIds: null }], questions, teams, languages)).toEqual([]);
+describe('uncoveredQuestions', () => {
+  test('one entry per question with a gap, with its teams described', () => {
+    const parts = [
+      resolvePart({ questions: '1-11, 13-39', teamIds: [], languageIds: [] }, questions, teams),
+      resolvePart({ questions: '12', teamIds: [], languageIds: ['en'] }, questions, teams)
+    ];
+    const gaps = uncoveredQuestions(parts, questions, teams, languages);
+
+    expect(gaps.map(({ number, description }) => ({ number, description }))).toEqual([
+      { number: 12, description: 'French teams' },
+      { number: 40, description: 'all teams' }
+    ]);
+    expect(gaps[1]!.teams).toHaveLength(teams.length);
   });
 
-  test('names the questions and teams no judge covers', () => {
+  test('none while a judge grades everything', () => {
+    expect(uncoveredQuestions([{ questionIds: null, teamIds: null }], questions, teams, languages)).toEqual([]);
+  });
+
+  test('names the teams no judge covers', () => {
     const parts = [
       resolvePart({ questions: '1-30', teamIds: [], languageIds: [] }, questions, teams),
       resolvePart({ questions: '31-40', teamIds: [], languageIds: ['en'] }, questions, teams),
       resolvePart({ questions: '31-40', teamIds: ['t3'], languageIds: [] }, questions, teams)
     ];
+    const gaps = uncoveredQuestions(parts, questions, teams, languages);
 
-    expect(coverageGaps(parts, questions, teams, languages)).toEqual(['Questions 31–40, team 4: no judge']);
+    expect(gaps.map((gap) => gap.number)).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
+    expect(new Set(gaps.map((gap) => gap.description))).toEqual(new Set(['team 4']));
   });
 
-  test('whole languages by name, all teams', () => {
-    const parts = [
-      resolvePart({ questions: '1-11, 13-39', teamIds: [], languageIds: [] }, questions, teams),
-      resolvePart({ questions: '12', teamIds: [], languageIds: ['en'] }, questions, teams)
-    ];
-
-    expect(coverageGaps(parts, questions, teams, languages)).toEqual([
-      'Question 12, French teams: no judge',
-      'Question 40, all teams: no judge'
-    ]);
+  test('none without judges', () => {
+    expect(uncoveredQuestions([], questions, teams, languages)).toEqual([]);
   });
 });

@@ -272,55 +272,40 @@ export function partTeamIds(part: Part | null | undefined): ReadonlySet<string> 
 
 export type GapLanguage = { id: string; name: string };
 
-// Question × team combinations no judge's part covers, as lines like "Questions 31–40, teams 7–9: no judge" or
-// "Question 12, French teams: no judge". None while any judge has no assignment (they grade everything) or there are
-// no judges.
-export function coverageGaps(
+// For each question (by number) that some team has no judge for, those teams and a description like "teams 7–9" or
+// "French teams". Questions every team is covered for are left out. None while any judge has no assignment (they
+// grade everything) or there are no judges. The Permissions page shows it as a question strip (#113).
+export type QuestionGap = { number: number; teams: PartTeam[]; description: string };
+
+export function uncoveredQuestions(
   parts: readonly Part[],
   questions: readonly PartQuestion[],
   teams: readonly PartTeam[],
   languages: readonly GapLanguage[]
-): string[] {
+): QuestionGap[] {
   if (parts.length === 0 || parts.some((part) => part.questionIds === null && part.teamIds === null)) {
     return [];
   }
 
-  const sortedQuestions = [...questions].sort((a, b) => a.number - b.number);
   const sortedTeams = [...teams].sort((a, b) => a.number - b.number);
   const sets = parts.map((part) => ({
     questions: part.questionIds ? new Set(part.questionIds) : null,
     teams: part.teamIds ? new Set(part.teamIds) : null
   }));
-  // Runs of consecutive questions missing the same teams.
-  const groups: { numbers: number[]; teamKey: string; teams: PartTeam[] }[] = [];
 
-  for (const question of sortedQuestions) {
-    const missing = sortedTeams.filter(
-      (team) =>
-        !sets.some(
-          (set) => (!set.questions || set.questions.has(question.id)) && (!set.teams || set.teams.has(team.id))
-        )
-    );
-    const teamKey = missing.map((team) => team.id).join(',');
-    const last = groups.at(-1);
+  return [...questions]
+    .sort((a, b) => a.number - b.number)
+    .flatMap((question) => {
+      const missing = sortedTeams.filter(
+        (team) =>
+          !sets.some(
+            (set) => (!set.questions || set.questions.has(question.id)) && (!set.teams || set.teams.has(team.id))
+          )
+      );
 
-    if (missing.length === 0) {
-      groups.push({ numbers: [], teamKey: '', teams: [] });
-    } else if (last && last.teamKey === teamKey) {
-      last.numbers.push(question.number);
-    } else {
-      groups.push({ numbers: [question.number], teamKey, teams: missing });
-    }
-  }
-
-  const allNumbers = sortedQuestions.map((q) => q.number);
-
-  return groups
-    .filter((group) => group.numbers.length > 0)
-    .map((group) => {
-      const questionText = `${group.numbers.length === 1 ? 'Question' : 'Questions'} ${formatNumbers(group.numbers, allNumbers)}`;
-
-      return `${questionText}, ${describeTeams(group.teams, sortedTeams, languages)}: no judge`;
+      return missing.length === 0
+        ? []
+        : [{ number: question.number, teams: missing, description: describeTeams(missing, sortedTeams, languages) }];
     });
 }
 

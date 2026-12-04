@@ -1,14 +1,16 @@
 // Owners' and admins' views of the Grade page (#28): All, or exactly what one judge sees. The judges popover lists
 // each judge with how far along they are; picking one switches to their view, All switches back. Questions × teams
-// no judge's assignment covers are noted under it.
+// no judge's assignment covers get a short warning beside it, whose button opens the gaps as a question strip (#113).
 import type { GradeStore, Question } from '@/frontend/app/pages/grade/gradeValt';
+import { CoverageGapsStrip, gapsSummary } from '@/frontend/components/CoverageGaps';
 import { Icon } from '@/frontend/components/Icon';
 import { judgeProgress } from '@/grading';
-import { coverageGaps, partHasQuestion, partTeamIds } from '@/judgeAssignments';
+import { partHasQuestion, partTeamIds, uncoveredQuestions } from '@/judgeAssignments';
 import type { CSSProperties } from 'react';
 import type { Snapshot } from 'valtio';
 
 const POPOVER_ID = 'Grade__judges';
+const GAPS_POPOVER_ID = 'Grade__gaps';
 
 // "8 of 10 questions done", "all done", or "nothing to grade yet".
 function judgeLine(
@@ -41,7 +43,7 @@ export const JudgeViews = ({
   }
 
   const viewed = judges.find((judge) => judge.userId === store.view);
-  const gaps = coverageGaps(
+  const gaps = uncoveredQuestions(
     judges.map((judge) => judge.part),
     store.questions,
     store.parts.teams,
@@ -92,11 +94,25 @@ export const JudgeViews = ({
         </ul>
       </div>
       {gaps.length > 0 && (
-        <div role='note' aria-label='Coverage gaps' className='alert alert-warning py-1 px-3 gap-2 text-sm'>
-          <Icon name='exclamation-triangle' className='size-4' />
-          <span>
-            <span className='font-semibold'>Coverage gaps:</span> {gaps.join('; ')}
-          </span>
+        <div role='note' aria-label='Coverage gaps' className='flex items-center gap-2 text-warning-content'>
+          <Icon name='exclamation-triangle' className='size-4 text-warning' />
+          <span>{gapsSummary(gaps)}</span>
+          <button
+            className='btn btn-xs btn-warning btn-soft'
+            popoverTarget={GAPS_POPOVER_ID}
+            style={{ anchorName: '--grade-gaps' } as CSSProperties}
+          >
+            Show gaps
+          </button>
+          <div
+            id={GAPS_POPOVER_ID}
+            popover='auto'
+            aria-label='Coverage gaps'
+            className='dropdown bg-base-100 rounded-box z-20 mt-1 p-3 shadow-lg border border-base-300 w-min min-w-44'
+            style={{ positionAnchor: '--grade-gaps' } as CSSProperties}
+          >
+            <CoverageGapsStrip questions={store.questions} gaps={gaps} />
+          </div>
         </div>
       )}
     </section>

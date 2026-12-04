@@ -1,6 +1,7 @@
 import { eventIdFromPath } from '@/eventUrls';
 import { Avatar } from '@/frontend/components/Avatar';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { CoverageGapsStrip, gapsSummary } from '@/frontend/components/CoverageGaps';
 import {
   CellEditor,
   CellMultiSelect,
@@ -14,7 +15,7 @@ import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { roleBadgeColors } from '@/frontend/utils/roleColors';
-import { coverageGaps, hasAssignment, resolvePart } from '@/judgeAssignments';
+import { hasAssignment, resolvePart, uncoveredQuestions } from '@/judgeAssignments';
 import { Fragment, useMemo, useRef } from 'react';
 import { useSnapshot, type Snapshot } from 'valtio';
 import './Permissions.css';
@@ -124,7 +125,7 @@ export function Permissions() {
     label: `${language.code.toUpperCase()} · ${language.name}`
   }));
   const judges = snap.permissions.filter((permission) => permission.roleId === 'judge');
-  const gaps = coverageGaps(
+  const gaps = uncoveredQuestions(
     judges.map((judge) => resolvePart(valt.assignmentOf(judge.userId), snap.questions, snap.teams)),
     snap.questions,
     snap.teams,
@@ -261,7 +262,7 @@ export function Permissions() {
 
   return (
     <div className='Permissions bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
-      <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-4xl mx-auto'>
+      <div className={`flex-1 min-h-0 flex flex-col p-8 w-full mx-auto ${gaps.length > 0 ? 'max-w-6xl' : 'max-w-4xl'}`}>
         {snap.initialized && (
           <>
             <div className='flex items-center gap-4 mb-3'>
@@ -273,98 +274,102 @@ export function Permissions() {
               <SaveState state={snap.saveState} />
             </div>
 
-            {gaps.length > 0 && (
-              <div role='alert' aria-label='Coverage gaps' className='alert alert-warning mb-3 items-start'>
-                <Icon name='exclamation-triangle' className='size-5' />
-                <div>
-                  <div className='font-semibold'>Coverage gaps</div>
-                  <ul className='text-sm'>
-                    {gaps.map((gap) => (
-                      <li key={gap}>{gap}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-
-            <div className='flex-1 min-h-0 overflow-auto'>
-              <table ref={tableRef} className='GridTable table table-sm table-pin-rows' onMouseUp={handleMouseUp}>
-                <colgroup>
-                  <col className='w-12' />
-                  <col className='w-1/3' />
-                  <col />
-                  <col className='w-32' />
-                  <col className='w-20' />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th>
-                      <span className='sr-only'>Picture</span>
-                    </th>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>
-                      <span className='sr-only'>Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snap.permissions.map((permission) => {
-                    const isJudge = permission.roleId === 'judge';
-                    const hasAny = isJudge && hasAssignment(valt.assignmentOf(permission.userId));
-                    const open = isJudge && snap.openAssignments.includes(permission.userId);
-                    const name = `${permission.firstName} ${permission.lastName}`;
-
-                    return (
-                      <Fragment key={permission.userId}>
-                        <tr className={hasAny || open ? 'has-assignment' : ''}>
-                          <td>
-                            <Avatar user={permission} size='sm' />
-                          </td>
-                          <td>{name}</td>
-                          <td className='muted'>{permission.email}</td>
-                          {renderRole(permission)}
-                          <td className='col-delete'>
-                            <div className='flex justify-end'>
-                              {isJudge && !hasAny && assignmentButton(permission, name, open)}
-                              {permission.roleId !== 'owner' &&
-                                deleteButton(`Remove ${name}`, () => handleDelete(permission))}
-                            </div>
-                          </td>
-                        </tr>
-                        {(hasAny || open) && renderAssignment(permission)}
-                      </Fragment>
-                    );
-                  })}
-                  {snap.draft && (
+            <div className='flex-1 min-h-0 flex gap-4'>
+              {gaps.length > 0 && (
+                // Beside the table, so however many gaps there are, the table stays in view (#113).
+                <aside
+                  aria-label='Coverage gaps'
+                  className='flex-none self-start max-h-full overflow-auto rounded-box border border-warning/40 bg-warning/5 p-3 w-min min-w-44'
+                >
+                  <div className='flex items-center gap-2 font-semibold text-sm mb-1 whitespace-nowrap'>
+                    <Icon name='exclamation-triangle' className='size-4 text-warning' />
+                    Coverage gaps
+                  </div>
+                  <p className='text-xs text-base-content/60 mb-2'>{gapsSummary(gaps)}</p>
+                  <CoverageGapsStrip questions={snap.questions} gaps={gaps} />
+                </aside>
+              )}
+              <div className='flex-1 min-w-0 min-h-0 overflow-auto'>
+                <table ref={tableRef} className='GridTable table table-sm table-pin-rows' onMouseUp={handleMouseUp}>
+                  <colgroup>
+                    <col className='w-12' />
+                    <col className='w-1/3' />
+                    <col />
+                    <col className='w-32' />
+                    <col className='w-20' />
+                  </colgroup>
+                  <thead>
                     <tr>
-                      <td />
-                      <td className='muted'>New user</td>
-                      <td
-                        data-key={DRAFT_EMAIL}
-                        data-placeholder='Their email address'
-                        className={`editable ${editing?.key === DRAFT_EMAIL ? 'editing' : ''}`}
-                      >
-                        {editing?.key === DRAFT_EMAIL ? (
-                          <CellEditor
-                            text={snap.draft.email}
-                            caret={editing.caret}
-                            placeholder='Their email address'
-                            onDone={handleEmailDone}
-                            onClose={() => close(DRAFT_EMAIL)}
-                            onMove={move}
-                          />
-                        ) : (
-                          snap.draft.email
-                        )}
-                      </td>
-                      <td className='muted'>judge</td>
-                      <td className='col-delete'>{deleteButton('Discard the new user', () => valt.discardDraft())}</td>
+                      <th>
+                        <span className='sr-only'>Picture</span>
+                      </th>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>
+                        <span className='sr-only'>Actions</span>
+                      </th>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {snap.permissions.map((permission) => {
+                      const isJudge = permission.roleId === 'judge';
+                      const hasAny = isJudge && hasAssignment(valt.assignmentOf(permission.userId));
+                      const open = isJudge && snap.openAssignments.includes(permission.userId);
+                      const name = `${permission.firstName} ${permission.lastName}`;
+
+                      return (
+                        <Fragment key={permission.userId}>
+                          <tr className={hasAny || open ? 'has-assignment' : ''}>
+                            <td>
+                              <Avatar user={permission} size='sm' />
+                            </td>
+                            <td>{name}</td>
+                            <td className='muted'>{permission.email}</td>
+                            {renderRole(permission)}
+                            <td className='col-delete'>
+                              <div className='flex justify-end'>
+                                {isJudge && !hasAny && assignmentButton(permission, name, open)}
+                                {permission.roleId !== 'owner' &&
+                                  deleteButton(`Remove ${name}`, () => handleDelete(permission))}
+                              </div>
+                            </td>
+                          </tr>
+                          {(hasAny || open) && renderAssignment(permission)}
+                        </Fragment>
+                      );
+                    })}
+                    {snap.draft && (
+                      <tr>
+                        <td />
+                        <td className='muted'>New user</td>
+                        <td
+                          data-key={DRAFT_EMAIL}
+                          data-placeholder='Their email address'
+                          className={`editable ${editing?.key === DRAFT_EMAIL ? 'editing' : ''}`}
+                        >
+                          {editing?.key === DRAFT_EMAIL ? (
+                            <CellEditor
+                              text={snap.draft.email}
+                              caret={editing.caret}
+                              placeholder='Their email address'
+                              onDone={handleEmailDone}
+                              onClose={() => close(DRAFT_EMAIL)}
+                              onMove={move}
+                            />
+                          ) : (
+                            snap.draft.email
+                          )}
+                        </td>
+                        <td className='muted'>judge</td>
+                        <td className='col-delete'>
+                          {deleteButton('Discard the new user', () => valt.discardDraft())}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </>
         )}
