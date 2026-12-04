@@ -18,6 +18,7 @@ import {
   isBlock,
   isQuestionColumn,
   parseSlideType,
+  parseTrueFalse,
   parseType,
   planPaste,
   QUESTION_COLUMNS,
@@ -48,8 +49,17 @@ const cellKey = (questionId: string, column: Column, language: string) =>
 
 const PLACEHOLDERS: Partial<Record<Column, string>> = { prompt: 'Prompt', answer: 'Answer' };
 
-// The Type column's choices (#101), for questions and for slides.
+// The choices of the Type and True/False columns (#101).
 const TYPE_OPTIONS = Object.entries(TYPE_LABELS).map(([value, label]) => ({ value: value as QuestionType, label }));
+const TRUE_FALSE_OPTIONS = [
+  { value: 'True', label: 'True' },
+  { value: 'False', label: 'False' }
+] as const;
+const parseTrueFalseOption = (text: string) => {
+  const answer = parseTrueFalse(text);
+
+  return answer === null ? null : answer ? 'True' : 'False';
+};
 const SLIDE_TYPE_OPTIONS = Object.entries(SLIDE_TYPE_LABELS).map(([value, label]) => ({
   value: value as SlideType,
   label
@@ -399,6 +409,16 @@ export const QuestionsTable = memo(() => {
             options={TYPE_OPTIONS}
             value={question.type}
             parse={parseType}
+            onPick={(value) => save(question, column, language, value)}
+            onClose={() => close(key)}
+            onMove={move}
+            onPaste={(value) => pasteIfBlock(value, row, c)}
+          />
+        ) : editing?.key === key && column === 'trueFalse' ? (
+          <CellSelect
+            options={TRUE_FALSE_OPTIONS}
+            value={text === 'True' ? 'True' : 'False'}
+            parse={parseTrueFalseOption}
             onPick={(value) => save(question, column, language, value)}
             onClose={() => close(key)}
             onMove={move}

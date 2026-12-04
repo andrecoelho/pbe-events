@@ -1,13 +1,14 @@
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
-import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
+import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/GridTable';
+import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { encodeTsv, isBlock } from '@/frontend/app/pages/questions/questionsGrid';
 import { reportFailure } from '@/frontend/utils/api';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSnapshot, type Snapshot } from 'valtio';
-import { cellText, COLUMNS, copyRows, isEditable, planPaste, type Column, type Rect } from './teamsGrid';
+import { cellText, COLUMNS, copyRows, isEditable, parseLanguage, planPaste, type Column, type Rect } from './teamsGrid';
 import type { Team, TeamsValt } from './teamsValt';
 
 // The teams table (#67), built like the questions table (#66): every team as plain text. Dragging across cells
@@ -184,13 +185,15 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
     }
   };
 
+  // The Language column's choices (#101): each language's name, picked by its code.
+  const languageOptions = snap.languages.map((language) => ({ value: language.code, label: language.name }));
+
   const renderCell = (team: Snapshot<Team>, row: number, column: Column) => {
     const c = COLUMNS.indexOf(column);
     const key = cellKey(team.id, column);
     const text = cellText(team as Team, column, snap.languages);
     const editable = isEditable(column);
     const selected = !!rect && c >= rect.c0 && c <= rect.c1 && row >= rect.r0 && row <= rect.r1;
-    const copied = snap.copiedTeamIds.has(team.id);
 
     const classes = [
       `col-${column}`,
@@ -209,21 +212,18 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
         className={classes}
       >
         {column === 'number' && text}
-        {column === 'joinCode' && (
-          <div className='flex items-start justify-between gap-1'>
-            <span className='font-mono tracking-widest'>{text}</span>
-            <button
-              type='button'
-              className={`btn btn-ghost btn-xs btn-square tooltip tooltip-left tooltip-neutral ${copied ? 'text-success' : 'text-info'}`}
-              data-tip={copied ? 'Copied!' : 'Copy join link'}
-              aria-label={`Copy join link for team ${team.name}`}
-              onClick={() => handleCopyLink(team)}
-            >
-              <Icon name={copied ? 'check' : 'link'} className='size-3.5' />
-            </button>
-          </div>
-        )}
-        {editing?.key === key ? (
+        {column === 'joinCode' && <span className='font-mono tracking-widest'>{text}</span>}
+        {editing?.key === key && column === 'language' ? (
+          <CellSelect
+            options={languageOptions}
+            value={snap.languages.find((language) => language.id === team.languageId)?.code ?? ''}
+            parse={(value) => parseLanguage(value, snap.languages)?.code ?? null}
+            onPick={(value) => save(team, column, value)}
+            onClose={() => close(key)}
+            onMove={move}
+            onPaste={(value) => pasteIfBlock(value, row, c)}
+          />
+        ) : editing?.key === key ? (
           <CellEditor
             text={text}
             caret={editing.caret}
@@ -252,7 +252,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
           <col />
           <col className='w-40' />
           <col className='w-36' />
-          <col className='w-16' />
+          <col className='w-28' />
         </colgroup>
         <thead>
           <tr>
@@ -270,11 +270,20 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
             <tr key={team.id}>
               {COLUMNS.map((column) => renderCell(team, row, column))}
               <td className='col-delete'>
-                <div className='flex justify-center'>
+                <div className='flex justify-center gap-1.5'>
                   <button
                     type='button'
-                    className='btn btn-ghost btn-xs btn-square w-5 text-accent tooltip tooltip-left tooltip-neutral'
-                    data-tip='New code'
+                    className={`btn btn-ghost btn-xs btn-square w-5 ${snap.copiedTeamIds.has(team.id) ? 'text-success' : 'text-info'}`}
+                    data-float-tip={snap.copiedTeamIds.has(team.id) ? 'Copied!' : 'Copy join link'}
+                    aria-label={`Copy join link for team ${team.name}`}
+                    onClick={() => handleCopyLink(team)}
+                  >
+                    <Icon name={snap.copiedTeamIds.has(team.id) ? 'check' : 'link'} className='size-3.5' />
+                  </button>
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-xs btn-square w-5 text-accent'
+                    data-float-tip='New code'
                     aria-label={`New code for team ${team.name}`}
                     onClick={() => handleNewCode(team)}
                   >
@@ -282,8 +291,8 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
                   </button>
                   <button
                     type='button'
-                    className='btn btn-ghost btn-xs btn-square w-5 text-error tooltip tooltip-left tooltip-neutral'
-                    data-tip='Delete team'
+                    className='btn btn-ghost btn-xs btn-square w-5 text-error'
+                    data-float-tip='Delete team'
                     aria-label={`Delete team ${team.name}`}
                     onClick={() => handleDelete(team)}
                   >
@@ -295,6 +304,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
           ))}
         </tbody>
       </table>
+      <FloatingTip />
     </div>
   );
 }

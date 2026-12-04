@@ -1,6 +1,7 @@
 import { eventIdFromPath } from '@/eventUrls';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
+import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
 import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
 import { SaveState } from '@/frontend/components/SaveState';
@@ -115,8 +116,8 @@ export function Languages() {
       {!snap.locked && (
         <button
           type='button'
-          className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-left tooltip-neutral'
-          data-tip='Delete language'
+          className='btn btn-ghost btn-xs btn-square text-error'
+          data-float-tip='Delete language'
           aria-label={label}
           onClick={onClick}
         >
@@ -174,6 +175,7 @@ export function Languages() {
                   )}
                 </tbody>
               </table>
+              <FloatingTip />
             </div>
 
             {snap.languages.length === 0 && !snap.draft && (
