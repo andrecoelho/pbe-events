@@ -1,8 +1,24 @@
 // The question timer (#21): pausing, restarting at a custom value and ending it from the Run page's timer buttons, then the grace
 // period (0 on plain red, no count-up, on the presenter and the team page) and the time-up icon.
+import type { Page } from '@playwright/test';
 import { expect, joinAsTeam, openPresenter, openRunPage, RunHost, test, timer } from './helpers';
 
-test.use({ eventOptions: { seconds: 30, gracePeriod: 3 } });
+const SECONDS = 60;
+
+test.use({ eventOptions: { seconds: SECONDS, gracePeriod: 3 } });
+
+// The timer started at the question's full time and is counting down. A slow runner can take several seconds to reach
+// each page (CI once saw 22 of 30 left), so the first reading only has to be within 15 seconds of the full time (an
+// unrestarted timer would read 0 or be up); then it has to drop.
+async function expectFullTimeCountingDown(page: Page) {
+  const secondsLeft = async () =>
+    Number((await timer(page).getAttribute('aria-label'))?.match(/^(\d+) seconds? left$/)?.[1] ?? Number.NaN);
+  let first = Number.NaN;
+
+  await expect.poll(async () => (first = await secondsLeft())).toBeGreaterThanOrEqual(SECONDS - 15);
+  expect(first).toBeLessThanOrEqual(SECONDS);
+  await expect.poll(secondsLeft).toBeLessThan(first);
+}
 
 test(
   'restart the timer at a custom value; grace period, then time is up',
@@ -16,7 +32,7 @@ test(
     await host.start();
     await host.goTo(1, 'prompt');
     for (const page of screens) {
-      await expect(timer(page)).toHaveAccessibleName(/^(30|29) seconds left$/);
+      await expectFullTimeCountingDown(page);
     }
 
     // Pause the timer only: the button turns into Resume, the run stays in progress; then resume it.
@@ -29,7 +45,7 @@ test(
     // The chevron opens the menu, set to the question's full time; start it at 1 second instead.
     await host.page.getByRole('button', { name: 'Custom time' }).click();
     const seconds = host.page.getByRole('spinbutton', { name: 'Seconds' });
-    await expect(seconds).toHaveValue('30');
+    await expect(seconds).toHaveValue(String(SECONDS));
     await seconds.fill('1');
     await host.page.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(host.page.getByRole('form', { name: 'Custom time' })).toBeHidden();
@@ -54,7 +70,7 @@ test(
     // The main part restarts the full time, and the team can answer again.
     await host.page.getByRole('button', { name: 'Restart Timer' }).click();
     for (const page of screens) {
-      await expect(timer(page)).toHaveAccessibleName(/^(30|29) seconds left$/);
+      await expectFullTimeCountingDown(page);
     }
     await expect(eagles.getByPlaceholder('Type your answer here...')).toBeEnabled();
 
