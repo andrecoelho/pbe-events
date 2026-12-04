@@ -72,8 +72,13 @@ export function FloatingTip() {
       const anchor = target.getBoundingClientRect();
       const box = tip.getBoundingClientRect();
 
-      tip.style.left = `${Math.max(4, anchor.left + anchor.width / 2 - box.width / 2)}px`;
+      const center = anchor.left + anchor.width / 2;
+      // Centred on the target, but kept inside the window; the tail still points at the target's centre.
+      const left = Math.min(Math.max(4, center - box.width / 2), Math.max(4, innerWidth - box.width - 4));
+
+      tip.style.left = `${left}px`;
       tip.style.top = `${anchor.top - box.height - 8}px`;
+      tip.style.setProperty('--tail', `${Math.min(Math.max(8, center - left), box.width - 8)}px`);
     };
 
     place();

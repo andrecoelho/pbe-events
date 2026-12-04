@@ -50,3 +50,14 @@ describe('stepIndex', () => {
     expect(stepIndex(0, 1, 0)).toBe(-1);
   });
 });
+
+describe('filterOptions accents (#28)', () => {
+  test('typing without accents finds labels with them', () => {
+    const teams = [
+      { value: 't1', label: '1 · Eagles' },
+      { value: 't3', label: '3 · Águilas' }
+    ];
+
+    expect(filterOptions(teams, 'ag').map((option) => option.value)).toEqual(['t3']);
+  });
+});

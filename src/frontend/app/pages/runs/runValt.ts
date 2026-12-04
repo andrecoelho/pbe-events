@@ -252,9 +252,6 @@ export class RunValt {
       case 'POINTS_UPDATED':
         this.handlePOINTS_UPDATED(message.questionId, message.answerId, message.points, message.grader);
         break;
-      case 'QUESTION_GRADED':
-        this.handleQUESTION_GRADED(message.questionId, message.answerIds, message.grader);
-        break;
       case 'QUESTION_LOCKED':
         this.handleQUESTION_LOCKED(message.questionId, message.locked);
         break;
@@ -589,21 +586,6 @@ export class RunValt {
           }
 
           break;
-        }
-      }
-    }
-  };
-
-  // Graders recorded by Mark graded (#106), on each step of the question that holds its answers.
-  private handleQUESTION_GRADED = (questionId: string, answerIds: string[], grader: Grader) => {
-    for (const item of this.store.items) {
-      if (item.type !== 'question' || item.phase === 'reading' || item.id !== questionId) {
-        continue;
-      }
-
-      for (const answer of Object.values(item.answers)) {
-        if (answer.answerId && answerIds.includes(answer.answerId)) {
-          answer.grader = grader;
         }
       }
     }

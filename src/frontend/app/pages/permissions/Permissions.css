@@ -9,4 +9,17 @@
   .GridTable td {
     vertical-align: middle;
   }
+
+  /* A judge's assignment (#28): a small, lighter table of its own under their row, which keeps no line between them. */
+  tr.has-assignment td {
+    border-bottom: none;
+  }
+
+  tr.assignment > td {
+    vertical-align: top;
+  }
+
+  tr.assignment table td {
+    vertical-align: top;
+  }
 }

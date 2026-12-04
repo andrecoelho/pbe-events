@@ -6,12 +6,42 @@ import {
   type WebSocketStatus
 } from '@/frontend/components/WebSocketManager';
 import { answersInPart } from '@/grading';
+import { partHasQuestion, partTeamIds, type Part } from '@/judgeAssignments';
 import type { ActiveItem, Grader, JudgeClientMessage, RunQuestion, ServerMessage } from '@/types';
-import { proxy } from 'valtio';
+import { proxy, type Snapshot } from 'valtio';
 
 export type Question = RunQuestion;
 
-interface GradeStore {
+// Judges' parts (#28), as GET /answers sends them (no team names).
+export type GradingParts = {
+  teams: { id: string; number: number; languageId: string }[];
+  languages: { id: string; code: string; name: string }[];
+  myPart: Part | null;
+  judges: { userId: string; name: string; hasAssignment: boolean; part: Part }[] | null;
+};
+
+const NO_PARTS: GradingParts = { teams: [], languages: [], myPart: null, judges: null };
+
+// The part on screen: a judge's own; for owners and admins, the judge whose view they picked, or everything (null).
+export function viewedPart(store: Snapshot<Pick<GradeStore, 'parts' | 'view'>>): Part | null {
+  if (!store.parts.judges) {
+    return store.parts.myPart;
+  }
+
+  return store.parts.judges.find((judge) => judge.userId === store.view)?.part ?? null;
+}
+
+// The questions in the part on screen, in order.
+export function visibleQuestions<Q extends { id: string }>(
+  store: Snapshot<Pick<GradeStore, 'parts' | 'view'>>,
+  questions: readonly Q[]
+): Q[] {
+  const part = viewedPart(store);
+
+  return questions.filter((question) => partHasQuestion(part, question.id));
+}
+
+export interface GradeStore {
   initialized: boolean;
   eventId: string;
   eventName: string;
@@ -22,6 +52,9 @@ interface GradeStore {
   activeItem: ActiveItem | null;
   questions: Question[];
   selectedQuestion?: Question;
+  parts: GradingParts;
+  // Owners and admins (#28): the judge whose view is on screen; null for All.
+  view: string | null;
 }
 
 const NO_ANSWER: MessageResult = { ok: false, error: 'That team has no answer to grade.' };
@@ -39,8 +72,9 @@ export class GradeValt {
       connectionState: 'init',
       runStatus: 'not_started',
       activeItem: null,
-      languages: {},
-      questions: []
+      questions: [],
+      parts: NO_PARTS,
+      view: null
     });
   }
 
@@ -48,9 +82,12 @@ export class GradeValt {
     this.store.eventId = eventId;
 
     // Fetch questions and answers from the API
-    const result = await api<{ eventName?: string; canClearGrades?: boolean; questions: Question[] }>(
-      `/api/events/${eventId}/answers`
-    );
+    const result = await api<{
+      eventName?: string;
+      canClearGrades?: boolean;
+      questions: Question[];
+      parts?: GradingParts;
+    }>(`/api/events/${eventId}/answers`);
 
     if (!result.ok) {
       return { ok: false, error: `Couldn’t load the answers to grade. ${result.error}` } as const;
@@ -64,9 +101,11 @@ export class GradeValt {
 
     this.store.canClearGrades = data.canClearGrades === true;
 
+    this.store.parts = data.parts ?? NO_PARTS;
+
     if (data.questions) {
       this.store.questions = data.questions;
-      this.store.selectedQuestion = data.questions.length > 0 ? data.questions[0] : undefined;
+      this.store.selectedQuestion = this.visible()[0];
     }
 
     this.store.initialized = true;
@@ -102,7 +141,9 @@ export class GradeValt {
 
   // The answers were erased or the questions unlocked on the server (#26): reload them, keeping the open question.
   onEventReset = async () => {
-    const result = await api<{ questions: Question[] }>(`/api/events/${this.store.eventId}/answers`);
+    const result = await api<{ questions: Question[]; parts?: GradingParts }>(
+      `/api/events/${this.store.eventId}/answers`
+    );
 
     if (!result.ok) {
       return;
@@ -111,8 +152,32 @@ export class GradeValt {
     const selectedId = this.store.selectedQuestion?.id;
 
     this.store.questions = result.data.questions;
-    this.store.selectedQuestion =
-      result.data.questions.find((question) => question.id === selectedId) ?? result.data.questions[0];
+    this.store.parts = result.data.parts ?? NO_PARTS;
+
+    if (this.store.view && !this.store.parts.judges?.some((judge) => judge.userId === this.store.view)) {
+      this.store.view = null;
+    }
+
+    const visible = this.visible();
+
+    this.store.selectedQuestion = visible.find((question) => question.id === selectedId) ?? visible[0];
+  };
+
+  // The questions in the part on screen (#28).
+  visible = () => visibleQuestions(this.store, this.store.questions);
+
+  // The teams in the part on screen; undefined for every team.
+  teamIds = () => partTeamIds(viewedPart(this.store));
+
+  // Owners and admins: a judge's view, or All (null).
+  setView = (userId: string | null) => {
+    this.store.view = userId;
+
+    const visible = this.visible();
+
+    if (!visible.some((question) => question.id === this.store.selectedQuestion?.id)) {
+      this.store.selectedQuestion = visible[0];
+    }
   };
 
   onStatusChange = (status: WebSocketStatus) => {
@@ -131,14 +196,14 @@ export class GradeValt {
       case 'POINTS_UPDATED':
         this.handlePOINTS_UPDATED(message.questionId, message.answerId, message.points, message.grader);
         break;
-      case 'QUESTION_GRADED':
-        this.handleQUESTION_GRADED(message.questionId, message.answerIds, message.grader);
-        break;
       case 'QUESTION_LOCKED':
         this.handleQUESTION_LOCKED(message.questionId, message.locked);
         break;
       case 'QUESTION_CHANGED':
         this.handleQUESTION_CHANGED(message.questionId, message.question);
+        break;
+      case 'ASSIGNMENTS_CHANGED':
+        void this.onEventReset();
         break;
     }
   };
@@ -155,18 +220,20 @@ export class GradeValt {
   };
 
   selectNextQuestion = () => {
-    const currentIndex = this.store.questions.findIndex((q) => q.id === this.store.selectedQuestion?.id);
+    const visible = this.visible();
+    const currentIndex = visible.findIndex((q) => q.id === this.store.selectedQuestion?.id);
 
-    if (currentIndex >= 0 && currentIndex < this.store.questions.length - 1) {
-      this.store.selectedQuestion = this.store.questions[currentIndex + 1];
+    if (currentIndex >= 0 && currentIndex < visible.length - 1) {
+      this.store.selectedQuestion = visible[currentIndex + 1];
     }
   };
 
   selectPreviousQuestion = () => {
-    const currentIndex = this.store.questions.findIndex((q) => q.id === this.store.selectedQuestion?.id);
+    const visible = this.visible();
+    const currentIndex = visible.findIndex((q) => q.id === this.store.selectedQuestion?.id);
 
     if (currentIndex > 0) {
-      this.store.selectedQuestion = this.store.questions[currentIndex - 1];
+      this.store.selectedQuestion = visible[currentIndex - 1];
     }
   };
 
@@ -227,7 +294,7 @@ export class GradeValt {
   // Confirms every automatic grade on the question that no one has changed or accepted yet.
   confirmAllAutoPoints = async (questionId: string): Promise<MessageResult> => {
     const question = this.store.questions.find((q) => q.id === questionId);
-    const pending = Object.values(question?.answers ?? {}).filter(
+    const pending = answersInPart(question?.answers ?? {}, this.teamIds()).filter(
       (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null && !answer.grader
     );
 
@@ -244,17 +311,6 @@ export class GradeValt {
 
   notifyPointsUpdated = async (questionId: string, answerId: string, points: number | null) => {
     return (await this.ws?.sendMessage({ type: 'UPDATE_POINTS', questionId, answerId, points })) ?? NOT_CONNECTED;
-  };
-
-  // Mark graded (#106): records the judge as the grader of every answer in their part that has none yet, automatic
-  // points accepted as they are. Only the answers on screen, so one that arrives meanwhile still needs a look.
-  markQuestionGraded = async (questionId: string): Promise<MessageResult> => {
-    const question = this.store.questions.find((q) => q.id === questionId);
-    const answerIds = answersInPart(question?.answers ?? {})
-      .filter((answer) => !answer.grader)
-      .map((answer) => answer.answerId!);
-
-    return (await this.ws?.sendMessage({ type: 'MARK_QUESTION_GRADED', questionId, answerIds })) ?? NOT_CONNECTED;
   };
 
   // Locks a question so it can be graded (#23: with auto-lock off, questions stay unlocked until someone locks them).
@@ -316,16 +372,6 @@ export class GradeValt {
       }
 
       break;
-    }
-  };
-
-  private handleQUESTION_GRADED = (questionId: string, answerIds: string[], grader: Grader) => {
-    const question = this.store.questions.find((q) => q.id === questionId);
-
-    for (const answer of Object.values(question?.answers ?? {})) {
-      if (answer.answerId && answerIds.includes(answer.answerId)) {
-        answer.grader = grader;
-      }
     }
   };
 

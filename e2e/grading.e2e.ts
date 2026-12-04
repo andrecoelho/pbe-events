@@ -1,5 +1,6 @@
 // Grading and the question freeze in the browser (#78): automatic grades on the Grade page, a judge's points,
-// who graded what (#106), the Results totals, and what the Questions page allows once teams answer (#95).
+// who graded what (#106), the Results totals, what the Questions page allows once teams answer (#95), and judges'
+// assignments (#28).
 import {
   expect,
   joinAsTeam,
@@ -53,28 +54,29 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
 
   // My grading (#106): questions 3 and 4 have answers, and none is graded yet.
   await expect(myGrading.getByRole('status')).toHaveText('My grading: 0 of 2 questions done');
-  await expect(myGrading.getByRole('button', { name: 'Go to question 3' })).toBeVisible();
+  await expect(myGrading.getByRole('button', { name: 'Go to questions 3–4' })).toBeVisible();
 
-  await myGrading.getByRole('button', { name: 'Go to question 4' }).click();
+  await judge.getByRole('button', { name: 'Question 4', exact: true }).click();
   await expect(judge.getByText('Question #4')).toBeVisible();
   await expect(row(1).getByText('auto 3')).toBeVisible();
   await expect(row(2).getByText('auto 2')).toBeVisible();
   await expect(gradedBy).toHaveText('Not graded yet');
-  await expect(judge.getByTestId('points-1')).toHaveAttribute('data-tip', /^Graded automatically; not confirmed/);
+  await expect(judge.getByTestId('points-1')).toHaveAttribute('data-float-tip', /^Graded automatically; not confirmed/);
 
   // The judge accepts Lions' second name: their points win over the automatic 2, and the judge is its grader.
   await row(2).getByRole('button', { name: 'Mark Answer as Correct' }).click();
   await expect(row(2).getByRole('spinbutton')).toHaveValue('3');
-  await expect(judge.getByTestId('points-2')).toHaveAttribute('data-tip', /^Graded by Test Judge at /);
+  await expect(judge.getByTestId('points-2')).toHaveAttribute('data-float-tip', /^Graded by Test Judge at /);
   await expect(gradedBy).toHaveText('Test (1 team) · 1 team left');
 
-  // Mark as Graded accepts Eagles' automatic grade as it is.
-  await judge.getByRole('button', { name: 'Mark as Graded' }).click();
+  // Confirming Eagles' automatic grade grades the last answer, so the question is graded.
+  await judge.getByRole('button', { name: 'Confirm 1 automatic grade' }).click();
   await expect(gradedBy).toHaveText(/^Graded by Test, /);
-  await expect(judge.getByRole('button', { name: 'Mark as Graded' })).toHaveCount(0);
-  await expect(judge.getByTestId('points-1')).toHaveAttribute('data-tip', /^Graded by Test Judge at /);
+  await expect(judge.getByRole('button', { name: 'Confirm 1 automatic grade' })).toHaveCount(0);
+  await expect(judge.getByTestId('points-1')).toHaveAttribute('data-float-tip', /^Graded by Test Judge at /);
   await expect(myGrading.getByRole('status')).toHaveText('My grading: 1 of 2 questions done');
-  await expect(myGrading.getByRole('button', { name: 'Go to question 4' })).toHaveCount(0);
+  await expect(myGrading.getByRole('button', { name: 'Go to questions 3–4' })).toHaveCount(0);
+  await expect(myGrading.getByRole('button', { name: 'Go to question 3' })).toBeVisible();
 
   // Results: Eagles 1 + 3, Lions 1 + 3 (the judge's points), out of 10; not final while question 3 is ungraded.
   // The table and the chart (#94) both follow live; each bar is a button that uses its points as 100%.
@@ -89,11 +91,11 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   await expect(bar('Águilas')).toHaveAccessibleName('Águilas: 0 of 10 points. Use as 100%');
   await expect(results.getByText('Not final: 1 question still being graded')).toBeVisible();
 
-  // Question 3, True/False: graded automatically; marking it graded finishes the judge's part.
+  // Question 3, True/False: graded automatically; confirming both grades finishes the judge's part.
   await myGrading.getByRole('button', { name: 'Go to question 3' }).click();
   await expect(row(1).getByText('auto 1')).toBeVisible();
   await expect(row(2).getByText('auto 1')).toBeVisible();
-  await judge.getByRole('button', { name: 'Mark as Graded' }).click();
+  await judge.getByRole('button', { name: 'Confirm 2 automatic grades' }).click();
   await expect(myGrading.getByText('All your questions are graded')).toBeVisible();
   await expect(results.getByText(/^Not final/)).toHaveCount(0);
 
@@ -221,3 +223,66 @@ test(
     await expect(judge.getByRole('spinbutton')).toHaveCount(0);
   }
 );
+
+test('a judge’s assignment narrows their Grade page; owners see each judge’s view (#28)', async ({
+  browser,
+  event
+}) => {
+  const host = new RunHost(await openRunPage(browser, event));
+  const eagles = await joinAsTeam(browser, event, 1);
+  const lions = await joinAsTeam(browser, event, 2);
+
+  await host.start();
+  await host.goTo(3, 'prompt');
+  await eagles.getByRole('button', { name: 'True' }).click();
+  await lions.getByRole('button', { name: 'False' }).click();
+  await expect(host.page.getByText('2 answered', { exact: true })).toBeVisible();
+  await host.goTo(4, 'reading');
+
+  // The owner gives the judge question 3, for Lions only: typed into the Questions cell, picked in the Teams list.
+  const permissions = await openEventPage(browser, event, 'permissions');
+
+  // The plus opens an empty assignment on its Questions cell.
+  await permissions.getByRole('button', { name: 'Add an assignment for Test Judge' }).click();
+  await expect(permissions.getByLabel('Questions', { exact: true })).toBeFocused();
+  await permissions.keyboard.type('3');
+  await expect(permissions.getByRole('button', { name: 'Question 3', pressed: true })).toBeVisible();
+  await permissions.keyboard.press('Tab');
+  await expect(permissions.getByRole('combobox')).toBeFocused();
+  await permissions.keyboard.type('li');
+  await permissions.keyboard.press('Space');
+  await expect(permissions.getByRole('option', { name: '2 · Lions', selected: true })).toBeVisible();
+  await permissions.keyboard.press('Escape');
+
+  // With something in it, the assignment stays on show, and the plus is gone.
+  const assignment = permissions.getByRole('table', { name: 'Test Judge’s assignment' });
+
+  await expect(assignment.getByRole('cell', { name: '3', exact: true })).toBeVisible();
+  await expect(assignment).toContainText('2 · Lions');
+  await expect(permissions.getByRole('button', { name: 'Add an assignment for Test Judge' })).toHaveCount(0);
+  await expect(permissions.getByRole('alert', { name: 'Coverage gaps' })).toContainText(
+    'Question 3, teams 1, 3: no judge'
+  );
+
+  // The judge sees only question 3 and team 2, and grading it finishes their part.
+  const judge = await openGradePage(browser, event);
+  const myGrading = judge.getByRole('region', { name: 'My grading' });
+
+  await expect(judge.getByRole('button', { name: /^Question \d+$/ })).toHaveText(['3']);
+  await expect(myGrading.getByRole('status')).toHaveText('My grading: 0 of 1 questions done');
+  await expect(judge.getByRole('button', { name: 'Mark Answer as Correct' })).toHaveCount(1);
+  await judge.getByRole('button', { name: 'Mark Answer as Correct' }).click();
+  await expect(myGrading.getByRole('status')).toHaveText('All your questions are graded');
+
+  // The owner: question 3 is partly graded in All, done in the judge's view.
+  const owner = await signedInPage(browser, event.owner, `/events/${event.id}/grade`);
+  const question3 = owner.getByRole('button', { name: 'Question 3', exact: true });
+
+  await expect(question3).toHaveAttribute('title', 'Partially graded: 1 of 2 teams graded');
+  await owner.getByRole('button', { name: 'All judges' }).click();
+  await expect(owner.getByRole('button', { name: 'Test Judge: all done' })).toBeVisible();
+  await owner.getByRole('button', { name: /^Test Judge:/ }).click();
+  await expect(owner.getByRole('button', { name: 'Test Judge’s view' })).toBeVisible();
+  await expect(question3).toHaveAttribute('title', 'Graded');
+  await expect(owner.getByRole('button', { name: /^Question \d+$/ })).toHaveText(['3']);
+});

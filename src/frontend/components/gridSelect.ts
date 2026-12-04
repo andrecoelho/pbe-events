@@ -5,9 +5,11 @@ export interface SelectOption<T extends string = string> {
   label: string;
 }
 
+// Lower case without accents, so "ag" finds Águilas.
+const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 const words = (text: string) =>
-  text
-    .toLowerCase()
+  fold(text)
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
@@ -15,19 +17,19 @@ const words = (text: string) =>
 // whose code does ("fb") or, from two letters on, any word of the label ("bl" → Fill in the blank; a single
 // letter would catch every "the"). Nothing typed keeps them all.
 export function filterOptions<T extends string>(options: readonly SelectOption<T>[], typed: string) {
-  const wanted = typed.trim().toLowerCase();
+  const wanted = fold(typed.trim());
 
   if (!wanted) {
     return [...options];
   }
 
   const rankOf = (option: SelectOption<T>) => {
-    if (option.label.toLowerCase().startsWith(wanted)) {
+    if (fold(option.label).startsWith(wanted)) {
       return 0;
     }
 
     if (
-      option.value.toLowerCase().startsWith(wanted) ||
+      fold(option.value).startsWith(wanted) ||
       (wanted.length > 1 && words(option.label).some((word) => word.startsWith(wanted)))
     ) {
       return 1;

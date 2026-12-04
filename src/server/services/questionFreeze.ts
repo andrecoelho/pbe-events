@@ -5,7 +5,7 @@
 //   points, timer, clarifications and translations are locked.
 // - Its answer key (the True/False answer, Fill in the blank parts, a Points question's answer text) can still be
 //   corrected, in any run status, until it's graded; the correction regrades the automatic points (#64).
-// - Graded: a person graded any of its answers (#106: `answers.graded_at`, set by giving points or Mark graded).
+// - Graded: a person graded any of its answers (#106: `answers.graded_at`, set by giving points).
 // - Questions nobody answered stay editable in every run status.
 // - Adding, deleting and moving questions follow the event file import's rule (`importLock`): not while the run
 //   is in progress or paused, and not once the event has any answers.

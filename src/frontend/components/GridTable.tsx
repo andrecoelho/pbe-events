@@ -2,6 +2,8 @@ import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import './GridTable.css';
 import { filterOptions, stepIndex, type SelectOption } from './gridSelect';
 import { Icon } from './Icon';
+import { QuestionPicker } from './QuestionPicker';
+import { parseQuestionSet, questionSetFromNumbers, questionsInSet } from '@/judgeAssignments';
 
 // Click-to-edit tables, built like the questions (#66) and teams (#67) tables, for the languages and
 // permissions pages: every value is plain text, and clicking an editable cell (a td with data-key) edits it in
@@ -352,3 +354,330 @@ export function useGridEditing(
 
   return { editing, setEditing, handleMouseUp, move, close };
 }
+
+// Keeps a popover list right under the cell being edited, as the page scrolls or resizes.
+function usePopoverUnderCell(ref: RefObject<HTMLElement | null>, listRef: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const td = ref.current?.closest('td');
+    const list = listRef.current;
+
+    if (!td || !list) {
+      return;
+    }
+
+    const place = () => {
+      const rect = td.getBoundingClientRect();
+
+      list.style.top = `${rect.bottom}px`;
+      list.style.left = `${rect.left}px`;
+      list.style.minWidth = `${rect.width}px`;
+    };
+
+    place();
+    list.showPopover?.();
+    addEventListener('scroll', place, true);
+    addEventListener('resize', place);
+
+    return () => {
+      removeEventListener('scroll', place, true);
+      removeEventListener('resize', place);
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+  }, []);
+}
+
+interface MultiSelectProps<T extends string> {
+  options: readonly SelectOption<T>[];
+  values: readonly T[];
+  placeholder?: string;
+  // The ticked values as the cell shows them when closed; shown above the filter while it's open, so ticks show at once.
+  renderValues?: (values: T[]) => React.ReactNode;
+  // The ticked values, when the cell closes with a change.
+  onDone: (values: T[]) => void;
+  onClose: () => void;
+  onMove: (step: 1 | -1) => void;
+}
+
+// A cell that picks any number of choices (#28, built on #101's CellSelect): its list opens under it, typing
+// filters it, the arrows move, Space or a click ticks, and Enter, Tab or Esc close it, keeping the ticks.
+export const CellMultiSelect = <T extends string>({
+  options,
+  values,
+  placeholder,
+  renderValues,
+  onDone,
+  onClose,
+  onMove
+}: MultiSelectProps<T>) => {
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [typed, setTyped] = useState('');
+  const [ticked, setTicked] = useState<ReadonlySet<T>>(() => new Set(values));
+  const [active, setActive] = useState(0);
+  const shown = filterOptions(options, typed);
+  const latest = useRef({ ticked, onDone });
+  useLayoutEffect(() => {
+    latest.current = { ticked, onDone };
+  });
+
+  usePopoverUnderCell(ref, listRef);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+
+    element?.focus();
+
+    // Saved as the cell closes, in the options' order.
+    return () => {
+      const now = latest.current.ticked;
+
+      if (now.size !== values.length || values.some((value) => !now.has(value))) {
+        latest.current.onDone(options.filter((option) => now.has(option.value)).map((option) => option.value));
+      }
+    };
+    // Mounted once per edit.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+  }, []);
+
+  const toggle = (option: SelectOption<T> | undefined) => {
+    if (!option) {
+      return;
+    }
+
+    setTicked((current) => {
+      const next = new Set(current);
+
+      if (next.has(option.value)) {
+        next.delete(option.value);
+      } else {
+        next.add(option.value);
+      }
+
+      return next;
+    });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((index) => stepIndex(index, e.key === 'ArrowDown' ? 1 : -1, shown.length));
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      toggle(shown[active]);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      onMove(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    }
+  };
+
+  const handleInput = (e: React.FormEvent<HTMLDivElement>) => {
+    setTyped(e.currentTarget.innerText);
+    setActive(0);
+  };
+
+  const tickedValues = options.filter((option) => ticked.has(option.value)).map((option) => option.value);
+
+  return (
+    <>
+      {renderValues && tickedValues.length > 0 && <div className='mb-1'>{renderValues(tickedValues)}</div>}
+      <div
+        ref={ref}
+        contentEditable='plaintext-only'
+        suppressContentEditableWarning
+        className='GridTableEditor'
+        data-placeholder={placeholder ?? 'Type to filter'}
+        role='combobox'
+        aria-expanded
+        aria-controls={`${id}-list`}
+        aria-activedescendant={shown.length > 0 ? `${id}-${active}` : undefined}
+        aria-autocomplete='list'
+        onInput={handleInput}
+        onKeyDown={handleKeyDown}
+        onPaste={(e) => {
+          e.preventDefault();
+          document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
+        }}
+        onBlur={onClose}
+      />
+      <ul
+        ref={listRef}
+        id={`${id}-list`}
+        popover='manual'
+        role='listbox'
+        aria-multiselectable
+        className='GridTableSelectList menu menu-sm bg-base-100 rounded-box shadow-lg max-h-80 overflow-y-auto'
+      >
+        {shown.length === 0 && <li className='menu-disabled px-3 py-1.5 text-sm'>No match</li>}
+        {shown.map((option, index) => (
+          <li key={option.value} role='presentation'>
+            <button
+              type='button'
+              id={`${id}-${index}`}
+              role='option'
+              aria-selected={ticked.has(option.value)}
+              tabIndex={-1}
+              className={index === active ? 'menu-active' : ''}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setActive(index)}
+              onClick={() => toggle(option)}
+            >
+              <input
+                type='checkbox'
+                tabIndex={-1}
+                readOnly
+                checked={ticked.has(option.value)}
+                className='checkbox checkbox-xs pointer-events-none'
+              />
+              {option.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
+interface QuestionSetProps {
+  text: string;
+  // The event's questions, in number order.
+  questions: readonly { id: string; number: number }[];
+  onDone: (text: string) => void;
+  onClose: () => void;
+  onMove: (step: 1 | -1) => void;
+}
+
+// A judge's Questions cell (#28): a question set typed as text ("1–10, 15, 2/5, odd"), with the question picker
+// under it. What's typed is read as it's typed and shown in the picker (or flagged when it can't be read); clicking
+// or dragging in the picker writes the set back as ranges. Saved when the cell closes, unless Esc cancelled it.
+export const CellQuestionSet = ({ text, questions, onDone, onClose, onMove }: QuestionSetProps) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const cancelled = useRef(false);
+  const done = useRef(onDone);
+  const numbers = questions.map((question) => question.number);
+  const read = (value: string) => {
+    const parsed = parseQuestionSet(value, numbers);
+
+    return parsed.ok
+      ? // Nothing typed is every question, but the picker starts empty, so picking adds to it.
+        {
+          selected: new Set(parsed.terms.length === 0 ? [] : questionsInSet(parsed.terms, numbers)),
+          error: null,
+          empty: parsed.terms.length === 0
+        }
+      : { selected: null, error: parsed.error, empty: false };
+  };
+  const [state, setState] = useState(() => read(text));
+  // The last set that could be read, kept in the picker while the text can't be.
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => state.selected ?? new Set());
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
+
+  usePopoverUnderCell(ref, listRef);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+
+    if (!element) {
+      return;
+    }
+
+    element.textContent = text;
+    element.focus();
+    placeCaret(element, 'all');
+
+    return () => {
+      if (!cancelled.current) {
+        done.current(element.innerText);
+      }
+    };
+    // Mounted once per edit.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
+  }, []);
+
+  const handleInput = (e: React.FormEvent<HTMLDivElement>) => {
+    const next = read(e.currentTarget.innerText);
+
+    setState(next);
+
+    if (next.selected) {
+      setSelected(next.selected);
+    }
+  };
+
+  const handlePick = (picked: Set<number>) => {
+    const element = ref.current;
+    const value = questionSetFromNumbers([...picked], numbers);
+
+    if (element) {
+      element.textContent = value;
+
+      // The caret at the end.
+      const range = document.createRange();
+
+      range.selectNodeContents(element);
+      range.collapse(false);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(range);
+    }
+
+    setSelected(picked);
+    setState(read(value));
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      onMove(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelled.current = true;
+      onClose();
+    }
+  };
+
+  return (
+    <>
+      <div
+        ref={ref}
+        contentEditable='plaintext-only'
+        suppressContentEditableWarning
+        className='GridTableEditor'
+        data-placeholder='All questions'
+        aria-label='Questions'
+        aria-invalid={state.error !== null}
+        onInput={handleInput}
+        onKeyDown={handleKeyDown}
+        onPaste={(e) => {
+          e.preventDefault();
+          document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
+        }}
+        onBlur={onClose}
+      />
+      <div
+        ref={listRef}
+        popover='manual'
+        className='GridTableSelectList bg-base-100 rounded-box shadow-lg p-2'
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        {/* What's picked (in bold) or why the text can't be read, then always how to write a set. */}
+        <div className='text-xs mb-2 max-w-72 text-base-content/70'>
+          <p role='status' className={`font-semibold ${state.error ? 'text-error' : 'text-base-content'}`}>
+            {state.error ??
+              (state.empty ? 'All questions' : `${selected.size} ${selected.size === 1 ? 'question' : 'questions'}`)}
+          </p>
+          <p>Type 1–10, 15, 2/5 (every 5th from 2) or odd, or pick below; drag to pick many.</p>
+        </div>
+        <QuestionPicker questions={questions} selected={selected} onChange={handlePick} />
+      </div>
+    </>
+  );
+};

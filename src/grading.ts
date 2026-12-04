@@ -5,8 +5,8 @@ import type { Grader, RunAnswer } from '@/types';
 
 type GradedAnswer = Pick<RunAnswer, 'answerId' | 'teamId' | 'grader'>;
 
-// The answers given to a question, in a judge's part of it: the teams in `teamIds`, or every team when it's
-// undefined. Until #28 adds judge assignments, every judge's part is every team.
+// The answers given to a question, in a judge's part of it (#28): the teams in `teamIds`, or every team when it's
+// undefined.
 export function answersInPart<T extends GradedAnswer>(
   answers: Readonly<Record<string, T>>,
   teamIds?: ReadonlySet<string>
@@ -52,9 +52,19 @@ export function gradingSummary(answers: readonly GradedAnswer[]): GradingSummary
   };
 }
 
-// The question has answers and every one of them has a grader.
-export function isQuestionGraded(answers: Readonly<Record<string, GradedAnswer>>) {
-  return gradingSummary(answersInPart(answers)).complete;
+// The question has answers and every one of them has a grader (in the part: the teams in `teamIds`, #28).
+export function isQuestionGraded(answers: Readonly<Record<string, GradedAnswer>>, teamIds?: ReadonlySet<string>) {
+  return gradingSummary(answersInPart(answers, teamIds)).complete;
+}
+
+// How graded a question is, in the part: 'none' (nothing graded, or no answers), 'partial' or 'full' (#28).
+export function questionGradedState(
+  answers: Readonly<Record<string, GradedAnswer>>,
+  teamIds?: ReadonlySet<string>
+): 'none' | 'partial' | 'full' {
+  const summary = gradingSummary(answersInPart(answers, teamIds));
+
+  return summary.complete ? 'full' : summary.graded > 0 ? 'partial' : 'none';
 }
 
 // A grader as the pages name them; "unknown" for answers graded before graders were recorded.
@@ -80,8 +90,8 @@ export type JudgeProgress = {
   notAnswered: number;
 };
 
-// A judge's grading progress over their part (#106): the teams in `teamIds`, or every team when it's undefined.
-// #28 will narrow the questions and teams to the judge's assignments.
+// A judge's grading progress over their part (#106): the questions given (#28 narrows them to the judge's
+// assignment) and the teams in `teamIds`, or every team when it's undefined.
 export function judgeProgress(questions: readonly GradedQuestion[], teamIds?: ReadonlySet<string>): JudgeProgress {
   const progress: JudgeProgress = { total: 0, done: 0, remaining: [], notAnswered: 0 };
 

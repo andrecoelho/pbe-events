@@ -1,7 +1,7 @@
 // The question freeze (#95) and the live item built from the database, against a real database. Needs a local database
 // (src/server/testing/localDatabase.ts).
 import { buildActiveItem, rebuildActiveItem } from '@/server/services/activeItem';
-import { markAnswersGraded, setAnswerPoints } from '@/server/services/answers';
+import { setAnswerPoints } from '@/server/services/answers';
 import { answerState, answerStates, structureLock } from '@/server/services/questionFreeze';
 import { getQuestion, updateQuestion } from '@/server/services/questions';
 import { setRunStatus } from '@/server/services/runs';
@@ -82,7 +82,7 @@ describe.skipIf(!hasLocalDatabase)('question freeze', () => {
     await setAnswerPoints(eventId, answerId, null, judge);
     expect((await answerState(tf)).graded).toBe(false);
 
-    await markAnswersGraded(eventId, tf, [answerId], judge);
+    await setAnswerPoints(eventId, answerId, 0, judge);
     expect((await answerState(tf)).graded).toBe(true);
     expect((await answerStates(eventId))[tf]).toEqual({
       answered: true,

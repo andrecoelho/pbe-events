@@ -80,12 +80,6 @@ export const JudgeMessage = z.discriminatedUnion('type', [
     points: z.number().int().min(0).nullable(),
     __ACK__: ack
   }),
-  z.object({
-    type: z.literal('MARK_QUESTION_GRADED'),
-    questionId: id,
-    answerIds: z.array(id).max(1000),
-    __ACK__: ack
-  }),
   z.object({ type: z.literal('LOCK_QUESTION'), questionId: id, __ACK__: ack })
 ]);
 

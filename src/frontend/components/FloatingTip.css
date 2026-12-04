@@ -22,7 +22,8 @@
   content: '';
   position: absolute;
   top: calc(100% - 1px);
-  left: 50%;
+  /* The target's centre, set by FloatingTip.tsx when the tip can't be centred on it. */
+  left: var(--tail, 50%);
   width: 0.625rem;
   height: 0.25rem;
   transform: translateX(-50%);

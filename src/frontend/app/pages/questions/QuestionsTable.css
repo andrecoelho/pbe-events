@@ -1,0 +1,91 @@
+/* The questions table (#66), on the Questions page and, read-only, on the Grade page (#28). */
+.QuestionsTable :is(th, td).col-number {
+  padding-inline: 0.25rem;
+  text-align: center;
+}
+
+.QuestionsTable :is(th, td):is(.col-maxPoints, .col-seconds, .col-trueFalse, .col-language) {
+  text-align: center;
+}
+
+.QuestionsTable td {
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.QuestionsTable td .number {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.QuestionsTable td.editable {
+  cursor: text;
+}
+
+.QuestionsTable td.language {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+.QuestionsTable tr.question-end td,
+.QuestionsTable td.merged {
+  border-bottom: 2px solid var(--color-base-300);
+}
+
+/* A question's own cells take its first row; the cell under them holds an answered question's status (#95, #106). */
+.QuestionsTable tr:not(.question-end) td.merged:not(.question-status) {
+  border-bottom: 0;
+}
+
+.QuestionsTable td.question-status {
+  text-align: center;
+  padding-block: 0.125rem;
+  vertical-align: bottom;
+}
+
+.QuestionsTable td.warning {
+  background: color-mix(in oklab, var(--color-warning) 18%, transparent);
+}
+
+/* Slides among the questions (#25): one tinted row, a pause slide in the warning colour. */
+.QuestionsTable tbody.slide td {
+  background: color-mix(in oklab, var(--color-info) 10%, transparent);
+}
+
+.QuestionsTable tbody.slide.pause td {
+  background: color-mix(in oklab, var(--color-warning) 16%, transparent);
+}
+
+/* Our own whole-cell shading replaces the browser's ragged text highlight while cells are selected. */
+.QuestionsTable.multi ::selection {
+  background: transparent;
+}
+
+.QuestionsTable td.selected,
+.QuestionsTable tbody.slide td.selected {
+  background: color-mix(in oklab, var(--color-primary) 20%, transparent);
+}
+
+.QuestionsTable td.editing {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  background: var(--color-base-100);
+}
+
+.QuestionsTable td[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
+}
+
+.QuestionsTable td .delete {
+  opacity: 0;
+}
+
+.QuestionsTable tbody:hover .delete,
+.QuestionsTable td .delete:focus-visible {
+  opacity: 1;
+}
+
+/* An answered question (#95): its read-only cells are dimmed; the answer key may still be editable. */
+.QuestionsTable tbody.answered td:not(.editable, .col-number, .language, .question-status) {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}

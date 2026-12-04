@@ -1,6 +1,6 @@
 // Grading in a live run (#78): automatic grades for True/False and Fill in the blank (#64), a judge's points
 // winning over them, results adding up (#27), challenges, a corrected answer key regrading (#95), and who graded
-// each answer (#106), and clearing one question's grades or answers (#96). See liveRun.db.test.ts.
+// each answer (#106; a question is graded once all its answers are), clearing one question's grades or answers (#96), and judges' assignments (#28). See liveRun.db.test.ts.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
 import { LiveClient } from '@/server/testing/liveClient';
@@ -168,20 +168,13 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
         )
       );
 
-      // Marking a question graded records the judge on its ungraded answers (all three: automatic grades and the
-      // cleared one) and tells every manager and the Results screens.
+      // Confirming an automatic grade is giving its points: the judge becomes its grader, and Results hear of it.
       results.mark();
-      await judge.ok({
-        type: 'MARK_QUESTION_GRADED',
-        questionId: q4,
-        answerIds: [answerId(4, 1), answerId(4, 2), answerId(4, 3)]
-      });
-      for (const c of [host, presenter, judge]) {
-        await c.waitFor(
-          'QUESTION_GRADED',
-          (m) => m.questionId === q4 && m.answerIds.length === 3 && m.grader.userId === event.judge.id
-        );
-      }
+      await judge.ok({ type: 'UPDATE_POINTS', answerId: answerId(4, 1), points: 3 });
+      await host.waitFor(
+        'POINTS_UPDATED',
+        (m) => m.answerId === answerId(4, 1) && m.points === 3 && m.grader?.userId === event.judge.id
+      );
       await results.waitFor('RESULTS_CHANGED');
     } finally {
       results.close();
@@ -234,14 +227,14 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
     // Graded (any answer has a grader, #106): the key can't change any more.
     const { data } = await run.judgeApi.get<{ questions: RunQuestion[] }>(`/api/events/${event.id}/answers`);
     const firstAnswer = data.questions.find((q) => q.id === q5)!.answers[event.teams[0]!.id]!.answerId!;
-    await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q5, answerIds: [firstAnswer] });
+    await judge.ok({ type: 'UPDATE_POINTS', questionId: q5, answerId: firstAnswer, points: 1 });
     const refused = await owner.patch(`/api/questions/translations/${q5}-en`, { answer: 'Nebuchadnezzar' });
     expect(refused.status).toBe(423);
     expect(refused.data.error).toContain('has been graded');
     expect((await grades(5)).map(([, auto]) => auto)).toEqual([1, 0]);
   });
 
-  test('who graded each answer (#106): Mark graded, several judges, results and the event list', async () => {
+  test('who graded each answer (#106): several judges, results and the event list', async () => {
     run = await openLiveRun(server.url, { teams: 3 });
     const { judge, judgeApi, admin, owner, event, baseUrl, teams } = run;
     const q1 = event.questionIds[0]!;
@@ -271,12 +264,8 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
       await judge2.ok({ type: 'UPDATE_POINTS', answerId: (await teamAnswer(1)).answerId!, points: 2 });
       expect((await teamAnswer(1)).grader).toMatchObject({ userId: event.admin.id, name: 'Test Admin' });
 
-      // The judge marks the question graded having seen teams 1 and 2: team 1 keeps the admin, team 2 gets the
-      // judge, team 3 (not shown) stays ungraded.
-      const shown = [(await teamAnswer(1)).answerId!, (await teamAnswer(2)).answerId!];
-      judge.mark();
-      await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q1, answerIds: shown });
-      await judge.waitFor('QUESTION_GRADED', (m) => m.answerIds.length === 1 && m.answerIds[0] === shown[1]);
+      // The judge grades team 2: team 1 keeps the admin, team 3 stays ungraded, so the question isn't graded yet.
+      await judge.ok({ type: 'UPDATE_POINTS', answerId: (await teamAnswer(2)).answerId!, points: 0 });
       expect((await teamAnswer(1)).grader?.userId).toBe(event.admin.id);
       expect((await teamAnswer(2)).grader).toMatchObject({ userId: event.judge.id, name: 'Test Judge' });
       expect((await teamAnswer(3)).grader).toBeNull();
@@ -292,15 +281,10 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
         graders: ['Test Admin', 'Test Judge']
       });
 
-      // Marking again with nothing new to grade changes nothing and tells nobody.
-      judge.mark();
-      await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q1, answerIds: shown });
-      await judge.sync();
-      expect(judge.all('QUESTION_GRADED')).toHaveLength(0);
-
       // Team 3 answers again while the question is open: still ungraded. Then the admin grades it.
       await teams[2]!.ok({ type: 'SUBMIT_ANSWER', answer: 'Diez' });
-      await judge2.ok({ type: 'MARK_QUESTION_GRADED', questionId: q1, answerIds: [(await teamAnswer(3)).answerId!] });
+      // Its last answer graded, the question is graded without anyone marking it.
+      await judge2.ok({ type: 'UPDATE_POINTS', answerId: (await teamAnswer(3)).answerId!, points: 2 });
       expect(await beingGraded()).toBe(0);
       expect(await progress()).toBe(1);
       expect((await owner.get(`/api/events/${event.id}/questions`)).data.questions[q1]).toMatchObject({
@@ -329,17 +313,17 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
     const results = await LiveClient.connect(baseUrl, 'results', { eventId: event.id, cookie: owner.cookie });
 
     try {
-      // The key says Nebuchadnezzar. The judge gives team 1 a point and marks the question graded.
+      // The key says Nebuchadnezzar. The judge gives team 1 a point and confirms team 2's automatic one.
       await answerAll(5, ['Nebuchadrezzar', 'Nebuchadnezzar']);
       const { data } = await judgeApi.get<{ questions: RunQuestion[] }>(`/api/events/${event.id}/answers`);
       const answerIds = event.teams
         .slice(0, 2)
         .map((t) => data.questions.find((q) => q.id === q5)!.answers[t.id]!.answerId!);
       await judge.ok({ type: 'UPDATE_POINTS', answerId: answerIds[0]!, points: 1 });
-      await judge.ok({ type: 'MARK_QUESTION_GRADED', questionId: q5, answerIds });
+      await judge.ok({ type: 'UPDATE_POINTS', answerId: answerIds[1]!, points: 1 });
       expect(await grades(5)).toEqual([
         ['Nebuchadrezzar', 0, 1],
-        ['Nebuchadnezzar', 1, null]
+        ['Nebuchadnezzar', 1, 1]
       ]);
       expect((await owner.patch(`/api/questions/translations/${q5}-en`, { answer: 'Nebuchadrezzar' })).status).toBe(
         423
@@ -459,5 +443,65 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
     } finally {
       results.close();
     }
+  });
+
+  test('judge assignments (#28): saved from the Permissions page, the judge’s part on the Grade page', async () => {
+    run = await openLiveRun(server.url);
+
+    const { event } = run;
+    const path = `/api/events/${event.id}/permissions/assignment`;
+    const spanish = (await run.owner.get(`/api/events/${event.id}/permissions`)).data.languages.find(
+      (language: { code: string }) => language.code === 'es'
+    ).id;
+
+    // Questions that don't exist, and people who aren't judges, are refused.
+    expect(
+      (await run.owner.put(path, { userId: event.judge.id, questions: '1-9', teamIds: [], languageIds: [] })).data
+    ).toEqual({ error: 'There’s no question 9.' });
+    expect(
+      (await run.owner.put(path, { userId: event.admin.id, questions: '', teamIds: [], languageIds: [] })).status
+    ).toBe(400);
+    // Judges can't assign themselves.
+    expect(
+      (await run.judgeApi.put(path, { userId: event.judge.id, questions: '', teamIds: [], languageIds: [] })).status
+    ).toBe(403);
+
+    // Saved in its usual form; open Grade pages hear about it.
+    run.judge.mark();
+    const saved = await run.owner.put(path, {
+      userId: event.judge.id,
+      questions: '1 - 2, odd',
+      teamIds: [event.teams[0]!.id, event.teams[2]!.id],
+      languageIds: [spanish]
+    });
+
+    expect(saved.data.assignment.questions).toBe('1–2, odd');
+    await run.judge.waitFor('ASSIGNMENTS_CHANGED');
+
+    const permissions = (await run.owner.get(`/api/events/${event.id}/permissions`)).data;
+
+    expect(permissions.assignments[event.judge.id]).toEqual({
+      questions: '1–2, odd',
+      teamIds: [event.teams[0]!.id, event.teams[2]!.id],
+      languageIds: [spanish]
+    });
+
+    // The judge's part: questions 1, 2, 3 and 5; team 3 only (the Spanish one of the two). No team names.
+    const mine = (await run.judgeApi.get(`/api/events/${event.id}/answers`)).data.parts;
+
+    expect(mine.myPart).toEqual({
+      questionIds: [event.questionIds[0], event.questionIds[1], event.questionIds[2], event.questionIds[4]],
+      teamIds: [event.teams[2]!.id]
+    });
+    expect(mine.judges).toBeNull();
+    expect(JSON.stringify(mine)).not.toContain(event.teams[0]!.name);
+
+    // Owners and admins grade everything, and see every judge's part.
+    const theirs = (await run.admin.get(`/api/events/${event.id}/answers`)).data.parts;
+
+    expect(theirs.myPart).toBeNull();
+    expect(theirs.judges).toEqual([
+      expect.objectContaining({ userId: event.judge.id, hasAssignment: true, part: mine.myPart })
+    ]);
   });
 });

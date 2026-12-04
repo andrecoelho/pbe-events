@@ -13,13 +13,7 @@ import type {
   TeamStatusUpdate
 } from '@/types';
 import { buildActiveItem, nextItemRef, rebuildActiveItem } from '@/server/services/activeItem';
-import {
-  getQuestionsWithAnswers,
-  markAnswersGraded,
-  saveAnswer,
-  setAnswerChallenged,
-  setAnswerPoints
-} from '@/server/services/answers';
+import { getQuestionsWithAnswers, saveAnswer, setAnswerChallenged, setAnswerPoints } from '@/server/services/answers';
 import { eventExists } from '@/server/services/events';
 import { getLanguagesByCode, type Language } from '@/server/services/languages';
 import { ALL_ROLES, getEventForRoles, MANAGER_ROLES } from '@/server/services/permissions';
@@ -810,8 +804,6 @@ export class WebSocketServer {
       switch (msg.type) {
         case 'UPDATE_POINTS':
           return await this.handleUPDATE_POINTS(ws, connection, msg.answerId, msg.points);
-        case 'MARK_QUESTION_GRADED':
-          return await this.handleMARK_QUESTION_GRADED(ws, connection, msg.questionId, msg.answerIds);
         case 'LOCK_QUESTION':
           return await this.handleLOCK_QUESTION(connection, msg.questionId);
       }
@@ -1740,6 +1732,11 @@ export class WebSocketServer {
     await this.setPause(connection, { ...NO_PAUSE, replaced: true });
   }
 
+  // A judge's assignment or role changed on the Permissions page (#28): open Grade pages reload the judges' parts.
+  assignmentsChanged(eventId: string): void {
+    this.server?.publish(`${eventId}:judges`, encode({ type: 'ASSIGNMENTS_CHANGED' }));
+  }
+
   // A question was edited, added, moved or deleted on the Questions page (#95). Hosts and judges get it again
   // (QUESTION_CHANGED); when it's on screen, every page gets the rebuilt item, keeping its timer. Its automatic
   // points may have changed (a corrected key regrades), so Results screens reload. Through the event's queue, so
@@ -1935,41 +1932,6 @@ export class WebSocketServer {
     }
 
     return await this.handleSET_QUESTION_LOCKED(connection, questionId, true);
-  }
-
-  // Records the judge as the grader of the answers they were shown that have none yet (#106).
-  private async handleMARK_QUESTION_GRADED(
-    ws: ServerWebSocket<JudgeWebsocketData>,
-    connection: EventConnection,
-    questionId: string,
-    answerIds: string[]
-  ): Promise<MessageResult | void> {
-    const result = await markAnswersGraded(connection.eventId, questionId, answerIds, ws.data.session.user_id);
-
-    if (!result) {
-      return refused('That question isn’t in this event.');
-    }
-
-    if (result.answerIds.length === 0) {
-      return;
-    }
-
-    this.broadcastToManagers(connection, encode({ type: 'QUESTION_GRADED', questionId, ...result }));
-    // Results say whether they're final (#106).
-    this.notifyResults(connection);
-
-    const activeItem = connection.activeItem;
-
-    if (activeItem?.type === 'question' && activeItem.phase !== 'reading' && activeItem.id === questionId) {
-      for (const answer of Object.values(activeItem.answers)) {
-        if (answer.answerId && result.answerIds.includes(answer.answerId)) {
-          answer.grader = result.grader;
-        }
-      }
-
-      await this.saveActiveItem(connection, activeItem);
-      this.broadcastActiveItemToManagers(connection);
-    }
   }
 
   private async handleUPDATE_POINTS(

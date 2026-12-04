@@ -250,35 +250,6 @@ export async function setAnswerPoints(eventId: string, answerId: string, points:
   return row ? { questionId: row.question_id, teamId: row.team_id, grader: toGrader(row) } : null;
 }
 
-// Marks a question graded (#106): records the person as the grader of these answers to it (the ones they were
-// shown) that have none yet, automatic points included. Returns the answers it graded and their grader, or null
-// when the event has no such question.
-export async function markAnswersGraded(eventId: string, questionId: string, answerIds: string[], userId: string) {
-  return await sql.begin(async (tx) => {
-    const questions = await tx`SELECT 1 FROM questions WHERE id = ${questionId} AND event_id = ${eventId}`;
-
-    if (questions.length === 0) {
-      return null;
-    }
-
-    const rows: { id: string; graded_at: Date }[] =
-      answerIds.length === 0
-        ? []
-        : await tx`
-            UPDATE answers SET graded_by = ${userId}, graded_at = CURRENT_TIMESTAMP
-            WHERE question_id = ${questionId} AND id IN ${tx(answerIds)} AND graded_at IS NULL
-            RETURNING id, graded_at
-          `;
-    const users: { name: string }[] = await tx`SELECT ${GRADER_NAME} AS name FROM users g WHERE g.id = ${userId}`;
-    const at = rows[0]?.graded_at.getTime() ?? Date.now();
-
-    return {
-      answerIds: rows.map((row) => row.id),
-      grader: { userId, name: users[0]?.name ?? null, at } satisfies Grader
-    };
-  });
-}
-
 // Clears a question's grades (#96): every judge's points and grader on its answers go, so judges grade it again and
 // its key can be corrected (#95). The answers and their automatic points stay. Returns how many answers had a grade
 // to clear, or null when the event has no such question.

@@ -1,9 +1,21 @@
 import { autoGrade } from '@/autoGrade';
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
-import { GradeValt } from '@/frontend/app/pages/grade/gradeValt';
+import { GradeValt, viewedPart, visibleQuestions } from '@/frontend/app/pages/grade/gradeValt';
+import { JudgeViews } from '@/frontend/app/pages/grade/JudgeViews';
+import type { GridQuestion } from '@/frontend/app/pages/questions/questionsGrid';
+import {
+  LanguageBadge,
+  QuestionRows,
+  QuestionsTableColumns,
+  ShortHeader
+} from '@/frontend/app/pages/questions/QuestionsTableParts';
+import type { RunQuestion } from '@/types';
+import type { Snapshot } from 'valtio';
 import { answerGradedText, questionGradedText } from '@/frontend/app/pages/grade/gradingText';
 import { MyGrading } from '@/frontend/app/pages/grade/MyGrading';
-import { answersInPart, gradingSummary, isQuestionGraded } from '@/grading';
+import { answersInPart, gradingSummary, questionGradedState } from '@/grading';
+import { partTeamIds } from '@/judgeAssignments';
+import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
 import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
@@ -11,6 +23,21 @@ import './Grade.css';
 import { toast } from '@/frontend/components/Toast';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { clearGradesQuestion } from '@/frontend/app/clearQuestion';
+
+// A question as the Run and Grade pages load it, in the Questions table's shape (a True/False key is 'true'/'false').
+const gridQuestion = (question: Snapshot<RunQuestion>): GridQuestion => ({
+  number: question.number,
+  type: question.type,
+  maxPoints: question.maxPoints,
+  seconds: question.seconds,
+  trueFalseAnswer: question.type === 'TF' ? question.translations[0]?.answer === 'true' : null,
+  translations: Object.fromEntries(
+    question.translations.map((translation) => [
+      translation.languageCode,
+      { prompt: translation.prompt, answer: translation.answer, clarification: translation.clarification }
+    ])
+  )
+});
 
 const init = () => {
   const url = new URL(window.location.href);
@@ -117,16 +144,6 @@ const init = () => {
     }
   };
 
-  const handleMarkQuestionAsGraded = async () => {
-    if (gradeValt.store.selectedQuestion) {
-      const result = await gradeValt.markQuestionGraded(gradeValt.store.selectedQuestion.id);
-
-      if (!result.ok) {
-        toast.show({ type: 'error', message: result.error });
-      }
-    }
-  };
-
   const handleLockQuestion = async () => {
     const question = gradeValt.store.selectedQuestion;
 
@@ -170,7 +187,6 @@ const init = () => {
     handleClearPoints,
     handleConfirmAuto,
     handleConfirmAllAuto,
-    handleMarkQuestionAsGraded,
     handleLockQuestion,
     handleClearGrades,
     handleReconnect
@@ -189,7 +205,6 @@ export const Grade = () => {
     handleClearPoints,
     handleConfirmAuto,
     handleConfirmAllAuto,
-    handleMarkQuestionAsGraded,
     handleLockQuestion,
     handleClearGrades,
     handleReconnect
@@ -219,11 +234,20 @@ export const Grade = () => {
     !selectedQuestion.locked &&
     Object.values(selectedQuestion.answers).some((answer) => answer.answerId) &&
     !(activeItem?.type === 'question' && activeItem.phase === 'prompt' && activeItem.id === selectedQuestion.id);
-  // Who graded the open question's answers (#106), over the judge's part (every team until #28).
-  const selectedGrading = gradingSummary(answersInPart(selectedQuestion?.answers ?? {}));
-  const ungraded = selectedGrading.answered - selectedGrading.graded;
-  // Automatic grades (#64) no one has confirmed, changed or accepted with Mark graded (#106) yet.
-  const pendingAuto = Object.values(selectedQuestion?.answers ?? {}).filter(
+  // The part on screen (#28): a judge's assignment, or the judge an owner or admin is viewing; everything otherwise.
+  const part = viewedPart(snap);
+  const teamIds = partTeamIds(part);
+  const questions = visibleQuestions(snap, snap.questions);
+  const viewedJudge = snap.parts.judges?.find((judge) => judge.userId === snap.view);
+  // The open question's teams in the part, answered or not.
+  const rows = Object.values(selectedQuestion?.answers ?? {}).filter(
+    (answer) => !teamIds || teamIds.has(answer.teamId)
+  );
+
+  // Who graded the open question's answers (#106), over the part.
+  const selectedGrading = gradingSummary(answersInPart(selectedQuestion?.answers ?? {}, teamIds));
+  // Automatic grades (#64) no one has confirmed or changed yet; a question is graded once all its answers are (#106).
+  const pendingAuto = rows.filter(
     (answer) => answer.answerId && answer.points === null && answer.autoPoints !== null && !answer.grader
   ).length;
   // Judges' points or graders on the open question, which an owner or admin can clear (#96).
@@ -246,22 +270,37 @@ export const Grade = () => {
 
   return (
     <div className='Grade bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+      {snap.initialized && <JudgeViews store={snap} onView={gradeValt.setView} />}
       {snap.initialized && snap.questions.length > 0 && (
-        <MyGrading questions={snap.questions} onSelect={gradeValt.selectQuestion} />
+        <MyGrading
+          questions={questions}
+          teamIds={teamIds}
+          label={viewedJudge ? `${viewedJudge.name}’s grading` : snap.parts.judges ? 'Grading' : 'My grading'}
+          onSelect={gradeValt.selectQuestion}
+        />
       )}
       <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
         <div className='flex w-full h-[calc(100%-24px)]'>
           <div className='flex-none flex flex-col flex-wrap gap-1 p-2'>
-            {snap.questions.map((question) => {
+            {questions.map((question) => {
               const isActive = snap.activeItem?.type === 'question' && snap.activeItem.id === question.id;
               const isSelected = snap.selectedQuestion?.id === question.id;
-              const graded = isQuestionGraded(question.answers);
+              const state = questionGradedState(question.answers, teamIds);
+              const graded = state === 'full';
+              const summary = gradingSummary(answersInPart(question.answers, teamIds));
 
               return (
                 <div
                   key={question.id}
                   role='button'
                   aria-label={`Question ${question.number}`}
+                  title={
+                    state === 'partial'
+                      ? `Partially graded: ${summary.graded} of ${summary.answered} teams graded`
+                      : graded
+                        ? 'Graded'
+                        : undefined
+                  }
                   aria-pressed={isSelected}
                   tabIndex={0}
                   className={`question-badge ${
@@ -273,9 +312,11 @@ export const Grade = () => {
                           ? 'question-badge--active'
                           : graded
                             ? 'question-badge--graded'
-                            : question.locked
-                              ? 'question-badge--locked'
-                              : ''
+                            : state === 'partial'
+                              ? 'question-badge--partial'
+                              : question.locked
+                                ? 'question-badge--locked'
+                                : ''
                   } ${isSelected ? 'question-badge--selected' : ''}`}
                   data-question-id={question.id}
                   onClick={handleSelectQuestion}
@@ -312,68 +353,63 @@ export const Grade = () => {
                     {questionGradedText(selectedGrading)}
                   </span>
                 </span>
-                <div className='flex gap-4'>
-                  <span className='badge badge-xl bg-neutral/50 text-base-content/80'>
-                    {selectedQuestion.maxPoints} pts.
-                  </span>
-                  <span className='badge badge-xl bg-neutral/70 text-base-content/80'>
-                    {selectedQuestion.seconds} secs.
-                  </span>
-                </div>
               </div>
-              {selectedQuestion.translations.map((translation) => (
-                <fieldset
-                  key={translation.languageCode}
-                  className='fieldset bg-neutral/30 border-neutral-400 rounded-lg border mt-2 p-2 text-sm'
-                >
-                  <legend className='fieldset-legend'>
-                    {translation.languageName} ({translation.languageCode.toUpperCase()})
-                  </legend>
-                  <div>{translation.prompt}</div>
-                  <div className='border-t-1 border-dashed border-neutral-400 mt-2 pt-2'>
-                    <span className='font-extralight'>Answer:</span>
-                    &nbsp;
-                    <span className='badge bg-success/20'>
-                      {translation.answer}
-                      &nbsp;
-                      {translation.clarification ? `(${translation.clarification})` : ''}
-                    </span>
-                  </div>
-                </fieldset>
-              ))}
-
+              {/* The question as the Questions page shows it, read-only (#28). */}
+              <table className='QuestionsTable table table-sm mt-2' aria-label='Question'>
+                <QuestionsTableColumns />
+                <QuestionRows
+                  question={gridQuestion(selectedQuestion)}
+                  languages={selectedQuestion.translations.map((translation) => translation.languageCode)}
+                  badges
+                />
+              </table>
               <div className={`mt-4 ${editDisabled ? 'opacity-50 pointer-events-none' : ''}`}>
                 <h3 className='text-lg font-semibold mb-2'>Team Answers</h3>
-                <table className='table table-zebra w-full'>
+                {/* In the Questions table's style (#28); the Points cells are tinted as the ones to edit. */}
+                {/* As wide as its answers need, so the points sit next to them. */}
+                <table className='QuestionsTable GradeAnswers table table-sm w-auto' aria-label='Team answers'>
+                  <colgroup>
+                    <col className='w-10' />
+                    <col className='w-10' />
+                    <col className='w-14' />
+                    <col />
+                    <col className='w-24' />
+                    <col className='w-32' />
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th>#</th>
-                      <th className='text-center'>
-                        <Icon name='face-frown' variant='solid' className='size-5 inline' />
+                      <th className='col-number'>
+                        <ShortHeader label='Team number'>#</ShortHeader>
                       </th>
                       <th className='text-center'>
-                        <Icon name='language' className='size-5 inline' />
+                        <ShortHeader label='Challenged'>
+                          <Icon name='face-frown' variant='solid' className='size-4' />
+                        </ShortHeader>
                       </th>
-                      <th>Answer</th>
+                      <th className='col-language'>
+                        <ShortHeader label='Language'>
+                          <Icon name='language' className='size-4' />
+                        </ShortHeader>
+                      </th>
+                      {/* At least a short answer's width; long answers wrap. */}
+                      <th className='min-w-96 max-w-3xl'>Answer</th>
                       <th>Points</th>
                       <th className='text-center'>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {Object.entries(selectedQuestion.answers).map(([key, answer]) => (
-                      <tr key={key}>
-                        <td>{answer.teamNumber}</td>
+                    {rows.map((answer) => (
+                      <tr key={answer.teamId}>
+                        <td className='col-number'>{answer.teamNumber}</td>
                         <td className='text-center'>
                           {answer.challenged && (
-                            <Icon name='face-frown' variant='solid' className='size-5 text-error inline' />
+                            <Icon name='face-frown' variant='solid' className='size-3.5 text-error inline' />
                           )}
                         </td>
-                        <td className='font-mono text-xs text-center'>
-                          {answer.languageCode && (
-                            <span className='badge badge-neutral'>{answer.languageCode.toUpperCase()}</span>
-                          )}
+                        <td className='col-language'>
+                          {answer.languageCode && <LanguageBadge code={answer.languageCode} />}
                         </td>
-                        <td className='font-mono text-base'>
+                        <td>
                           {answer.answerText}
                           {accentsDiffer(answer.languageCode, answer.answerText) && (
                             <span
@@ -384,17 +420,21 @@ export const Grade = () => {
                             </span>
                           )}
                         </td>
-                        <td>
+                        <td
+                          className={answer.answerId ? 'editable editable-tint points' : ''}
+                          // Anywhere in the cell starts typing the points, as on the Questions page.
+                          onClick={(e) => e.currentTarget.querySelector('input')?.focus()}
+                        >
                           <div
-                            className={answer.answerId ? 'tooltip tooltip-neutral' : ''}
-                            data-tip={answer.answerId ? answerGradedText(answer) : undefined}
+                            className='flex items-center'
+                            data-float-tip={answer.answerId ? answerGradedText(answer) : undefined}
                             data-testid={`points-${answer.teamNumber}`}
                           >
                             {answer.answerId && (
                               <input
                                 type='number'
                                 disabled={editDisabled}
-                                className='input input-sm input-bordered w-20 font-mono text-base'
+                                className='points-input'
                                 value={answer.points ?? ''}
                                 data-team-id={answer.teamId}
                                 data-question-id={selectedQuestion.id}
@@ -414,71 +454,64 @@ export const Grade = () => {
                             )}
                           </div>
                         </td>
-                        <td className='flex gap-2 justify-center'>
-                          {answer.answerId &&
-                            answer.points === null &&
-                            answer.autoPoints !== null &&
-                            !answer.grader && (
+                        <td>
+                          <div className='flex justify-center'>
+                            {answer.answerId &&
+                              answer.points === null &&
+                              answer.autoPoints !== null &&
+                              !answer.grader && (
+                                <button
+                                  className='btn btn-ghost btn-xs btn-square'
+                                  data-float-tip='Confirm Automatic Grade'
+                                  data-team-id={answer.teamId}
+                                  data-question-id={selectedQuestion.id}
+                                  disabled={editDisabled}
+                                  onClick={handleConfirmAuto}
+                                  aria-label='Confirm Automatic Grade'
+                                >
+                                  <Icon name='check' className='size-3.5 text-info' />
+                                </button>
+                              )}
+                            {answer.answerId && (
                               <button
-                                className='tooltip tooltip-neutral'
-                                data-tip='Confirm Automatic Grade'
+                                className='btn btn-ghost btn-xs btn-square'
+                                data-float-tip='Mark Answer as Correct'
                                 data-team-id={answer.teamId}
                                 data-question-id={selectedQuestion.id}
                                 disabled={editDisabled}
-                                onClick={handleConfirmAuto}
-                                aria-label='Confirm Automatic Grade'
+                                onClick={handleGiveMaxPoints}
+                                aria-label='Mark Answer as Correct'
                               >
-                                <Icon name='check' className='size-6 cursor-pointer text-info hover:brightness-150' />
+                                <Icon name='hand-thumb-up' className='size-3.5 text-success' />
                               </button>
                             )}
-                          {answer.answerId && (
-                            <button
-                              className='tooltip tooltip-neutral'
-                              data-tip='Mark Answer as Correct'
-                              data-team-id={answer.teamId}
-                              data-question-id={selectedQuestion.id}
-                              disabled={editDisabled}
-                              onClick={handleGiveMaxPoints}
-                              aria-label='Mark Answer as Correct'
-                            >
-                              <Icon
-                                name='hand-thumb-up'
-                                className='size-6 cursor-pointer text-success hover:brightness-150'
-                              />
-                            </button>
-                          )}
-                          {answer.answerId && (
-                            <button
-                              className='tooltip tooltip-neutral'
-                              data-tip='Mark Answer as Incorrect'
-                              data-team-id={answer.teamId}
-                              data-question-id={selectedQuestion.id}
-                              disabled={editDisabled}
-                              onClick={handleGiveZeroPoints}
-                              aria-label='Mark Answer as Incorrect'
-                            >
-                              <Icon
-                                name='hand-thumb-down'
-                                className='size-6 cursor-pointer text-error hover:brightness-150'
-                              />
-                            </button>
-                          )}
-                          {answer.answerId && (
-                            <button
-                              className='tooltip tooltip-neutral'
-                              data-tip='Clear Points'
-                              data-team-id={answer.teamId}
-                              data-question-id={selectedQuestion.id}
-                              disabled={editDisabled}
-                              onClick={handleClearPoints}
-                              aria-label='Clear Points'
-                            >
-                              <Icon
-                                name='x-circle'
-                                className='size-6 cursor-pointer text-amber-600 hover:brightness-150'
-                              />
-                            </button>
-                          )}
+                            {answer.answerId && (
+                              <button
+                                className='btn btn-ghost btn-xs btn-square'
+                                data-float-tip='Mark Answer as Incorrect'
+                                data-team-id={answer.teamId}
+                                data-question-id={selectedQuestion.id}
+                                disabled={editDisabled}
+                                onClick={handleGiveZeroPoints}
+                                aria-label='Mark Answer as Incorrect'
+                              >
+                                <Icon name='hand-thumb-down' className='size-3.5 text-error' />
+                              </button>
+                            )}
+                            {answer.answerId && (
+                              <button
+                                className='btn btn-ghost btn-xs btn-square'
+                                data-float-tip='Clear Points'
+                                data-team-id={answer.teamId}
+                                data-question-id={selectedQuestion.id}
+                                disabled={editDisabled}
+                                onClick={handleClearPoints}
+                                aria-label='Clear Points'
+                              >
+                                <Icon name='x-circle' className='size-3.5 text-amber-600' />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -490,6 +523,7 @@ export const Grade = () => {
         </div>
       </div>
 
+      <FloatingTip />
       <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-between items-center shadow-md-top z-1'>
         <div className='flex gap-2 items-center'>
           <button
@@ -561,12 +595,6 @@ export const Grade = () => {
             <button className='btn btn-info' disabled={!readyToGrade} onClick={handleConfirmAllAuto}>
               <Icon name='check' className='size-4' />
               Confirm {pendingAuto} automatic {pendingAuto === 1 ? 'grade' : 'grades'}
-            </button>
-          )}
-          {ungraded > 0 && (
-            <button className='btn btn-success' disabled={!readyToGrade} onClick={handleMarkQuestionAsGraded}>
-              <Icon name='academic-cap' className='size-4' />
-              Mark as Graded
             </button>
           )}
         </div>

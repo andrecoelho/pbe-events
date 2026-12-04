@@ -2,6 +2,7 @@
 // shows that item on this device only (detached); Show this sends it live. The live row is always highlighted.
 import { isInControl, useRunValt } from '@/frontend/app/pages/runs/runValt';
 import { Icon } from '@/frontend/components/Icon';
+import { IDLE, QuestionPicker } from '@/frontend/components/QuestionPicker';
 import { isQuestionGraded } from '@/grading';
 import type { QuestionPhase } from '@/activeItems';
 import { formatDuration } from '@/frontend/app/pages/questions/questionsGrid';
@@ -196,20 +197,13 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
               className='dropdown dropdown-start bg-base-100 rounded-box z-20 mt-1 p-2 shadow-lg border border-base-300'
               style={{ positionAnchor: '--outline-go-to' } as CSSProperties}
             >
-              <div className='grid grid-flow-col grid-rows-10 gap-0.5'>
-                {questionNumbers.map(({ id, number }) => (
-                  <button
-                    key={id}
-                    className={`btn btn-xs w-9 tabular-nums ${
-                      id === liveQuestionId ? 'btn-success' : id === viewedQuestionId ? 'btn-neutral' : 'btn-ghost'
-                    }`}
-                    aria-label={`Question ${number}`}
-                    onClick={() => handleGoTo(number)}
-                  >
-                    {number}
-                  </button>
-                ))}
-              </div>
+              <QuestionPicker
+                questions={questionNumbers}
+                buttonClass={({ id }) =>
+                  id === liveQuestionId ? 'btn-success' : id === viewedQuestionId ? 'btn-neutral' : IDLE
+                }
+                onPick={({ number }) => handleGoTo(number)}
+              />
             </div>
           </div>
         )}

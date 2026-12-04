@@ -4,7 +4,9 @@ import { graderName, graderShortName } from '@/grading';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/GridTable';
+import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
+import { QuestionsTableColumns } from '@/frontend/app/pages/questions/QuestionsTableParts';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import type { QuestionType, SlideType } from '@/types';
@@ -311,6 +313,10 @@ export const QuestionsTable = memo(() => {
     );
   };
 
+  // Every one of a question's own cells is selected, so the cell under them looks selected too.
+  const questionSelected = (start: number) =>
+    !!rect && rect.c0 === 0 && rect.c1 >= QUESTION_COLUMNS - 1 && start + n - 1 >= rect.r0 && start <= rect.r1;
+
   const renderCell = (
     question: Snapshot<Question>,
     start: number,
@@ -362,7 +368,9 @@ export const QuestionsTable = memo(() => {
     return (
       <td
         key={column}
-        rowSpan={span}
+        // The question's own cells take its first row (still covering all its rows for selection, data-s); the cell
+        // under them fills the rest.
+        rowSpan={merged ? 1 : span}
         data-r={row}
         data-c={c}
         data-s={span}
@@ -374,33 +382,21 @@ export const QuestionsTable = memo(() => {
         {column === 'number' && (
           <div className='flex flex-col items-center gap-1'>
             {editing?.key === key ? null : <span className='number'>{text}</span>}
-            {question.answered && editing?.key !== key && <FrozenMark graded={question.graded} />}
-            {question.graded && editing?.key !== key && <GradedMark question={question} />}
-            {question.answered && editing?.key !== key && (
-              <div className='flex'>
-                {question.graded && (
-                  <ClearButton
-                    label={`Clear question ${question.number}’s grades`}
-                    icon='arrow-path'
-                    onClick={() => handleClearGrades(question)}
-                  />
-                )}
-                <ClearButton
-                  label={`Clear question ${question.number}’s answers`}
-                  icon='x-circle'
-                  onClick={() => handleClearAnswers(question)}
-                />
-              </div>
+            {question.answered && n === 1 && editing?.key !== key && (
+              <QuestionStatus
+                question={question}
+                onClearGrades={handleClearGrades}
+                onClearAnswers={handleClearAnswers}
+              />
             )}
-            {!frozen && editing?.key !== key && (
-              <button
-                type='button'
-                className='btn btn-ghost btn-xs btn-square text-error delete'
-                aria-label={`Delete question ${question.number}`}
-                onClick={() => handleDelete(question)}
-              >
-                <Icon name='trash' className='size-3.5' />
-              </button>
+            {/* One language: no cell under the question's own, so the delete button stays here, keeping its
+                space while the number is edited so the row doesn't jump. */}
+            {!frozen && n === 1 && (
+              <DeleteQuestionButton
+                question={question}
+                className={editing?.key === key ? 'invisible' : ''}
+                onDelete={handleDelete}
+              />
             )}
           </div>
         )}
@@ -444,47 +440,13 @@ export const QuestionsTable = memo(() => {
 
   return (
     <div className='QuestionsTableScroll flex-1 min-h-0 overflow-auto'>
+      <FloatingTip />
       <table
         ref={tableRef}
         className={`QuestionsTable table table-sm table-pin-rows ${rect ? 'multi' : ''}`}
         onMouseUp={handleMouseUp}
       >
-        <colgroup>
-          <col className='w-10' />
-          <col className='w-24' />
-          <col className='w-14' />
-          <col className='w-14' />
-          <col className='w-16' />
-          <col className='w-14' />
-          <col />
-          <col className='w-1/4' />
-        </colgroup>
-        <thead>
-          <tr>
-            <th className='col-number'>
-              <ShortHeader label='Question number'>#</ShortHeader>
-            </th>
-            <th>Type</th>
-            <th className='col-maxPoints'>
-              <ShortHeader label='Points'>Pts</ShortHeader>
-            </th>
-            <th className='col-seconds'>
-              <ShortHeader label='Seconds'>
-                <Icon name='clock' className='size-4' />
-              </ShortHeader>
-            </th>
-            <th className='col-trueFalse'>
-              <ShortHeader label='True/False'>T/F</ShortHeader>
-            </th>
-            <th className='col-language'>
-              <ShortHeader label='Language'>
-                <Icon name='language' className='size-4' />
-              </ShortHeader>
-            </th>
-            <th>Prompt</th>
-            <th>Answer / Clarification</th>
-          </tr>
-        </thead>
+        <QuestionsTableColumns />
         {/* One tbody per question (and slide), so hovering any of its rows shows its delete button. */}
         {items.map((item, index) =>
           item.kind === 'slide' ? (
@@ -497,6 +459,24 @@ export const QuestionsTable = memo(() => {
                     COLUMNS.slice(0, QUESTION_COLUMNS).map((column) =>
                       renderCell(item, starts[index]!, column, language, languageIndex)
                     )}
+                  {/* Under the question's own cells, in one: its delete button, or once answered its lock, who graded
+                      it, and clearing. Not a grid cell: clicks and keys go to the cells above. */}
+                  {languageIndex === 1 && (
+                    <td
+                      colSpan={QUESTION_COLUMNS}
+                      rowSpan={n - 1}
+                      className={`merged question-status ${questionSelected(starts[index]!) ? 'selected' : ''}`}
+                    >
+                      {!frozen && <DeleteQuestionButton question={item} onDelete={handleDelete} />}
+                      {item.answered && (
+                        <QuestionStatus
+                          question={item}
+                          onClearGrades={handleClearGrades}
+                          onClearAnswers={handleClearAnswers}
+                        />
+                      )}
+                    </td>
+                  )}
                   {COLUMNS.slice(QUESTION_COLUMNS).map((column) =>
                     renderCell(item, starts[index]!, column, language, languageIndex)
                   )}
@@ -519,7 +499,7 @@ const FrozenMark = ({ graded }: { graded: boolean }) => {
     : 'Answered: only the answer key can be corrected. Clear its answers to change the rest.';
 
   return (
-    <span className='tooltip tooltip-right tooltip-neutral text-base-content/60' data-tip={tip} aria-label={tip}>
+    <span className='text-base-content/60' data-float-tip={tip} aria-label={tip}>
       <Icon name='lock-closed' className='size-3.5' />
     </span>
   );
@@ -537,8 +517,8 @@ const ClearButton = ({
 }) => (
   <button
     type='button'
-    className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-right tooltip-neutral'
-    data-tip={label}
+    className='btn btn-ghost btn-xs btn-square text-error'
+    data-float-tip={label}
     aria-label={label}
     onClick={onClick}
   >
@@ -546,7 +526,57 @@ const ClearButton = ({
   </button>
 );
 
-// Under the lock of a graded question (#106): who graded it and when.
+// Shown on hovering the question, while nobody has answered any (#95).
+const DeleteQuestionButton = ({
+  question,
+  className = '',
+  onDelete
+}: {
+  question: Snapshot<Question>;
+  className?: string;
+  onDelete: (question: Snapshot<Question>) => void;
+}) => (
+  <button
+    type='button'
+    className={`btn btn-ghost btn-xs btn-square text-error delete ${className}`}
+    aria-label={`Delete question ${question.number}`}
+    onClick={() => onDelete(question)}
+  >
+    <Icon name='trash' className='size-3.5' />
+  </button>
+);
+
+// An answered question's status (#95, #96, #106): its lock, who graded it and when, and clearing its grades or answers.
+const QuestionStatus = ({
+  question,
+  onClearGrades,
+  onClearAnswers
+}: {
+  question: Snapshot<Question>;
+  onClearGrades: (question: Snapshot<Question>) => void;
+  onClearAnswers: (question: Snapshot<Question>) => void;
+}) => (
+  <div className='flex flex-wrap items-center justify-center gap-x-2'>
+    <FrozenMark graded={question.graded} />
+    {question.graded && <GradedMark question={question} />}
+    <span className='flex'>
+      {question.graded && (
+        <ClearButton
+          label={`Clear question ${question.number}’s grades`}
+          icon='arrow-path'
+          onClick={() => onClearGrades(question)}
+        />
+      )}
+      <ClearButton
+        label={`Clear question ${question.number}’s answers`}
+        icon='x-circle'
+        onClick={() => onClearAnswers(question)}
+      />
+    </span>
+  </div>
+);
+
+// In a graded question's status (#106): who graded it and when.
 const GradedMark = ({
   question
 }: {
@@ -559,23 +589,12 @@ const GradedMark = ({
 
   return (
     <span
-      className={`tooltip tooltip-right tooltip-neutral text-[10px] leading-tight text-center ${question.fullyGraded ? 'text-success' : 'text-warning'}`}
-      data-tip={tip}
+      className={`text-xs truncate ${question.fullyGraded ? 'text-success' : 'text-warning'}`}
+      data-float-tip={tip}
       aria-label={tip}
     >
       {question.graders.map(graderShortName).join(', ')}
-      {time && <span className='block'>{time}</span>}
+      {time && ` · ${time}`}
     </span>
   );
 };
-
-// A narrow column's abbreviated or icon header, with its full name as a tooltip.
-const ShortHeader = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <span
-    className='tooltip tooltip-bottom tooltip-neutral inline-flex h-[1lh] items-center align-top'
-    data-tip={label}
-    aria-label={label}
-  >
-    {children}
-  </span>
-);

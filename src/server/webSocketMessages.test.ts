@@ -38,9 +38,7 @@ describe('parseMessage', () => {
       [HostMessage, { type: 'RESUME_TIMER' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', questionId: 'q1', answerId: 'a1', points: 2, __ACK__: 'a' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', answerId: 'a1', points: null }],
-      [JudgeMessage, { type: 'MARK_QUESTION_GRADED', questionId: 'q1', answerIds: ['a1', 'a2'] }],
       [JudgeMessage, { type: 'LOCK_QUESTION', questionId: 'q1', __ACK__: 'a' }],
-      [JudgeMessage, { type: 'MARK_QUESTION_GRADED', questionId: 'q1', answerIds: [] }],
       [PresenterMessage, { type: 'PING', __ACK__: 'a' }]
     ] as const;
 
@@ -72,9 +70,9 @@ describe('parseMessage', () => {
       [JudgeMessage, { type: 'UPDATE_POINTS', answerId: 'a1', points: 'lots', __ACK__: 'x' }],
       [JudgeMessage, { type: 'UPDATE_POINTS', answerId: 'a1', points: 1.5, __ACK__: 'x' }],
       [JudgeMessage, { type: 'SET_QUESTION_LOCKED', questionId: 'q1', locked: true, __ACK__: 'x' }],
-      // The per-question mark is gone (#106): Mark graded names the answers it grades.
+      // The per-question marks are gone (#106, #28): a question is graded once all its answers are.
       [JudgeMessage, { type: 'SET_QUESTION_GRADED', questionId: 'q1', graded: true, __ACK__: 'x' }],
-      [JudgeMessage, { type: 'MARK_QUESTION_GRADED', questionId: 'q1', __ACK__: 'x' }],
+      [JudgeMessage, { type: 'MARK_QUESTION_GRADED', questionId: 'q1', answerIds: ['a1'], __ACK__: 'x' }],
       [PresenterMessage, { type: 'SET_ACTIVE_ITEM', item: null, __ACK__: 'x' }]
     ] as const;
 

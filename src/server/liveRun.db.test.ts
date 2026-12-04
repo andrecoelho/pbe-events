@@ -533,9 +533,7 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
         expect((await host.send(message)).ok).toBe(false);
       }
 
-      expect(
-        (await judge.send({ type: 'MARK_QUESTION_GRADED', questionId: other.questionIds[0], answerIds: [] })).ok
-      ).toBe(false);
+      expect((await judge.send({ type: 'LOCK_QUESTION', questionId: other.questionIds[0] })).ok).toBe(false);
       const [otherQuestion] = await sql`SELECT locked FROM questions WHERE id = ${other.questionIds[0]}`;
       expect(otherQuestion).toEqual({ locked: false });
       const [otherTeam] = await sql`SELECT join_code FROM teams WHERE id = ${other.teams[0]!.id}`;

@@ -212,8 +212,6 @@ export type ServerMessage =
   // (null while none is, e.g. after the controlling device disconnected). In control when the ids match.
   | { type: 'HOST_CONTROL'; hostId: string; controller: RunController | null }
   | { type: 'QUESTION_LOCKED'; questionId: string; locked: boolean }
-  // A person marked the question graded (#106), recording them on these answers.
-  | { type: 'QUESTION_GRADED'; questionId: string; answerIds: string[]; grader: Grader }
   // Hosts and judges (#95): a question was edited, added, moved or deleted. `question` is null when it's gone or
   // can't be run (no translations); a page that can't place it in its list reloads the list.
   | { type: 'QUESTION_CHANGED'; questionId: string; question: RunQuestion | null }
@@ -222,7 +220,9 @@ export type ServerMessage =
   // `grader`: who gave the points (#106); null when they were cleared, which leaves the answer ungraded.
   | { type: 'POINTS_UPDATED'; questionId: string; answerId: string; points: number | null; grader: Grader | null }
   // Results screens only (#27): team totals may have changed, so reload them.
-  | { type: 'RESULTS_CHANGED' };
+  | { type: 'RESULTS_CHANGED' }
+  // Grade pages (#28): a judge's assignment or role changed, so reload the judges' parts.
+  | { type: 'ASSIGNMENTS_CHANGED' };
 
 // The server's answer to every page message that carried an `__ACK__` id (#53), with its clock (#47).
 export type AckMessage = { type: 'ACK'; id: string; serverTime: number } & (
@@ -277,8 +277,6 @@ export type HostClientMessage =
 export type JudgeClientMessage =
   | Ping
   | { type: 'UPDATE_POINTS'; answerId: string; points: number | null; questionId?: string }
-  // Records the judge as the grader of these answers to the question (the ones they were shown) that have none yet.
-  | { type: 'MARK_QUESTION_GRADED'; questionId: string; answerIds: string[] }
   // Locks a question so it can be graded (#23: with auto-lock off). Refused while it's open for answers.
   | { type: 'LOCK_QUESTION'; questionId: string };
 

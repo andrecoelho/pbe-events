@@ -80,10 +80,10 @@ test.describe('with auto-lock off', () => {
 
     const judge = await openGradePage(browser, event);
     await judge.getByRole('button', { name: 'Question 1', exact: true }).click();
-    await expect(judge.getByRole('button', { name: 'Mark as Graded' })).toBeDisabled();
+    await expect(judge.getByRole('button', { name: 'Mark Answer as Correct' }).first()).toBeDisabled();
 
     await judge.getByRole('button', { name: 'Lock to Grade' }).click();
     await expect(judge.getByRole('button', { name: 'Lock to Grade' })).toBeHidden();
-    await expect(judge.getByRole('button', { name: 'Mark as Graded' })).toBeEnabled();
+    await expect(judge.getByRole('button', { name: 'Mark Answer as Correct' }).first()).toBeEnabled();
   });
 });

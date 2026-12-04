@@ -1,12 +1,6 @@
 // The writes a live run makes (grading, locking, challenges) only touch the event they're given (#43). Needs a local
 // database (src/server/testing/localDatabase.ts).
-import {
-  getQuestionAnswers,
-  markAnswersGraded,
-  saveAnswer,
-  setAnswerChallenged,
-  setAnswerPoints
-} from '@/server/services/answers';
+import { getQuestionAnswers, saveAnswer, setAnswerChallenged, setAnswerPoints } from '@/server/services/answers';
 import { getRun, saveActiveItem } from '@/server/services/runs';
 import type { ActiveItem } from '@/types';
 import { setQuestionLocked } from '@/server/services/questions';
@@ -94,7 +88,6 @@ describe.skipIf(!hasLocalDatabase)('live run writes', () => {
     const b = await makeEvent();
 
     expect(await setQuestionLocked(a.eventId, b.questionId, true)).toBe(false);
-    expect(await markAnswersGraded(a.eventId, b.questionId, [b.answerId], a.judge)).toBeNull();
     expect(await setAnswerPoints(a.eventId, b.answerId, 3, a.judge)).toBeNull();
     await setAnswerChallenged(a.eventId, b.answerId, true);
 
@@ -180,58 +173,9 @@ describe.skipIf(!hasLocalDatabase)('who graded each answer (#106)', () => {
     expect(await graded(a.answerId)).toEqual({ graded_by: null, graded_at: null });
   });
 
-  test('Mark graded records the judge on the answers they were shown that have no grader yet', async () => {
-    const a = await makeEvent();
-    const other = `${a.eventId}-other`;
-    await sql`
-      INSERT INTO users (id, email, password, first_name, last_name)
-      VALUES (${other}, ${`${other}@example.com`}, 'x', 'Joe', 'Doe')
-    `;
-    await sql`INSERT INTO teams (id, number, name, event_id, language_id) VALUES (${`${a.eventId}-t2`}, 2, 'T2', ${a.eventId}, ${`${a.eventId}-en`})`;
-    await sql`INSERT INTO teams (id, number, name, event_id, language_id) VALUES (${`${a.eventId}-t3`}, 3, 'T3', ${a.eventId}, ${`${a.eventId}-en`})`;
-    const second = await saveAnswer({
-      questionId: a.questionId,
-      teamId: `${a.eventId}-t2`,
-      translationId: a.translationId,
-      text: 'y',
-      autoPoints: 2
-    });
-    const unseen = await saveAnswer({
-      questionId: a.questionId,
-      teamId: `${a.eventId}-t3`,
-      translationId: a.translationId,
-      text: 'z',
-      autoPoints: null
-    });
-
-    try {
-      await setAnswerPoints(a.eventId, a.answerId, 4, other);
-
-      const result = await markAnswersGraded(a.eventId, a.questionId, [a.answerId, second], a.judge);
-
-      // The first answer keeps its grader; the automatic one is accepted as it is; the one not shown stays ungraded.
-      expect(result).toEqual({
-        answerIds: [second],
-        grader: { userId: a.judge, name: 'Maria Silva', at: expect.any(Number) }
-      });
-      expect((await graded(a.answerId)).graded_by).toBe(other);
-      expect((await graded(second)).graded_by).toBe(a.judge);
-      expect(await graded(unseen)).toEqual({ graded_by: null, graded_at: null });
-
-      const [row] = await sql`SELECT points_awarded, auto_points_awarded FROM answers WHERE id = ${second}`;
-      expect({ ...row }).toEqual({ points_awarded: null, auto_points_awarded: 2 });
-
-      // Marking it again changes nothing.
-      expect((await markAnswersGraded(a.eventId, a.questionId, [second], other))?.answerIds).toEqual([]);
-    } finally {
-      await sql`DELETE FROM events WHERE id = ${a.eventId}`;
-      await sql`DELETE FROM users WHERE id = ${other}`;
-    }
-  });
-
   test('a new answer from the team clears its grader', async () => {
     const a = await makeEvent();
-    await markAnswersGraded(a.eventId, a.questionId, [a.answerId], a.judge);
+    await setAnswerPoints(a.eventId, a.answerId, 1, a.judge);
 
     await saveAnswer({
       questionId: a.questionId,

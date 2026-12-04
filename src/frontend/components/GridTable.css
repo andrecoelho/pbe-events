@@ -1,4 +1,9 @@
 /* Click-to-edit tables (GridTable.tsx), styled like the questions and teams tables. */
+
+/* A light beige on cells to type into (#28): a judge's assignment, the Grade page's points. */
+.editable-tint {
+  background: oklch(0.975 0.022 85);
+}
 .GridTable td {
   vertical-align: top;
   white-space: pre-wrap;
@@ -20,7 +25,8 @@
 
 .GridTableEditor {
   outline: none;
-  min-height: 1.25rem;
+  /* One line of the table's own text, so an empty cell being edited is no taller than its row. */
+  min-height: 1lh;
 }
 
 .GridTable td[data-placeholder]:empty::before,

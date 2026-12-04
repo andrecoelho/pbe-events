@@ -1,19 +1,28 @@
 import { eventIdFromPath } from '@/eventUrls';
 import { Avatar } from '@/frontend/components/Avatar';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
-import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/GridTable';
+import {
+  CellEditor,
+  CellMultiSelect,
+  CellQuestionSet,
+  CellSelect,
+  useGridEditing
+} from '@/frontend/components/GridTable';
+import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
 import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { roleBadgeColors } from '@/frontend/utils/roleColors';
-import { useMemo, useRef } from 'react';
+import { coverageGaps, hasAssignment, resolvePart } from '@/judgeAssignments';
+import { Fragment, useMemo, useRef } from 'react';
 import { useSnapshot, type Snapshot } from 'valtio';
 import './Permissions.css';
 import { parseRole, PermissionsValt, type Permission } from './permissionsValt';
 
 const DRAFT_EMAIL = 'draft:email';
 const roleKey = (userId: string) => `${userId}:role`;
+const assignmentKey = (userId: string, part: 'questions' | 'teams' | 'languages') => `${userId}:${part}`;
 // The roles a cell can pick (#101); an event's owner isn't one of them.
 const ROLE_OPTIONS = [
   { value: 'admin', label: 'admin' },
@@ -71,8 +80,8 @@ export function Permissions() {
   const deleteButton = (label: string, onClick: () => void) => (
     <button
       type='button'
-      className='btn btn-ghost btn-xs btn-square text-error tooltip tooltip-left tooltip-neutral'
-      data-tip='Remove'
+      className='btn btn-ghost btn-xs btn-square text-error'
+      data-float-tip='Remove'
       aria-label={label}
       onClick={onClick}
     >
@@ -107,6 +116,149 @@ export function Permissions() {
     );
   };
 
+  // Judges' assignments (#28).
+  const teamLabel = (team: { number: number; name: string }) => `${team.number} · ${team.name}`;
+  const teamOptions = snap.teams.map((team) => ({ value: team.id, label: teamLabel(team) }));
+  const languageOptions = snap.languages.map((language) => ({
+    value: language.id,
+    label: `${language.code.toUpperCase()} · ${language.name}`
+  }));
+  const judges = snap.permissions.filter((permission) => permission.roleId === 'judge');
+  const gaps = coverageGaps(
+    judges.map((judge) => resolvePart(valt.assignmentOf(judge.userId), snap.questions, snap.teams)),
+    snap.questions,
+    snap.teams,
+    snap.languages
+  );
+
+  const languageBadges = (ids: readonly string[]) =>
+    ids.map((id) => {
+      const language = snap.languages.find((l) => l.id === id);
+
+      return (
+        language && (
+          <span key={id} className='badge badge-sm badge-neutral mr-1' title={language.name}>
+            {language.code.toUpperCase()}
+          </span>
+        )
+      );
+    });
+
+  const teamLines = (ids: readonly string[]) =>
+    ids.map((id) => {
+      const team = snap.teams.find((t) => t.id === id);
+
+      return team && <div key={id}>{teamLabel(team)}</div>;
+    });
+
+  const editableCell = (key: string, placeholder: string, content: React.ReactNode, editor: React.ReactNode) => (
+    <td
+      data-key={key}
+      data-placeholder={placeholder}
+      className={`editable editable-tint align-top ${editing?.key === key ? 'editing' : ''}`}
+    >
+      {editing?.key === key ? editor : content}
+    </td>
+  );
+
+  // A judge's assignment (#28), in its own small table under their row: shown while it has anything in it, or once
+  // the plus in their actions opens it.
+  const renderAssignment = (permission: Snapshot<Permission>) => {
+    const { userId } = permission;
+    const assignment = valt.assignmentOf(userId);
+    const questionsKey = assignmentKey(userId, 'questions');
+    const teamsKey = assignmentKey(userId, 'teams');
+    const languagesKey = assignmentKey(userId, 'languages');
+
+    return (
+      <tr className='assignment'>
+        <td />
+        <td colSpan={4} className='pt-0'>
+          <table
+            className='GridTable table table-xs w-auto min-w-2/3 bg-base-100 border border-base-300 rounded-box'
+            aria-label={`${permission.firstName} ${permission.lastName}’s assignment`}
+          >
+            <colgroup>
+              <col className='w-48' />
+              <col className='w-56' />
+              <col className='w-32' />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Questions</th>
+                <th>Teams</th>
+                <th>Languages</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                {editableCell(
+                  questionsKey,
+                  'All questions',
+                  assignment.questions,
+                  <CellQuestionSet
+                    text={assignment.questions}
+                    questions={snap.questions}
+                    onDone={async (text) => reportFailure(await valt.saveAssignment(userId, { questions: text }))}
+                    onClose={() => close(questionsKey)}
+                    onMove={move}
+                  />
+                )}
+                {editableCell(
+                  teamsKey,
+                  'All teams',
+                  assignment.teamIds.length > 0 && teamLines(assignment.teamIds),
+                  <CellMultiSelect
+                    options={teamOptions}
+                    values={assignment.teamIds}
+                    renderValues={teamLines}
+                    placeholder={assignment.teamIds.length > 0 ? 'Type to filter' : 'All teams · type to filter'}
+                    onDone={async (teamIds) => reportFailure(await valt.saveAssignment(userId, { teamIds }))}
+                    onClose={() => close(teamsKey)}
+                    onMove={move}
+                  />
+                )}
+                {editableCell(
+                  languagesKey,
+                  'All',
+                  assignment.languageIds.length > 0 && languageBadges(assignment.languageIds),
+                  <CellMultiSelect
+                    options={languageOptions}
+                    values={assignment.languageIds}
+                    renderValues={languageBadges}
+                    placeholder={assignment.languageIds.length > 0 ? 'Type to filter' : 'All · type to filter'}
+                    onDone={async (languageIds) => reportFailure(await valt.saveAssignment(userId, { languageIds }))}
+                    onClose={() => close(languagesKey)}
+                    onMove={move}
+                  />
+                )}
+              </tr>
+            </tbody>
+          </table>
+        </td>
+      </tr>
+    );
+  };
+
+  // The plus in a judge's actions: opens an empty assignment on its Questions cell; closes it again while empty.
+  const assignmentButton = (permission: Snapshot<Permission>, name: string, open: boolean) => (
+    <button
+      type='button'
+      className='btn btn-ghost btn-xs btn-square text-primary'
+      data-float-tip={open ? 'Close the assignment' : 'Add an assignment'}
+      aria-label={open ? `Close ${name}’s assignment` : `Add an assignment for ${name}`}
+      onClick={() => {
+        valt.toggleAssignments(permission.userId);
+
+        if (!open) {
+          setEditing({ key: assignmentKey(permission.userId, 'questions'), caret: 'all' });
+        }
+      }}
+    >
+      <Icon name={open ? 'x-mark' : 'plus-circle'} className='size-4' />
+    </button>
+  );
+
   return (
     <div className='Permissions bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
       <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-4xl mx-auto'>
@@ -114,11 +266,26 @@ export function Permissions() {
           <>
             <div className='flex items-center gap-4 mb-3'>
               <p className='text-sm text-base-content/60'>
-                Click a role to change it: admins manage the event, judges grade. Add User takes their email.
+                Click a role to change it: admins manage the event, judges grade. Assignments split the grading among
+                judges. Add User takes their email.
               </p>
               <div className='flex-1' />
               <SaveState state={snap.saveState} />
             </div>
+
+            {gaps.length > 0 && (
+              <div role='alert' aria-label='Coverage gaps' className='alert alert-warning mb-3 items-start'>
+                <Icon name='exclamation-triangle' className='size-5' />
+                <div>
+                  <div className='font-semibold'>Coverage gaps</div>
+                  <ul className='text-sm'>
+                    {gaps.map((gap) => (
+                      <li key={gap}>{gap}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
 
             <div className='flex-1 min-h-0 overflow-auto'>
               <table ref={tableRef} className='GridTable table table-sm table-pin-rows' onMouseUp={handleMouseUp}>
@@ -127,7 +294,7 @@ export function Permissions() {
                   <col className='w-1/3' />
                   <col />
                   <col className='w-32' />
-                  <col className='w-12' />
+                  <col className='w-20' />
                 </colgroup>
                 <thead>
                   <tr>
@@ -138,29 +305,38 @@ export function Permissions() {
                     <th>Email</th>
                     <th>Role</th>
                     <th>
-                      <span className='sr-only'>Remove</span>
+                      <span className='sr-only'>Actions</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {snap.permissions.map((permission) => (
-                    <tr key={permission.userId}>
-                      <td>
-                        <Avatar user={permission} size='sm' />
-                      </td>
-                      <td>
-                        {permission.firstName} {permission.lastName}
-                      </td>
-                      <td className='muted'>{permission.email}</td>
-                      {renderRole(permission)}
-                      <td className='col-delete'>
-                        {permission.roleId !== 'owner' &&
-                          deleteButton(`Remove ${permission.firstName} ${permission.lastName}`, () =>
-                            handleDelete(permission)
-                          )}
-                      </td>
-                    </tr>
-                  ))}
+                  {snap.permissions.map((permission) => {
+                    const isJudge = permission.roleId === 'judge';
+                    const hasAny = isJudge && hasAssignment(valt.assignmentOf(permission.userId));
+                    const open = isJudge && snap.openAssignments.includes(permission.userId);
+                    const name = `${permission.firstName} ${permission.lastName}`;
+
+                    return (
+                      <Fragment key={permission.userId}>
+                        <tr className={hasAny || open ? 'has-assignment' : ''}>
+                          <td>
+                            <Avatar user={permission} size='sm' />
+                          </td>
+                          <td>{name}</td>
+                          <td className='muted'>{permission.email}</td>
+                          {renderRole(permission)}
+                          <td className='col-delete'>
+                            <div className='flex justify-end'>
+                              {isJudge && !hasAny && assignmentButton(permission, name, open)}
+                              {permission.roleId !== 'owner' &&
+                                deleteButton(`Remove ${name}`, () => handleDelete(permission))}
+                            </div>
+                          </td>
+                        </tr>
+                        {(hasAny || open) && renderAssignment(permission)}
+                      </Fragment>
+                    );
+                  })}
                   {snap.draft && (
                     <tr>
                       <td />
@@ -193,6 +369,7 @@ export function Permissions() {
           </>
         )}
       </div>
+      <FloatingTip />
       <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end shadow-md-top'>
         <button className='btn btn-primary' disabled={!snap.initialized || !!snap.draft} onClick={handleAdd}>
           <Icon name='plus' className='size-4' />
