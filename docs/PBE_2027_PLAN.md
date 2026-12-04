@@ -165,13 +165,17 @@ Replanned Nov 30 (details in the issues). In order:
 - [x] #21 Grace period countdown, restart the timer at a custom value (auto-advance moved to #23).
 - [x] #25 Slides among the questions (no title screen); pause slides that pause the event with a countdown; an editable pause message with its own countdown; resuming a pause slide goes to the next item.
 - [x] #110 Team connections (`TEAM_CONNECTION_ARCHITECTURE.md`): a device holds its team only while connected; online/offline with the reason (left the page, connection dropped, disconnected by the host) instead of reconnecting; Disconnect replaces Release device; a save indicator on the team page; away counted only while connected.
-- [ ] #94 Results: a clearer chart (sorted, named, labeled, tier bands) that animates live as judges grade, and an easier table. Projecting results is postponed to #111 (Dec 3): organizers keep results to themselves.
+- [x] #94 Results: a clearer chart (sorted, named, labeled, tier bands) that animates live as judges grade, and an easier table. Projecting results is postponed to #111 (Dec 3): organizers keep results to themselves.
 - → #101 Dropdowns in grid tables (listed under Phase 5): before #28, which reuses it as a multi-select.
-- [ ] #28 Judge grouping: assignments by questions (ranges, singles, steps like `2/5`, odd/even; typed or picked in the Run page's question picker, dragging to pick many), teams and languages, edited under each judge on the Permissions page; judges see only their part (never team names); admin views (All, per judge, judges popover); coverage gaps; Mark as Graded removed (a question is graded once all its answers are). After #101 and #106.
+- [x] #28 Judge grouping: assignments by questions (ranges, singles, steps like `2/5`, odd/even; typed or picked in the Run page's question picker, dragging to pick many), teams and languages, edited under each judge on the Permissions page; judges see only their part (never team names); admin views (All, per judge, judges popover); coverage gaps; Mark as Graded removed (a question is graded once all its answers are). After #101 and #106.
+- [ ] #113 Permissions: coverage gaps hide the table (production bug from #28). Show the gaps as a question strip, like the question picker, to the left of the table. _(Added Dec 4.)_
+- [ ] #114 Results: drag a tier line to change its cutoff (90% / 80%) or a whole band to move the reference, slower band animation; the reference and cutoffs saved with the event; wider team names, a smaller reference input, "Use event's points" as a button. _(Added Dec 4.)_
+- [ ] #108 Results: manual point deductions for time away (next to #114, same page).
+- [ ] #115 Run page: an editable completion message, and a setting to show it or keep the current slide when the run completes; the pause countdown keeps its value; a pointer from a team's menu to its team box. Updates the #78 tests. _(Added Dec 4.)_
 - [ ] #17 Keyboard shortcuts with a `?` overlay.
 - [ ] #8 Language-code colors in the grade table.
 
-Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Phase 3), #102, #105 (Phase 5), #103, #104 (Phase 6); then Phase 7 (#73, #74, #75, #76, #18, #77, #20, #22) and Phase 8 (#81, #82, #83, #84, #85, #80, #79); last, #112 (Phase 5). The PBE 2027 project board is sorted the same way.
+Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Phase 3), #102, #105 (Phase 5), #116, #103, #104 (Phase 6); then Phase 7 (#73, #74, #75, #76, #18, #77, #20, #22) and Phase 8 (#81, #82, #83, #84, #85, #80, #79); last, #109 (flaky grading tests), #111 (projecting results) and #112 (Phase 5). The PBE 2027 project board is sorted the same way.
 
 ## Phase 5 — Questions & data entry
 
@@ -208,7 +212,7 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 
 - [ ] #91 The event file: parser and exporter, section checkboxes with a preview, add by default (languages by code, teams by name, questions and slides appended, permissions by email for existing accounts only), the lock and reset rule on the server, the questions page switched over, and YAML removed.
 - [ ] #92 Events list: an Import button that creates a new event (the importer is its owner), and an import icon on each event row to import into that event.
-- [ ] #101 Dropdowns in grid tables (question type, role): the list opens when the cell gets focus, arrows and typing pick; reusable as a multi-select for #28, so it's done in Phase 4's order, before #28. _(Added in the Phase 4 replan.)_
+- [x] #101 Dropdowns in grid tables (question type, role): the list opens when the cell gets focus, arrows and typing pick; reusable as a multi-select for #28, so it's done in Phase 4's order, before #28. _(Added in the Phase 4 replan.)_
 - [ ] #112 Editable grids: the Languages, Teams, Questions and Permissions tables (and the Grade page's question block) built from common components that each page configures: column definitions, opt-in block selection and paste, per-cell editable rules, keyboard between cells. Last on the board. _(Added Dec 3.)_
 - [ ] #102 Insert a question in between (only before a run starts, with no answers).
 - [ ] #105 Reorder teams (not while the run is in progress or paused).
@@ -221,6 +225,7 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 - [ ] A single clean event list (no cards) with search.
 - [ ] Event tags (`events.tags text[]`) with filter and sort, plus an Archived filter.
 - [ ] #103 Remove footers except on Run and Grade; their buttons move next to Copy all, small, keeping their colors. _(Added in the Phase 4 replan.)_
+- [ ] #116 Events list redesign: a tag panel on the left (pills, several selected at once, remembered), a color per tag derived from its name (the same palette as #8), and the rest of the page redesigned around it. _(Added Dec 4.)_
 - [ ] #104 Top navigation that can auto-hide: an icon hides it, a handle brings it back on hover or tap, and clicking in it hides it again.
 
 ## Phase 7 — Accounts & browsers
