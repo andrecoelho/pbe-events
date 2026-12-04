@@ -291,7 +291,8 @@ test('a judge’s assignment narrows their Grade page; owners see each judge’s
   await expect(gapsNote.getByRole('status')).toHaveText('Question 1: no judge for all teams');
   await gapsNote.getByRole('button', { name: 'Question 3', exact: true }).click();
   await expect(gapsNote.getByRole('status')).toHaveText('Question 3: no judge for teams 1, 3');
-  await owner.keyboard.press('Escape');
+  await gapsNote.getByRole('button', { name: 'Show gaps' }).click();
+  await expect(gapsNote.getByRole('status')).toBeHidden();
   await owner.getByRole('button', { name: 'All judges' }).click();
   await expect(owner.getByRole('button', { name: 'Test Judge: all done' })).toBeVisible();
   await owner.getByRole('button', { name: /^Test Judge:/ }).click();

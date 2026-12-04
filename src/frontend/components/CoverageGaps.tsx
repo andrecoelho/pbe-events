@@ -26,7 +26,7 @@ export const CoverageGapsStrip = ({ questions, gaps }: Props) => {
       <QuestionPicker
         questions={sorted}
         buttonClass={(question) =>
-          `${byNumber.has(question.number) ? 'btn-warning' : 'btn-ghost text-base-content/40'} ${
+          `${byNumber.has(question.number) ? 'btn-warning' : 'btn-ghost text-base-content/70'} ${
             question.number === shown ? 'ring-2 ring-base-content/60' : ''
           }`
         }

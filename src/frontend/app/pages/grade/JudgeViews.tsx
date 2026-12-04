@@ -94,11 +94,11 @@ export const JudgeViews = ({
         </ul>
       </div>
       {gaps.length > 0 && (
-        <div role='note' aria-label='Coverage gaps' className='flex items-center gap-2 text-warning-content'>
-          <Icon name='exclamation-triangle' className='size-4 text-warning' />
+        <div role='note' aria-label='Coverage gaps' className='alert alert-warning py-1 px-3 gap-2 text-sm'>
+          <Icon name='exclamation-triangle' className='size-4' />
           <span>{gapsSummary(gaps)}</span>
           <button
-            className='btn btn-xs btn-warning btn-soft'
+            className='btn btn-xs shadow-none'
             popoverTarget={GAPS_POPOVER_ID}
             style={{ anchorName: '--grade-gaps' } as CSSProperties}
           >
