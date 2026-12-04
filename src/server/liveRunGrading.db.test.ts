@@ -504,4 +504,45 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
       expect.objectContaining({ userId: event.judge.id, hasAssignment: true, part: mine.myPart })
     ]);
   });
+  test('results tiers (#114): saved with the event, open Results screens reload, only managers set them', async () => {
+    run = await openLiveRun(server.url);
+    const { event, baseUrl, owner, admin, judgeApi } = run;
+    const results = await LiveClient.connect(baseUrl, 'results', { eventId: event.id, cookie: owner.cookie });
+    const path = `/api/events/${event.id}/results/tiers`;
+
+    try {
+      expect((await owner.get(`/api/events/${event.id}/results`)).data.tiers).toEqual({
+        reference: null,
+        firstPlacePercent: 90,
+        secondPlacePercent: 80
+      });
+
+      const tiers = { reference: 7, firstPlacePercent: 85, secondPlacePercent: 70 };
+
+      results.mark();
+      expect((await admin.put(path, tiers)).status).toBe(200);
+      await results.waitFor('RESULTS_CHANGED');
+      expect((await owner.get(`/api/events/${event.id}/results`)).data.tiers).toEqual(tiers);
+
+      // Back to the event's max points.
+      expect((await owner.put(path, { ...tiers, reference: null })).status).toBe(200);
+      expect((await owner.get(`/api/events/${event.id}/results`)).data.tiers.reference).toBeNull();
+
+      // Cutoffs out of order or out of range, a reference of 0, and a judge are all refused.
+      for (const bad of [
+        { ...tiers, secondPlacePercent: 85 },
+        { ...tiers, firstPlacePercent: 100 },
+        { ...tiers, secondPlacePercent: 0 },
+        { ...tiers, firstPlacePercent: 85.5 },
+        { ...tiers, reference: 0 }
+      ]) {
+        expect((await owner.put(path, bad)).status).toBe(400);
+      }
+
+      expect((await judgeApi.put(path, tiers)).status).toBe(403);
+      expect((await owner.get(`/api/events/${event.id}/results`)).data.tiers).toEqual({ ...tiers, reference: null });
+    } finally {
+      results.close();
+    }
+  });
 });

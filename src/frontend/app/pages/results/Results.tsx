@@ -4,10 +4,10 @@ import { Icon } from '@/frontend/components/Icon';
 import { useEffect, useMemo, useState } from 'react';
 import { useSnapshot } from 'valtio';
 import { BAR_CLASS, ResultsChart } from './ResultsChart';
+import { DEFAULT_TIERS, placementOf } from '@/resultsTiers';
 import {
   byScore,
   percentOf,
-  placementOf,
   rankTeams,
   referencePointsOf,
   ResultsValt,
@@ -70,6 +70,10 @@ const ReferenceControl = () => {
   const valt = useResultsValt();
   const snap = useSnapshot(valt.store);
   const referencePoints = referencePointsOf(snap);
+  const isDefault =
+    referencePoints >= snap.maxPoints &&
+    snap.tiers.firstPlacePercent === DEFAULT_TIERS.firstPlacePercent &&
+    snap.tiers.secondPlacePercent === DEFAULT_TIERS.secondPlacePercent;
   const [draft, setDraft] = useState(String(referencePoints));
   const [shown, setShown] = useState(referencePoints);
 
@@ -96,7 +100,7 @@ const ReferenceControl = () => {
         <span className='font-medium'>100% is</span>
         <input
           type='number'
-          className='input input-sm w-24 tabular-nums'
+          className='input input-xs w-16 tabular-nums'
           min={1}
           max={snap.maxPoints}
           step={1}
@@ -106,11 +110,17 @@ const ReferenceControl = () => {
         />
         <span>points</span>
       </label>
-      {referencePoints < snap.maxPoints && (
-        <button type='button' className='btn btn-sm btn-ghost' onClick={() => valt.setReference(null)}>
-          Use the event’s {snap.maxPoints} max points
-        </button>
-      )}
+      {/* Always there (disabled at the defaults), so it never appears under the pointer while lowering the
+          reference. */}
+      <button
+        type='button'
+        className='btn btn-xs btn-outline'
+        disabled={isDefault}
+        title={`Back to the event’s ${snap.maxPoints} max points, 1st place from ${DEFAULT_TIERS.firstPlacePercent}% and 2nd from ${DEFAULT_TIERS.secondPlacePercent}%`}
+        onClick={() => valt.resetTiers()}
+      >
+        Reset
+      </button>
     </div>
   );
 };
@@ -179,8 +189,10 @@ const ResultsContent = () => {
         teams={ranked}
         ranks={ranks}
         maxPoints={snap.maxPoints}
+        tiers={snap.tiers}
         referencePoints={referencePoints}
         onUseAsReference={(points) => valt.setReference(points)}
+        onTiersChange={(tiers, save) => valt.setTiers(tiers, save)}
       />
       <div className='mt-6 flex flex-wrap items-center justify-center gap-4'>
         {snap.live && (
@@ -225,7 +237,7 @@ const ResultsContent = () => {
           </thead>
           <tbody>
             {sorted.map((team) => {
-              const placement = placementOf(team.totalPoints, referencePoints);
+              const placement = placementOf(team.totalPoints, referencePoints, snap.tiers);
 
               return (
                 <tr key={team.id}>

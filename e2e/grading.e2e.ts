@@ -1,5 +1,5 @@
 // Grading and the question freeze in the browser (#78): automatic grades on the Grade page, a judge's points,
-// who graded what (#106), the Results totals, what the Questions page allows once teams answer (#95), and judges'
+// who graded what (#106), the Results totals and tiers (#114), what the Questions page allows once teams answer (#95), and judges'
 // assignments (#28).
 import {
   expect,
@@ -136,6 +136,58 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   await socket!.close();
   await expect(points('Lions')).toHaveText('4');
   await expect(bar('Lions')).toHaveAccessibleName('Lions: 4 of 10 points. Use as 100%');
+
+  // The tiers (#114): dragging the 2nd place handle moves its cutoff, and Eagles' 40% becomes 2nd place.
+  const placement = (name: string) => results.getByRole('row').filter({ hasText: name }).getByRole('cell').nth(7);
+  const secondCutoff = results.getByRole('slider', { name: '2nd place cutoff' });
+  const firstBand = results.getByRole('slider', { name: /^Move the 1st place band/ });
+  const savedTiers = () =>
+    results.waitForResponse((r) => r.url().endsWith('/results/tiers') && r.request().method() === 'PUT');
+  const plot = (await firstBand.locator('..').boundingBox())!;
+  const handle = (await secondCutoff.boundingBox())!;
+
+  const reset = results.getByRole('button', { name: 'Reset' });
+
+  await expect(placement('Eagles')).toHaveText('3rd · 40.00%');
+  await expect(reset).toBeDisabled();
+
+  let saved = savedTiers();
+
+  await results.mouse.move(handle.x + handle.width - 4, handle.y + handle.height / 2);
+  await results.mouse.down();
+  await results.mouse.move(plot.x + plot.width * 0.35, handle.y + handle.height / 2, { steps: 5 });
+  await results.mouse.up();
+  await expect(secondCutoff).toHaveAttribute('aria-valuenow', '35');
+  await expect(placement('Eagles')).toHaveText('2nd · 40.00%');
+  await expect(results.getByText('2nd place: 35%+')).toBeVisible();
+  await saved;
+
+  // A band moves the 100% reference (here by keyboard, a point a key): at 4 points Eagles are 1st.
+  saved = savedTiers();
+  await firstBand.focus();
+  await firstBand.press('ArrowLeft');
+  await expect(results.getByRole('spinbutton')).toHaveValue('9');
+
+  for (let i = 0; i < 5; i++) {
+    await firstBand.press('ArrowLeft');
+  }
+
+  await expect(results.getByRole('spinbutton')).toHaveValue('4');
+  await expect(placement('Eagles')).toHaveText('1st · 100.00%');
+  await saved;
+
+  // Saved with the event: a reload shows the same tiers.
+  await results.reload();
+  await expect(secondCutoff).toHaveAttribute('aria-valuenow', '35');
+  await expect(results.getByRole('spinbutton')).toHaveValue('4');
+  await expect(placement('Lions')).toHaveText('1st · 100.00%');
+
+  // Reset, always there so it never pops up under the pointer: the max points and the default cutoffs again.
+  await reset.click();
+  await expect(results.getByRole('spinbutton')).toHaveValue('10');
+  await expect(secondCutoff).toHaveAttribute('aria-valuenow', '80');
+  await expect(placement('Eagles')).toHaveText('3rd · 40.00%');
+  await expect(reset).toBeDisabled();
 });
 
 test('an answered question can’t be edited on the Questions page; an unanswered one can, and the presenter shows it', async ({

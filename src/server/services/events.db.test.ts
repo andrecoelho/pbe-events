@@ -6,6 +6,7 @@ import {
   setEventArchived,
   setEventTags
 } from '@/server/services/events';
+import { getResultsTiers, saveResultsTiers } from '@/server/services/results';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
@@ -56,16 +57,18 @@ describe.skipIf(!hasLocalDatabase)('event tags and archiving', () => {
     expect(await setEventArchived(id, false)).toBeNull();
   });
 
-  test('a duplicate keeps the tags but is not archived', async () => {
+  test('a duplicate keeps the tags and place cutoffs but is not archived, its 100% back at the max points', async () => {
     const userId = await makeUser();
     const { id } = await createEvent(userId, 'Fall Regional');
     await setEventTags(id, ['Regional']);
     await setEventArchived(id, true);
+    await saveResultsTiers(id, { reference: 12, firstPlacePercent: 85, secondPlacePercent: 75 });
 
     await duplicateEvent(id, userId, 'Fall Regional copy');
 
     const copy = (await listEventsForUser(userId)).find((e) => e.name === 'Fall Regional copy');
     expect(copy?.tags).toEqual(['Regional']);
     expect(copy?.archived_at).toBeNull();
+    expect(await getResultsTiers(copy!.id)).toEqual({ reference: null, firstPlacePercent: 85, secondPlacePercent: 75 });
   });
 });

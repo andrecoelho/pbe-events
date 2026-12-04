@@ -1732,6 +1732,11 @@ export class WebSocketServer {
     await this.setPause(connection, { ...NO_PAUSE, replaced: true });
   }
 
+  // The Results page's tiers were saved (#114): open Results screens reload, so every organizer sees the same ones.
+  resultsTiersChanged(eventId: string): void {
+    this.server?.publish(`${eventId}:results`, encode({ type: 'RESULTS_CHANGED' }));
+  }
+
   // A judge's assignment or role changed on the Permissions page (#28): open Grade pages reload the judges' parts.
   assignmentsChanged(eventId: string): void {
     this.server?.publish(`${eventId}:judges`, encode({ type: 'ASSIGNMENTS_CHANGED' }));

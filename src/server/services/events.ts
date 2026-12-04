@@ -90,9 +90,10 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
   return await sql.begin(async (tx) => {
     // 1. Create new event
     const newEventId = Bun.randomUUIDv7();
-    // The copy keeps the tags but isn't archived.
-    await tx`INSERT INTO events (id, name, tags)
-        SELECT ${newEventId}, ${name}, tags
+    // The copy keeps the tags and the Results page's place cutoffs (#114) but isn't archived; its 100% reference
+    // starts at the max points again, since it was usually a team's score.
+    await tx`INSERT INTO events (id, name, tags, first_place_percent, second_place_percent)
+        SELECT ${newEventId}, ${name}, tags, first_place_percent, second_place_percent
         FROM events WHERE id = ${sourceEventId}`;
 
     // 2. Create permission for current user as owner

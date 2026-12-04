@@ -5,6 +5,14 @@ import { debounce } from '@/frontend/utils/debounce';
 import type { ResultsClientMessage, ServerMessage } from '@/types';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
+import {
+  DEFAULT_TIERS,
+  placementOf,
+  referencePointsOf as referenceOf,
+  validTiers,
+  type Placement,
+  type ResultsTiers
+} from '@/resultsTiers';
 
 export type TeamResult = {
   id: string;
@@ -35,27 +43,11 @@ export const rankTeams = (teams: readonly TeamResult[]) => {
   return { ranked, ranks };
 };
 
-// PBE places teams by their percentage of a reference score that counts as 100%: 90% or more is 1st place, 80% or
-// more 2nd, the rest 3rd. The official rules use the event's max points; organizers may pick a lower reference
-// (often a team's score) to be generous, and then a team can be over 100% (still 1st place).
-export type Placement = 'over' | 'first' | 'second' | 'third';
-
-export const FIRST_PLACE_PERCENT = 90;
-export const SECOND_PLACE_PERCENT = 80;
-
-// Compared in whole numbers, so 9 of 10 is exactly 90%.
-export const placementOf = (points: number, referencePoints: number): Placement =>
-  points > referencePoints
-    ? 'over'
-    : points * 100 >= referencePoints * FIRST_PLACE_PERCENT
-      ? 'first'
-      : points * 100 >= referencePoints * SECOND_PLACE_PERCENT
-        ? 'second'
-        : 'third';
+export type { Placement } from '@/resultsTiers';
 
 // The points that count as 100%: the chosen reference, never above the event's max points.
-export const referencePointsOf = ({ reference, maxPoints }: { reference: number | null; maxPoints: number }) =>
-  reference !== null && reference < maxPoints ? reference : maxPoints;
+export const referencePointsOf = ({ tiers, maxPoints }: { tiers: ResultsTiers; maxPoints: number }) =>
+  referenceOf(tiers.reference, maxPoints);
 
 export const percentOf = (points: number, referencePoints: number) =>
   referencePoints > 0 ? (points / referencePoints) * 100 : 0;
@@ -70,8 +62,8 @@ export type ResultsStore = {
   maxPoints: number;
   // Questions with answers no person has graded yet (#106): the results are final at 0.
   questionsBeingGraded: number;
-  // The points that count as 100% for placement; null is the event's max points (the official rule).
-  reference: number | null;
+  // The 100% reference and the place cutoffs (#114), saved with the event.
+  tiers: ResultsTiers;
   // Show each team's time away (#97): away detection is on, or a team has some.
   showAway: boolean;
   teams: TeamResult[];
@@ -87,6 +79,9 @@ export class ResultsValt {
   // Counts loads, so an older one that answers late doesn't overwrite a newer one.
   private loadCount = 0;
   private wasConnected = false;
+  // Tiers changed here and not saved yet (or being dragged): a reload keeps them rather than the saved ones.
+  private tiersPending = false;
+  private tiersSaveCount = 0;
 
   constructor() {
     this.store = proxy<ResultsStore>({
@@ -95,7 +90,7 @@ export class ResultsValt {
       eventName: '',
       maxPoints: 0,
       questionsBeingGraded: 0,
-      reference: null,
+      tiers: { ...DEFAULT_TIERS },
       showAway: false,
       teams: [],
       live: false,
@@ -128,6 +123,7 @@ export class ResultsValt {
       maxPoints: number | string;
       questionsBeingGraded: number;
       awayDetection: boolean;
+      tiers: ResultsTiers;
       teams: (Omit<TeamResult, 'totalPoints' | 'absPercentage'> & { totalPoints: number | string })[];
     }>(`/api/events/${this.store.eventId}/results`);
 
@@ -144,6 +140,11 @@ export class ResultsValt {
     this.store.eventName = response.eventName;
     this.store.maxPoints = Number(response.maxPoints);
     this.store.questionsBeingGraded = response.questionsBeingGraded;
+
+    if (!this.tiersPending && validTiers(response.tiers)) {
+      this.store.tiers = response.tiers;
+    }
+
     this.store.teams = response.teams.map((team) => ({
       ...team,
       totalPoints: Number(team.totalPoints),
@@ -216,11 +217,55 @@ export class ResultsValt {
   // A whole number from 1 up to the event's max points; the max points (or null) is the official default.
   setReference(points: number | null) {
     if (points === null || points >= this.store.maxPoints) {
-      this.store.reference = null;
+      this.setTiers({ ...this.store.tiers, reference: null });
     } else if (Number.isInteger(points) && points > 0) {
-      this.store.reference = points;
+      this.setTiers({ ...this.store.tiers, reference: points });
     }
   }
+
+  // The official tiers: the event's max points as 100%, and the default cutoffs.
+  resetTiers() {
+    this.setTiers({ ...DEFAULT_TIERS });
+  }
+
+  // Shows new tiers at once and saves them shortly after the last change (a drag sends many). With save false
+  // (while dragging), they're only shown; the drop saves them.
+  setTiers(tiers: ResultsTiers, save = true) {
+    const { reference, firstPlacePercent, secondPlacePercent } = this.store.tiers;
+
+    this.tiersPending = true;
+
+    if (
+      tiers.reference !== reference ||
+      tiers.firstPlacePercent !== firstPlacePercent ||
+      tiers.secondPlacePercent !== secondPlacePercent
+    ) {
+      this.store.tiers = tiers;
+    }
+
+    if (save) {
+      this.saveTiersSoon();
+    }
+  }
+
+  private saveTiersSoon = debounce(async () => {
+    const saveNumber = ++this.tiersSaveCount;
+    const result = await api(`/api/events/${this.store.eventId}/results/tiers`, {
+      method: 'PUT',
+      json: this.store.tiers
+    });
+
+    // A newer change waits for its own save.
+    if (saveNumber !== this.tiersSaveCount) {
+      return;
+    }
+
+    this.tiersPending = false;
+
+    if (!result.ok) {
+      toast.show({ type: 'error', message: `Couldn’t save the tiers. ${result.error}` });
+    }
+  }, 400);
 
   downloadResultsCSV() {
     const PLACE_LABEL: Record<Placement, string> = { over: '1st', first: '1st', second: '2nd', third: '3rd' };
@@ -246,7 +291,7 @@ export class ResultsValt {
         `${team.absPercentage.toFixed(2)}%`,
         this.referencePoints.toString(),
         `${percentOf(team.totalPoints, this.referencePoints).toFixed(2)}%`,
-        PLACE_LABEL[placementOf(team.totalPoints, this.referencePoints)],
+        PLACE_LABEL[placementOf(team.totalPoints, this.referencePoints, this.store.tiers)],
         Math.floor(team.awayMs / 1000).toString()
       ])
     ];

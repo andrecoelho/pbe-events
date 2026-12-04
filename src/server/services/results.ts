@@ -1,4 +1,5 @@
 import { sql } from 'bun';
+import { DEFAULT_TIERS, type ResultsTiers } from '@/resultsTiers';
 
 // The most points a team can score in the event.
 export async function getMaxPoints(eventId: string) {
@@ -78,4 +79,31 @@ export async function getAnswerExport(eventId: string) {
   `;
 
   return rows;
+}
+
+// The Results page's placement tiers (#114).
+export async function getResultsTiers(eventId: string): Promise<ResultsTiers> {
+  const rows: { results_reference: number | null; first_place_percent: number; second_place_percent: number }[] =
+    await sql`
+      SELECT results_reference, first_place_percent, second_place_percent FROM events WHERE id = ${eventId}
+    `;
+  const row = rows[0];
+
+  return row
+    ? {
+        reference: row.results_reference,
+        firstPlacePercent: row.first_place_percent,
+        secondPlacePercent: row.second_place_percent
+      }
+    : DEFAULT_TIERS;
+}
+
+export async function saveResultsTiers(eventId: string, tiers: ResultsTiers) {
+  await sql`
+    UPDATE events
+    SET results_reference = ${tiers.reference},
+        first_place_percent = ${tiers.firstPlacePercent},
+        second_place_percent = ${tiers.secondPlacePercent}
+    WHERE id = ${eventId}
+  `;
 }
