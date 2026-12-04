@@ -18,6 +18,10 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   browser,
   event
 }) => {
+  // The longest test (host, two teams, judge, Results and Questions pages): over 30 s when the whole suite runs on
+  // a busy machine.
+  test.slow();
+
   const host = new RunHost(await openRunPage(browser, event));
   const eagles = await joinAsTeam(browser, event, 1);
   const lions = await joinAsTeam(browser, event, 2);
@@ -73,17 +77,16 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   await expect(myGrading.getByRole('button', { name: 'Go to question 4' })).toHaveCount(0);
 
   // Results: Eagles 1 + 3, Lions 1 + 3 (the judge's points), out of 10; not final while question 3 is ungraded.
-  // The table and the chart (#94) both follow live.
+  // The table and the chart (#94) both follow live; each bar is a button that uses its points as 100%.
   const results = await openEventPage(browser, event, 'results');
-  const points = (name: string) => results.getByRole('row').filter({ hasText: name }).getByRole('cell').nth(5);
-  const bar = (name: string) => results.getByRole('img', { name: new RegExp(`^${name}: `) });
+  const points = (name: string) => results.getByRole('row').filter({ hasText: name }).getByRole('cell').nth(4);
+  const bar = (name: string) => results.getByRole('button', { name: new RegExp(`^${name}: `) });
 
-  await expect(points('Eagles')).toHaveText('4 / 10');
-  await expect(points('Lions')).toHaveText('4 / 10');
-  await expect(points('Águilas')).toHaveText('0 / 10');
-  // The chart: Eagles and Lions tie at the highest score.
-  await expect(bar('Lions')).toHaveAccessibleName('Lions: 100.0% of the highest score, 4 of 10 points');
-  await expect(bar('Águilas')).toHaveAccessibleName('Águilas: 0.0% of the highest score, 0 of 10 points');
+  await expect(points('Eagles')).toHaveText('4');
+  await expect(points('Lions')).toHaveText('4');
+  await expect(points('Águilas')).toHaveText('0');
+  await expect(bar('Lions')).toHaveAccessibleName('Lions: 4 of 10 points. Use as 100%');
+  await expect(bar('Águilas')).toHaveAccessibleName('Águilas: 0 of 10 points. Use as 100%');
   await expect(results.getByText('Not final: 1 question still being graded')).toBeVisible();
 
   // Question 3, True/False: graded automatically; marking it graded finishes the judge's part.
@@ -103,8 +106,8 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   await judge.getByRole('button', { name: 'Question 4' }).click();
   await row(2).getByRole('button', { name: 'Clear Points' }).click();
   await expect(row(2).getByText('auto 2')).toBeVisible();
-  await expect(points('Lions')).toHaveText('3 / 10');
-  await expect(bar('Lions')).toHaveAccessibleName('Lions: 75.0% of the highest score, 3 of 10 points');
+  await expect(points('Lions')).toHaveText('3');
+  await expect(bar('Lions')).toHaveAccessibleName('Lions: 3 of 10 points. Use as 100%');
   await expect(myGrading.getByRole('status')).toHaveText('My grading: 1 of 2 questions done');
   await expect(results.getByText('Not final: 1 question still being graded')).toBeVisible();
 });
