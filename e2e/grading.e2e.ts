@@ -12,7 +12,7 @@ import {
   signedInPage,
   test
 } from './helpers';
-import type { Page } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
 
 test('auto-grades show on the Grade page; a judge grades; Results show the right totals', async ({
   browser,
@@ -110,6 +110,30 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
   await expect(bar('Lions')).toHaveAccessibleName('Lions: 3 of 10 points. Use as 100%');
   await expect(myGrading.getByRole('status')).toHaveText('My grading: 1 of 2 questions done');
   await expect(results.getByText('Not final: 1 question still being graded')).toBeVisible();
+
+  // Results misses what changes while its connection is down, so it reloads when it connects again. The page's
+  // socket is routed through the test, which drops what the server sends and then closes it.
+  let dropping = false;
+  let socket: WebSocketRoute | undefined;
+
+  await results.routeWebSocket(/\/event-run\/ws/, (route) => {
+    const server = route.connectToServer();
+
+    server.onMessage((message) => !dropping && route.send(message));
+    route.onMessage((message) => server.send(message));
+    socket = route;
+  });
+  await results.reload();
+  await expect(points('Lions')).toHaveText('3');
+  await expect(results.getByText('Live', { exact: true })).toBeVisible();
+
+  dropping = true;
+  await row(2).getByRole('button', { name: 'Mark Answer as Correct' }).click();
+  await expect(row(2).getByRole('spinbutton')).toHaveValue('3');
+  dropping = false;
+  await socket!.close();
+  await expect(points('Lions')).toHaveText('4');
+  await expect(bar('Lions')).toHaveAccessibleName('Lions: 4 of 10 points. Use as 100%');
 });
 
 test('an answered question can’t be edited on the Questions page; an unanswered one can, and the presenter shows it', async ({

@@ -84,6 +84,9 @@ export type ResultsStore = {
 export class ResultsValt {
   store: ResultsStore;
   private ws: WebSocketManager<ResultsClientMessage> | null = null;
+  // Counts loads, so an older one that answers late doesn't overwrite a newer one.
+  private loadCount = 0;
+  private wasConnected = false;
 
   constructor() {
     this.store = proxy<ResultsStore>({
@@ -119,6 +122,7 @@ export class ResultsValt {
 
   // Loads the totals; a reload keeps the 100% reference and doesn't show the loading state.
   private async load(): Promise<Outcome> {
+    const loadNumber = ++this.loadCount;
     const result = await api<{
       eventName: string;
       maxPoints: number | string;
@@ -126,6 +130,10 @@ export class ResultsValt {
       awayDetection: boolean;
       teams: (Omit<TeamResult, 'totalPoints' | 'absPercentage'> & { totalPoints: number | string })[];
     }>(`/api/events/${this.store.eventId}/results`);
+
+    if (loadNumber !== this.loadCount) {
+      return { ok: true };
+    }
 
     if (!result.ok) {
       return { ok: false, error: `Couldn’t load the results. ${result.error}` };
@@ -147,7 +155,8 @@ export class ResultsValt {
   }
 
   // Live updates (#27): the server says when totals may have changed (points given, a new answer, a run
-  // started over); a burst of those reloads once.
+  // started over); a burst of those reloads once. Changes while the socket was down were missed, so it reloads
+  // each time it connects again.
   private connect() {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = new URL('/event-run/ws', `${protocol}//${window.location.host}`);
@@ -158,6 +167,14 @@ export class ResultsValt {
       wsUrl.toString(),
       (status) => {
         this.store.live = status === 'connected';
+
+        if (status === 'connected') {
+          if (this.wasConnected) {
+            this.reloadSoon();
+          }
+
+          this.wasConnected = true;
+        }
       },
       (message: ServerMessage) => {
         if (message.type === 'RESULTS_CHANGED') {
