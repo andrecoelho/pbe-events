@@ -47,6 +47,12 @@
   vertical-align: bottom;
 }
 
+/* Insert above or below, and delete (#102): top left in the cell under the question's own cells. */
+.QuestionsTable td.question-status.actions {
+  text-align: left;
+  vertical-align: top;
+}
+
 .QuestionsTable td.warning {
   background: color-mix(in oklab, var(--color-warning) 18%, transparent);
 }
@@ -54,6 +60,12 @@
 /* Slides among the questions (#25): one tinted row, a pause slide in the warning colour. */
 .QuestionsTable tbody.slide td {
   background: color-mix(in oklab, var(--color-info) 10%, transparent);
+}
+
+/* A cell spanning down past the row under the own cells (#102: a slide's text, a one-language question's cells) ends
+   the question or slide. */
+.QuestionsTable td.ends-row {
+  border-bottom: 2px solid var(--color-base-300);
 }
 
 .QuestionsTable tbody.slide.pause td {

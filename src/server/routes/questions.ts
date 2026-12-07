@@ -35,6 +35,10 @@ const invalidType = 'Invalid type. Must be P, TF, or FB';
 const missingFields = 'Missing or invalid fields: type, maxPoints, and seconds are required';
 const positive = (message: string) => z.number({ error: message }).positive(message);
 
+export const NextToSlide = z.object(
+  { slideId: z.string(), where: z.enum(['above', 'below']) },
+  { error: 'nextToSlide needs a slideId and where (above or below)' }
+);
 const NewQuestion = z
   .object({
     type: z.string({ error: missingFields }).pipe(z.enum(TYPES, { error: invalidType })),
@@ -42,11 +46,14 @@ const NewQuestion = z
     seconds: z.number({ error: missingFields }).positive('maxPoints and seconds must be positive numbers'),
     // In between (#102): right above or right below that question.
     insertBefore: positive('insertBefore must be a positive number').optional(),
-    insertAfter: positive('insertAfter must be a positive number').optional()
+    insertAfter: positive('insertAfter must be a positive number').optional(),
+    // Or right above or below a slide.
+    nextToSlide: NextToSlide.optional()
   })
-  .refine((body) => body.insertBefore === undefined || body.insertAfter === undefined, {
-    error: 'Give insertBefore or insertAfter, not both'
-  });
+  .refine(
+    (body) => [body.insertBefore, body.insertAfter, body.nextToSlide].filter((v) => v !== undefined).length <= 1,
+    { error: 'Give one of insertBefore, insertAfter or nextToSlide' }
+  );
 const QuestionChange = z.object({
   number: positive('number must be a positive number').optional(),
   type: z.enum(TYPES, { error: invalidType }).optional(),
@@ -164,7 +171,9 @@ export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
         const question = await createQuestion(event.id, body);
 
         if (!question) {
-          throw badRequest(`There's no question ${body.insertBefore ?? body.insertAfter}`);
+          throw badRequest(
+            body.nextToSlide ? 'There’s no such slide' : `There's no question ${body.insertBefore ?? body.insertAfter}`
+          );
         }
 
         wsServer.questionChanged(event.id, question.id);

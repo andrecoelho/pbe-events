@@ -11,7 +11,7 @@ import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import type { QuestionType, SlideType } from '@/types';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSnapshot, type Snapshot } from 'valtio';
 import {
   cellText,
@@ -67,6 +67,10 @@ const SLIDE_TYPE_OPTIONS = Object.entries(SLIDE_TYPE_LABELS).map(([value, label]
   value: value as SlideType,
   label
 }));
+// A row inserted between (#102) becomes a question or a slide, whichever type is picked.
+type InsertType = QuestionType | SlideType;
+const INSERT_OPTIONS: { value: InsertType; label: string }[] = [...TYPE_OPTIONS, ...SLIDE_TYPE_OPTIONS];
+const parseInsertType = (text: string): InsertType | null => parseType(text) ?? parseSlideType(text);
 
 const cellOf = (node: Node | null | undefined) => {
   const element = node?.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element | null);
@@ -204,13 +208,54 @@ export const QuestionsTable = memo(() => {
     }
   };
 
-  // Insert above or below (#102): a new Points question there, its prompt ready to type.
-  const handleInsert = async (question: Snapshot<Question>, where: 'above' | 'below') => {
+  // Insert above or below (#102): a row with no type yet, its Type cell open; picking one makes the question or slide.
+  // Next to a question or a slide.
+  const [inserting, setInserting] = useState<{
+    id: string;
+    kind: 'question' | 'slide';
+    number: number;
+    where: 'above' | 'below';
+  } | null>(null);
+
+  const handleInsert = (item: { id: string; number: number }, kind: 'question' | 'slide', where: 'above' | 'below') => {
+    setEditing(null);
+    setInserting({ id: item.id, kind, number: item.number, where });
+  };
+
+  const handleInsertType = async (type: InsertType) => {
+    if (!inserting) {
+      return;
+    }
+
+    const { id, kind, number, where } = inserting;
+    const nextToSlide = kind === 'slide' ? { slideId: id, where } : undefined;
+
+    if (type === 'slide' || type === 'pause') {
+      // Next to a question: above, right before it, after its slides; below, before the next question's slides, or at
+      // the end.
+      const beforeQuestion = where === 'above' ? number : number < questionCount ? number + 1 : null;
+      const result = await valt.addSlide(
+        type,
+        type === 'pause' ? 'Break. We’ll be back soon.' : 'New slide',
+        type === 'pause' ? 300 : 0,
+        nextToSlide ? null : beforeQuestion,
+        nextToSlide ? { nextToSlide } : { first: where === 'below' }
+      );
+
+      reportFailure(result);
+
+      if (result.ok) {
+        setEditing({ key: `${result.id}:prompt:`, caret: 'all' });
+      }
+
+      return;
+    }
+
     const result = await valt.addQuestion(
-      'P',
+      type,
       1,
       30,
-      where === 'above' ? { insertBefore: question.number } : { insertAfter: question.number }
+      nextToSlide ? { nextToSlide } : where === 'above' ? { insertBefore: number } : { insertAfter: number }
     );
 
     reportFailure(result);
@@ -219,6 +264,28 @@ export const QuestionsTable = memo(() => {
       setEditing({ key: cellKey(result.id, 'prompt', languages[0]), caret: 'all' });
     }
   };
+
+  // The row being inserted: just its Type cell, open on every question and slide type.
+  const insertingRow = (
+    <tbody key='inserting' className='inserting'>
+      <tr className='question-end'>
+        <td className='col-number' />
+        <td className='col-type editing'>
+          <CellSelect
+            options={INSERT_OPTIONS}
+            value={'' as InsertType}
+            parse={parseInsertType}
+            onPick={(type) => void handleInsertType(type)}
+            onClose={() => setInserting(null)}
+            onMove={() => setInserting(null)}
+          />
+        </td>
+        <td colSpan={COLUMNS.length - 2} className='text-base-content/60'>
+          Pick a question or slide type
+        </td>
+      </tr>
+    </tbody>
+  );
 
   const handleClearGrades = async (question: Snapshot<Question>) => {
     if (await confirmModal.open(clearGradesQuestion(question.number))) {
@@ -244,7 +311,9 @@ export const QuestionsTable = memo(() => {
 
     return (
       <tbody key={slide.id} className={`slide ${slide.type === 'pause' ? 'pause' : ''}`}>
-        <tr className='question-end'>
+        {/* Two rows, like a question with two languages (the layout rule below): its own cells in the first, its
+            buttons in one cell under them, and its text spanning both. */}
+        <tr>
           {columns.map((column) => {
             const c = column === 'prompt' ? COLUMNS.indexOf('language') : COLUMNS.indexOf(column);
             const key = `${slide.id}:${column}:`;
@@ -259,6 +328,7 @@ export const QuestionsTable = memo(() => {
             const editText = column === 'number' ? String(slide.beforeQuestion ?? questionCount + 1) : text;
             const classes = [
               `col-${column}`,
+              column === 'prompt' ? 'ends-row' : 'merged',
               editable ? 'editable' : '',
               selected ? 'selected' : '',
               editing?.key === key ? 'editing' : ''
@@ -268,6 +338,7 @@ export const QuestionsTable = memo(() => {
               <td
                 key={column}
                 colSpan={span}
+                rowSpan={column === 'prompt' ? 2 : undefined}
                 data-r={row}
                 data-c={c}
                 data-s={1}
@@ -284,21 +355,7 @@ export const QuestionsTable = memo(() => {
                 className={classes}
                 title={column === 'number' && editable ? 'Type the number of the question it comes before' : undefined}
               >
-                {column === 'number' && editing?.key !== key && (
-                  <div className='flex flex-col items-center gap-1'>
-                    <span className='number'>{text}</span>
-                    {!frozen && (
-                      <button
-                        type='button'
-                        className='btn btn-ghost btn-xs btn-square text-error delete'
-                        aria-label={`Delete slide ${slide.number}`}
-                        onClick={() => handleDeleteSlide(slide)}
-                      >
-                        <Icon name='trash' className='size-3.5' />
-                      </button>
-                    )}
-                  </div>
-                )}
+                {column === 'number' && editing?.key !== key && <span className='number'>{text}</span>}
                 {editing?.key === key && column === 'type' ? (
                   <CellSelect
                     options={SLIDE_TYPE_OPTIONS}
@@ -326,6 +383,25 @@ export const QuestionsTable = memo(() => {
             );
           })}
         </tr>
+        <tr className='question-end'>
+          {/* Not a grid cell: clicks and keys go to the cells above. */}
+          <td
+            colSpan={QUESTION_COLUMNS}
+            className={`merged question-status actions ${
+              rect && rect.c0 === 0 && rect.c1 >= QUESTION_COLUMNS - 1 && row >= rect.r0 && row <= rect.r1
+                ? 'selected'
+                : ''
+            }`}
+          >
+            {!frozen && (
+              <RowActions
+                name={`slide ${slide.number}`}
+                onInsert={(where) => handleInsert(slide, 'slide', where)}
+                onDelete={() => handleDeleteSlide(slide)}
+              />
+            )}
+          </td>
+        </tr>
       </tbody>
     );
   };
@@ -333,6 +409,29 @@ export const QuestionsTable = memo(() => {
   // Every one of a question's own cells is selected, so the cell under them looks selected too.
   const questionSelected = (start: number) =>
     !!rect && rect.c0 === 0 && rect.c1 >= QUESTION_COLUMNS - 1 && start + n - 1 >= rect.r0 && start <= rect.r1;
+
+  // Layout rule: the question's own cells (# to T/F) are in the first language's row only, and the space under them
+  // is this one cell, spanning those columns and the remaining rows (with one language, a row of its own; slides have
+  // the same). Its insert and delete buttons, top left in one line, or once answered its lock, who graded it, and
+  // clearing. Not a grid cell: clicks and keys go to the cells above.
+  const statusCell = (question: Snapshot<Question>, start: number) => (
+    <td
+      colSpan={QUESTION_COLUMNS}
+      rowSpan={Math.max(1, n - 1)}
+      className={`merged question-status ${frozen ? '' : 'actions'} ${questionSelected(start) ? 'selected' : ''}`}
+    >
+      {!frozen && (
+        <RowActions
+          name={`question ${question.number}`}
+          onInsert={(where) => handleInsert(question, 'question', where)}
+          onDelete={() => handleDelete(question)}
+        />
+      )}
+      {question.answered && (
+        <QuestionStatus question={question} onClearGrades={handleClearGrades} onClearAnswers={handleClearAnswers} />
+      )}
+    </td>
+  );
 
   const renderCell = (
     question: Snapshot<Question>,
@@ -379,6 +478,8 @@ export const QuestionsTable = memo(() => {
       editable ? 'editable' : '',
       selected ? 'selected' : '',
       warning ? 'warning' : '',
+      // One language: its cells span the row under the question's own cells too, so they end the question.
+      !merged && n === 1 ? 'ends-row' : '',
       editing?.key === key ? 'editing' : ''
     ].join(' ');
 
@@ -386,8 +487,8 @@ export const QuestionsTable = memo(() => {
       <td
         key={column}
         // The question's own cells take its first row (still covering all its rows for selection, data-s); the cell
-        // under them fills the rest.
-        rowSpan={merged ? 1 : span}
+        // under them fills the rest, or with one language a row of its own.
+        rowSpan={merged ? 1 : n === 1 ? 2 : 1}
         data-r={row}
         data-c={c}
         data-s={span}
@@ -396,29 +497,7 @@ export const QuestionsTable = memo(() => {
         className={classes}
         title={title}
       >
-        {column === 'number' && (
-          <div className='flex flex-col items-center gap-1'>
-            {editing?.key === key ? null : <span className='number'>{text}</span>}
-            {question.answered && n === 1 && editing?.key !== key && (
-              <QuestionStatus
-                question={question}
-                onClearGrades={handleClearGrades}
-                onClearAnswers={handleClearAnswers}
-              />
-            )}
-            {/* One language: no cell under the question's own, so the delete button stays here, keeping its
-                space while the number is edited so the row doesn't jump. */}
-            {!frozen && n === 1 && (
-              <QuestionActions
-                question={question}
-                className={editing?.key === key ? 'invisible' : ''}
-                vertical
-                onInsert={handleInsert}
-                onDelete={handleDelete}
-              />
-            )}
-          </div>
-        )}
+        {column === 'number' && editing?.key !== key && <span className='number'>{text}</span>}
         {editing?.key === key && column === 'type' ? (
           <CellSelect
             options={TYPE_OPTIONS}
@@ -469,43 +548,40 @@ export const QuestionsTable = memo(() => {
       >
         <QuestionsTableColumns />
         {/* One tbody per question (and slide), so hovering any of its rows shows its delete button. */}
-        {items.map((item, index) =>
-          item.kind === 'slide' ? (
-            renderSlideRow(item, starts[index]!)
-          ) : (
-            <tbody key={item.id} className={item.answered ? 'answered' : undefined}>
-              {languages.map((language, languageIndex) => (
-                <tr key={language} className={languageIndex === n - 1 ? 'question-end' : ''}>
-                  {languageIndex === 0 &&
-                    COLUMNS.slice(0, QUESTION_COLUMNS).map((column) =>
+        {items.map((item, index) => {
+          const row =
+            item.kind === 'slide' ? (
+              renderSlideRow(item, starts[index]!)
+            ) : (
+              <tbody key={item.id} className={item.answered ? 'answered' : undefined}>
+                {languages.map((language, languageIndex) => (
+                  <tr key={language} className={languageIndex === n - 1 && n > 1 ? 'question-end' : ''}>
+                    {languageIndex === 0 &&
+                      COLUMNS.slice(0, QUESTION_COLUMNS).map((column) =>
+                        renderCell(item, starts[index]!, column, language, languageIndex)
+                      )}
+                    {languageIndex === 1 && statusCell(item, starts[index]!)}
+                    {COLUMNS.slice(QUESTION_COLUMNS).map((column) =>
                       renderCell(item, starts[index]!, column, language, languageIndex)
                     )}
-                  {/* Under the question's own cells, in one: its delete button, or once answered its lock, who graded
-                      it, and clearing. Not a grid cell: clicks and keys go to the cells above. */}
-                  {languageIndex === 1 && (
-                    <td
-                      colSpan={QUESTION_COLUMNS}
-                      rowSpan={n - 1}
-                      className={`merged question-status ${questionSelected(starts[index]!) ? 'selected' : ''}`}
-                    >
-                      {!frozen && <QuestionActions question={item} onInsert={handleInsert} onDelete={handleDelete} />}
-                      {item.answered && (
-                        <QuestionStatus
-                          question={item}
-                          onClearGrades={handleClearGrades}
-                          onClearAnswers={handleClearAnswers}
-                        />
-                      )}
-                    </td>
-                  )}
-                  {COLUMNS.slice(QUESTION_COLUMNS).map((column) =>
-                    renderCell(item, starts[index]!, column, language, languageIndex)
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          )
-        )}
+                  </tr>
+                ))}
+                {n === 1 && <tr className='question-end'>{statusCell(item, starts[index]!)}</tr>}
+              </tbody>
+            );
+
+          if (inserting?.id !== item.id) {
+            return row;
+          }
+
+          return (
+            <Fragment key={item.id}>
+              {inserting.where === 'above' && insertingRow}
+              {row}
+              {inserting.where === 'below' && insertingRow}
+            </Fragment>
+          );
+        })}
       </table>
     </div>
   );
@@ -547,43 +623,34 @@ const ClearButton = ({
   </button>
 );
 
-// Shown on hovering the question, while nobody has answered any (#95): insert a question above or below it (#102),
-// or delete it.
-const QuestionActions = ({
-  question,
-  className = '',
-  vertical = false,
+// Shown on hovering a question or slide, while nobody has answered any question (#95): insert a question or slide
+// above or below it (#102), or delete it.
+const RowActions = ({
+  name,
   onInsert,
   onDelete
 }: {
-  question: Snapshot<Question>;
-  className?: string;
-  vertical?: boolean;
-  onInsert: (question: Snapshot<Question>, where: 'above' | 'below') => void;
-  onDelete: (question: Snapshot<Question>) => void;
+  name: string;
+  onInsert: (where: 'above' | 'below') => void;
+  onDelete: () => void;
 }) => (
-  <span className={`inline-flex ${vertical ? 'flex-col' : ''} ${className}`}>
-    {(['above', 'below'] as const).map((where) => {
-      const label = `Insert a question ${where} question ${question.number}`;
-
-      return (
-        <button
-          key={where}
-          type='button'
-          className='btn btn-ghost btn-xs btn-square row-action'
-          data-float-tip={`Insert a question ${where}`}
-          aria-label={label}
-          onClick={() => onInsert(question, where)}
-        >
-          <Icon name={where === 'above' ? 'insert-above' : 'insert-below'} className='size-3.5' />
-        </button>
-      );
-    })}
+  <span className='inline-flex'>
+    {(['above', 'below'] as const).map((where) => (
+      <button
+        key={where}
+        type='button'
+        className='btn btn-ghost btn-xs btn-square row-action'
+        aria-label={`Insert ${where} ${name}`}
+        onClick={() => onInsert(where)}
+      >
+        <Icon name={where === 'above' ? 'insert-above' : 'insert-below'} className='size-3.5' />
+      </button>
+    ))}
     <button
       type='button'
       className='btn btn-ghost btn-xs btn-square text-error delete'
-      aria-label={`Delete question ${question.number}`}
-      onClick={() => onDelete(question)}
+      aria-label={`Delete ${name}`}
+      onClick={onDelete}
     >
       <Icon name='trash' className='size-3.5' />
     </button>

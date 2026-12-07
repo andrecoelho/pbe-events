@@ -1,10 +1,11 @@
 // Slides among the questions (#25), edited on the Questions page. Adding, deleting and moving one follow the
 // questions' freeze (#95); its text, type and countdown can change any time. Every change tells the live run.
 import { eventRole, json, type EventRoleAdds } from '@/server/http/middleware';
-import { locked, middleware, notFound, route } from '@/server/http/route';
+import { badRequest, locked, middleware, notFound, route } from '@/server/http/route';
+import { NextToSlide } from '@/server/routes/questions';
 import { MANAGER_ROLES } from '@/server/services/permissions';
 import { structureLock, structureRefusal } from '@/server/services/questionFreeze';
-import { addSlide, deleteSlide, getSlide, updateSlide, type SlideRow } from '@/server/services/slides';
+import { addSlide, addSlideNextTo, deleteSlide, getSlide, updateSlide, type SlideRow } from '@/server/services/slides';
 import type { Routes } from '@/server/types';
 import { MAX_PAUSE_SECONDS } from '@/types';
 import type { WebSocketServer } from '@/server/webSocket';
@@ -20,7 +21,16 @@ const seconds = z
 // The number of the question the slide comes right before; null (or past the last question): the end.
 const beforeQuestion = z.number({ error: 'beforeQuestion must be a question number' }).int().positive().nullable();
 
-const NewSlide = z.object({ type, content, seconds: seconds.default(0), beforeQuestion: beforeQuestion.default(null) });
+const NewSlide = z.object({
+  type,
+  content,
+  seconds: seconds.default(0),
+  beforeQuestion: beforeQuestion.default(null),
+  // Ahead of the slides already there (#102).
+  first: z.boolean({ error: 'first must be true or false' }).optional(),
+  // Right above or below another slide (#102), instead of beforeQuestion.
+  nextToSlide: NextToSlide.optional()
+});
 const SlideChange = z.object({
   type: type.optional(),
   content: content.optional(),
@@ -56,7 +66,13 @@ export function createSlidesRoutes(wsServer: WebSocketServer): Routes {
       POST: route(eventRole(...MANAGER_ROLES), json(NewSlide), async ({ event, body }) => {
         await checkStructure(event.id);
 
-        const id = await addSlide(event.id, body);
+        const id = body.nextToSlide
+          ? await addSlideNextTo(event.id, body, body.nextToSlide)
+          : await addSlide(event.id, body);
+
+        if (!id) {
+          throw badRequest('There’s no such slide');
+        }
 
         wsServer.slidesChanged(event.id);
 

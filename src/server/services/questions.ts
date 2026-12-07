@@ -33,6 +33,9 @@ export interface Translation {
 // otherwise two questions can share a number midway through the UPDATE.
 type Tx = Bun.TransactionSQL;
 
+// Right above or below a slide (#102).
+export type NextToSlide = { slideId: string; where: 'above' | 'below' };
+
 async function shiftNumbers(tx: Tx, eventId: string, from: number, to: number, by: 1 | -1) {
   await tx`
     UPDATE questions SET number = -(number + ${by})
@@ -158,11 +161,19 @@ export async function listQuestionsForEditor(eventId: string) {
 }
 
 // Adds a question at the end, or in between (#102), moving the later questions down one: right above question
-// `insertBefore` (after the slides before it, which then go before the new one) or right below question `insertAfter`
-// (before the next question's slides). Null when that question doesn't exist.
+// `insertBefore` (after the slides before it, which then go before the new one), right below question `insertAfter`
+// (before the next question's slides), or right above or below a slide (`nextToSlide`). Null when that question or
+// slide doesn't exist.
 export async function createQuestion(
   eventId: string,
-  question: { type: QuestionType; maxPoints: number; seconds: number; insertBefore?: number; insertAfter?: number }
+  question: {
+    type: QuestionType;
+    maxPoints: number;
+    seconds: number;
+    insertBefore?: number;
+    insertAfter?: number;
+    nextToSlide?: NextToSlide;
+  }
 ) {
   const id = Bun.randomUUIDv7();
   // A new TF question starts as False.
@@ -176,6 +187,11 @@ export async function createQuestion(
       SELECT MAX(number) AS max_number FROM questions WHERE event_id = ${eventId}
     `;
     const last = rows[0]?.max_number ?? 0;
+
+    if (question.nextToSlide) {
+      return await insertNextToSlide(tx, last, question.nextToSlide);
+    }
+
     const at = insertBefore ?? (insertAfter === undefined ? undefined : insertAfter + 1);
 
     if (at === undefined) {
@@ -202,6 +218,35 @@ export async function createQuestion(
 
     return at;
   });
+
+  // The new question takes the number of the question the slide comes before (one past the last for a slide at the
+  // end), and the slides of that group up to the slide (above: before it; below: it too) now come before it.
+  async function insertNextToSlide(tx: Tx, last: number, { slideId, where }: NextToSlide) {
+    const slides: { number: number; before_question_id: string | null; question_number: number | null }[] = await tx`
+      SELECT s.number, s.before_question_id, q.number AS question_number
+      FROM slides s
+      LEFT JOIN questions q ON q.id = s.before_question_id
+      WHERE s.id = ${slideId} AND s.event_id = ${eventId}
+    `;
+    const slide = slides[0];
+
+    if (!slide) {
+      return null;
+    }
+
+    const at = slide.question_number ?? last + 1;
+
+    await shiftNumbers(tx, eventId, at, Number.MAX_SAFE_INTEGER, 1);
+    await insertQuestion(tx, at);
+    await tx`
+      UPDATE slides SET before_question_id = ${id}
+      WHERE event_id = ${eventId}
+        AND before_question_id IS NOT DISTINCT FROM ${slide.before_question_id}
+        AND (number < ${slide.number} OR (${where === 'below'} AND number = ${slide.number}))
+    `;
+
+    return at;
+  }
 
   async function insertQuestion(tx: Tx, newNumber: number) {
     await tx`

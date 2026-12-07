@@ -84,6 +84,9 @@ export interface Freeze {
   answerCount: number;
 }
 
+// Right above or below a slide (#102).
+export type NextToSlide = { slideId: string; where: 'above' | 'below' };
+
 export const isFrozen = (freeze: Freeze) => freeze.runInProgress || freeze.answerCount > 0;
 
 // Which cells of a question can change (#95): content only while nobody answered; the answer key (the TF answer,
@@ -322,7 +325,7 @@ export class QuestionsValt {
     type: QuestionType,
     maxPoints: number,
     seconds: number,
-    position: { insertBefore?: number; insertAfter?: number } = {}
+    position: { insertBefore?: number; insertAfter?: number; nextToSlide?: NextToSlide } = {}
   ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
     const result = await this.api(`/api/events/${this.store.eventId}/questions`, {
       method: 'POST',
@@ -369,8 +372,9 @@ export class QuestionsValt {
       // Add question to the record
       this.store.questions[newQuestion.id] = newQuestion;
 
-      // Above a question, it takes that question's slides (#25); the server says where they are now.
-      if (position.insertBefore !== undefined) {
+      // Above a question it takes that question's slides (#25), and next to a slide some of them; the server says
+      // where they are now.
+      if (position.insertBefore !== undefined || position.nextToSlide) {
         await this.refreshFreeze();
       }
 
@@ -671,11 +675,13 @@ export class QuestionsValt {
     type: SlideType,
     content: string,
     seconds = 0,
-    beforeQuestion: number | null = null
+    beforeQuestion: number | null = null,
+    // Ahead of the slides already before that question, or right above or below a slide (#102).
+    placement: { first?: boolean; nextToSlide?: NextToSlide } = {}
   ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
     const result = await this.api<{ slideId: string }>(`/api/events/${this.store.eventId}/slides`, {
       method: 'POST',
-      json: { type, content, seconds, beforeQuestion }
+      json: { type, content, seconds, beforeQuestion, ...placement }
     });
 
     if (!result.ok) {

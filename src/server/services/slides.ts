@@ -83,7 +83,9 @@ async function questionIdByNumber(tx: Tx, eventId: string, number: number | null
 // or past the last question. Returns its id.
 export async function addSlide(
   eventId: string,
-  slide: { type: SlideType; content: string; seconds: number; beforeQuestion: number | null },
+  // `first`: ahead of the slides already before that question (#102: inserted right below the question before),
+  // rather than after them.
+  slide: { type: SlideType; content: string; seconds: number; beforeQuestion: number | null; first?: boolean },
   tx?: Bun.TransactionSQL
 ): Promise<string> {
   const id = Bun.randomUUIDv7();
@@ -93,7 +95,9 @@ export async function addSlide(
 
     await t`
       INSERT INTO slides (id, event_id, number, type, content, seconds, before_question_id)
-      VALUES (${id}, ${eventId}, (SELECT COALESCE(MAX(number), 0) + 1 FROM slides WHERE event_id = ${eventId}),
+      VALUES (${id}, ${eventId},
+        (SELECT CASE WHEN ${slide.first ?? false} THEN COALESCE(MIN(number), 1) - 1 ELSE COALESCE(MAX(number), 0) + 1 END
+          FROM slides WHERE event_id = ${eventId}),
         ${slide.type}, ${slide.content}, ${slide.type === 'pause' ? slide.seconds : 0}, ${beforeQuestionId})
     `;
     await renumberSlides(t, eventId);
@@ -106,6 +110,40 @@ export async function addSlide(
   }
 
   return id;
+}
+
+// Adds a slide right above or below another (#102): in its place among the slides before the same question, the
+// later slides moving down one. Null when that slide isn't the event's.
+export async function addSlideNextTo(
+  eventId: string,
+  slide: { type: SlideType; content: string; seconds: number },
+  nextTo: { slideId: string; where: 'above' | 'below' }
+): Promise<string | null> {
+  const id = Bun.randomUUIDv7();
+
+  return await sql.begin(async (tx) => {
+    const rows: { number: number; before_question_id: string | null }[] = await tx`
+      SELECT number, before_question_id FROM slides WHERE id = ${nextTo.slideId} AND event_id = ${eventId}
+    `;
+    const neighbour = rows[0];
+
+    if (!neighbour) {
+      return null;
+    }
+
+    const at = nextTo.where === 'above' ? neighbour.number : neighbour.number + 1;
+
+    // Slide numbers are unique per event, so the later ones go through negative numbers first.
+    await tx`UPDATE slides SET number = -(number + 1) WHERE event_id = ${eventId} AND number >= ${at}`;
+    await tx`UPDATE slides SET number = -number WHERE event_id = ${eventId} AND number < 0`;
+    await tx`
+      INSERT INTO slides (id, event_id, number, type, content, seconds, before_question_id)
+      VALUES (${id}, ${eventId}, ${at}, ${slide.type}, ${slide.content}, ${slide.type === 'pause' ? slide.seconds : 0},
+        ${neighbour.before_question_id})
+    `;
+
+    return id;
+  });
 }
 
 // Changes the given fields. `beforeQuestion` moves the slide right before that question (after any slides already

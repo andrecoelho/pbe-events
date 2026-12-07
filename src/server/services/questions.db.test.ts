@@ -4,7 +4,7 @@ import { HttpError } from '@/server/http/route';
 import type { LanguageDefinition, QuestionImport } from '@/server/eventFile';
 import { getEventFileData, importEventFile } from '@/server/services/eventFile';
 import { deleteLanguage } from '@/server/services/languages';
-import { addSlide, listSlides } from '@/server/services/slides';
+import { addSlide, addSlideNextTo, listSlides } from '@/server/services/slides';
 import {
   addTranslation,
   createQuestion,
@@ -272,12 +272,111 @@ describe.skipIf(!hasLocalDatabase)('Inserting a question in between (#102)', () 
     expect((await order(eventId)).seconds).toEqual([1, 2, 3, 9]);
   });
 
+  test('a slide below a question goes ahead of the next question’s slides', async () => {
+    const eventId = await event();
+    const below = await addSlide(eventId, { type: 'pause', content: '', seconds: 0, beforeQuestion: 2, first: true });
+    const above = await addSlide(eventId, { type: 'pause', content: '', seconds: 0, beforeQuestion: 2 });
+
+    expect(
+      (await listSlides(eventId)).map((slide) => [
+        slide.id === below ? 'below' : slide.id === above ? 'above' : 'old',
+        slide.number,
+        slide.beforeQuestion
+      ])
+    ).toEqual([
+      ['below', 1, 2],
+      ['old', 2, 2],
+      ['above', 3, 2]
+    ]);
+  });
+
   test('next to a question that doesn’t exist: nothing changes', async () => {
     const eventId = await event();
 
     expect(await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, insertBefore: 4 })).toBeNull();
     expect(await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, insertAfter: 4 })).toBeNull();
     expect(await order(eventId)).toEqual({ seconds: [1, 2, 3], numbers: [1, 2, 3], slideBefore: 2 });
+  });
+});
+
+describe.skipIf(!hasLocalDatabase)('Inserting next to a slide (#102)', () => {
+  // Questions 1–3 (named by their seconds), slides A and B before question 2, slide E at the end.
+  async function event() {
+    const eventId = `test-insert-slide-${Bun.randomUUIDv7()}`;
+    events.push(eventId);
+    await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Insert test')`;
+
+    for (const seconds of [1, 2, 3]) {
+      await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds });
+    }
+
+    const ids: Record<string, string> = {};
+
+    for (const [content, beforeQuestion] of [
+      ['A', 2],
+      ['B', 2],
+      ['E', null]
+    ] as const) {
+      ids[content] = await addSlide(eventId, { type: 'slide', content, seconds: 0, beforeQuestion });
+    }
+
+    return { eventId, ids };
+  }
+
+  // Everything in order, as the run shows it: Q<seconds> for questions, the content for slides.
+  async function sequence(eventId: string) {
+    const questions: { number: number; seconds: number }[] =
+      await sql`SELECT number, seconds FROM questions WHERE event_id = ${eventId} ORDER BY number`;
+    const slides = await listSlides(eventId);
+    const before = (number: number | null) =>
+      slides.filter((slide) => slide.beforeQuestion === number).map((slide) => slide.content);
+
+    return [...questions.flatMap((q) => [...before(q.number), `Q${q.seconds}`]), ...before(null)];
+  }
+
+  const newQuestion = (eventId: string, slideId: string, where: 'above' | 'below') =>
+    createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, nextToSlide: { slideId, where } });
+  const newSlide = (eventId: string, slideId: string, where: 'above' | 'below') =>
+    addSlideNextTo(eventId, { type: 'slide', content: 'N', seconds: 0 }, { slideId, where });
+
+  test('a question above or below a slide', async () => {
+    const above = await event();
+    expect((await newQuestion(above.eventId, above.ids.B!, 'above'))?.number).toBe(2);
+    expect(await sequence(above.eventId)).toEqual(['Q1', 'A', 'Q9', 'B', 'Q2', 'Q3', 'E']);
+
+    const below = await event();
+    expect((await newQuestion(below.eventId, below.ids.A!, 'below'))?.number).toBe(2);
+    expect(await sequence(below.eventId)).toEqual(['Q1', 'A', 'Q9', 'B', 'Q2', 'Q3', 'E']);
+  });
+
+  test('a question next to a slide at the end', async () => {
+    const above = await event();
+    expect((await newQuestion(above.eventId, above.ids.E!, 'above'))?.number).toBe(4);
+    expect(await sequence(above.eventId)).toEqual(['Q1', 'A', 'B', 'Q2', 'Q3', 'Q9', 'E']);
+
+    const below = await event();
+    await newQuestion(below.eventId, below.ids.E!, 'below');
+    expect(await sequence(below.eventId)).toEqual(['Q1', 'A', 'B', 'Q2', 'Q3', 'E', 'Q9']);
+  });
+
+  test('a slide above or below a slide', async () => {
+    const above = await event();
+    await newSlide(above.eventId, above.ids.B!, 'above');
+    expect(await sequence(above.eventId)).toEqual(['Q1', 'A', 'N', 'B', 'Q2', 'Q3', 'E']);
+
+    const below = await event();
+    await newSlide(below.eventId, below.ids.B!, 'below');
+    expect(await sequence(below.eventId)).toEqual(['Q1', 'A', 'B', 'N', 'Q2', 'Q3', 'E']);
+    expect((await listSlides(below.eventId)).map((slide) => slide.number)).toEqual([1, 2, 3, 4]);
+  });
+
+  test('next to a slide of another event: nothing changes', async () => {
+    const { eventId } = await event();
+    const other = await event();
+
+    expect(await newQuestion(eventId, other.ids.A!, 'above')).toBeNull();
+    expect(await newSlide(eventId, other.ids.A!, 'below')).toBeNull();
+    expect(await sequence(eventId)).toEqual(['Q1', 'A', 'B', 'Q2', 'Q3', 'E']);
   });
 });
 
