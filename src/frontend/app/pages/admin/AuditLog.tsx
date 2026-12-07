@@ -7,6 +7,7 @@ import { useSnapshot } from 'valtio';
 
 const ACTION_LABELS: Record<AuditLogEntry['action'], string> = {
   'event.reset': 'Reset the event in memory',
+  'event.disconnect_all': 'Disconnected everyone from the event',
   'event.transfer': 'Transferred ownership',
   'event.join': 'Joined the event as admin',
   'event.leave': 'Left the event',

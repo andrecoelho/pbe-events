@@ -165,7 +165,13 @@ export class TeamValt {
 
     // The socket is gone: the server ended any absence when it closed. Still away once connected, a new one starts.
     // (The browser's offline signal alone leaves the socket open.)
-    if (status === 'connecting' || status === 'error' || status === 'disconnected' || status === 'replaced') {
+    if (
+      status === 'connecting' ||
+      status === 'error' ||
+      status === 'disconnected' ||
+      status === 'replaced' ||
+      status === 'stopped'
+    ) {
       this.awayOpen = false;
     }
 
@@ -173,7 +179,7 @@ export class TeamValt {
       this.checkAway();
     }
 
-    if (status === 'error' || status === 'disconnected') {
+    if (status === 'error' || status === 'disconnected' || status === 'stopped') {
       this.cleanup();
     }
   };

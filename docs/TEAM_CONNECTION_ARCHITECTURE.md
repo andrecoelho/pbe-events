@@ -29,13 +29,13 @@ There is no "reconnecting" state.
 
 Offline reasons, from how the socket closed:
 
-| Reason                       | How the server knows                                                                                                             | When                                                                                |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **Left the page**            | Close code 1001, sent by the browser                                                                                             | At once                                                                             |
-| **Connection dropped**       | 1006: the connection was cut off, or went silent and Bun's `idleTimeout` (10 s) gave up on it                                    | At once if cut off; about 12–16 s if silent (measured: ping at 8 s, closed at 12 s) |
-| **Connection dropped**       | 1005 (a close with no code): the page closed its own socket because the connection looked broken (see "The page's own timeouts") | At once                                                                             |
-| **Disconnected by the host** | The host clicked Disconnect                                                                                                      | At once                                                                             |
-| — (no badge)                 | No device has connected since the server started                                                                                 | —                                                                                   |
+| Reason                           | How the server knows                                                                                                             | When                                                                                |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Left the page**                | Close code 1001, sent by the browser                                                                                             | At once                                                                             |
+| **Connection dropped**           | 1006: the connection was cut off, or went silent and Bun's `idleTimeout` (10 s) gave up on it                                    | At once if cut off; about 12–16 s if silent (measured: ping at 8 s, closed at 12 s) |
+| **Connection dropped**           | 1005 (a close with no code): the page closed its own socket because the connection looked broken (see "The page's own timeouts") | At once                                                                             |
+| **Disconnected by an organizer** | The host or an admin clicked Disconnect, or Disconnect everyone (#100)                                                           | At once                                                                             |
+| — (no badge)                     | No device has connected since the server started                                                                                 | —                                                                                   |
 
 The badge goes as soon as the team is online again, whichever device it's on. Reasons are kept in memory, so after a
 server restart a team that hasn't come back shows offline with no badge.
@@ -53,7 +53,7 @@ server restart a team that hasn't come back shows offline with no badge.
 | 7   | Device dies, browser crashes                         | Connection dropped after about 12–16 s                                                                                     | Same as 6                                   |
 | 8   | Same device, second tab                              | Online (the new tab takes over, the old one says so)                                                                       | n/a                                         |
 | 9   | Device comes back after another device took the team | Its page says the team was opened on another device, with the join-again button (refused while the other device is online) | n/a                                         |
-| 10  | Host disconnects the device                          | Offline, Disconnected by the host                                                                                          | Joins                                       |
+| 10  | Host disconnects the device                          | Offline, Disconnected by an organizer                                                                                      | Joins                                       |
 | 11  | Server restarts or deploys                           | Teams drop and reconnect on their own                                                                                      | Any team not back yet can be taken          |
 
 A device that drops and comes back before the server notices (within the idle timeout) takes its own connection back,
@@ -141,11 +141,11 @@ it heard from the device (Bun's `pong` handler), not when it noticed.
 
 - Team box: grey offline, coloured online. No pulsing "reconnecting" state.
 - Offline reason: an icon badge in the box's **top-left** corner (answer badge stays top-right, challenged stays
-  bottom-right). Hover: "Left the page 0:42 ago", "Connection dropped 1:10 ago", "Disconnected by the host 0:05 ago".
+  bottom-right). Hover: "Left the page 0:42 ago", "Connection dropped 1:10 ago", "Disconnected by an organizer 0:05 ago".
 - The red "left page" text under the box goes; the away time under the box stays.
 - Legend, the width of the settings panel:
   - **Team status**, one row: Offline, Online (a filled box each).
-  - **Badges**, two columns: Answer, No answer, Challenged, Left the page, Connection dropped, Disconnected by the host
+  - **Badges**, two columns: Answer, No answer, Challenged, Left the page, Connection dropped, Disconnected by an organizer
     (each on an empty outlined box, so the badge stands out).
 
 ## Other pages

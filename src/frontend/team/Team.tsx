@@ -1,3 +1,4 @@
+import { DisconnectedByOrganizer } from '@/frontend/components/DisconnectedByOrganizer';
 import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { formatAwaySeconds } from '@/away';
 import { Icon } from '@/frontend/components/Icon';
@@ -106,6 +107,11 @@ export const Team = () => {
     };
   }, [valt]);
 
+  // An organizer disconnected everyone (#100).
+  if (snap.connectionState === 'stopped') {
+    return <DisconnectedByOrganizer />;
+  }
+
   // Another tab or window on this device took over the team (#30).
   if (snap.connectionState === 'replaced') {
     return (
@@ -129,9 +135,9 @@ export const Team = () => {
   // The host disconnected this device (#110): it doesn't reconnect on its own.
   if (snap.connectionState === 'disconnected') {
     return (
-      <StopCard title='Disconnected by the host'>
+      <StopCard title='Disconnected by an organizer'>
         <p className='text-base-content/70'>
-          The host disconnected this device from the team. To continue, join again.
+          An organizer disconnected this device from the team. To continue, join again.
         </p>
         <JoinAgainButton />
       </StopCard>

@@ -77,6 +77,8 @@ export type ResultsStore = {
   teams: TeamResult[];
   // Connected for live updates.
   live: boolean;
+  // An organizer disconnected everyone (#100): the page waits for Reconnect.
+  stopped: boolean;
   sortKey: ResultsSortKey;
   sortDescending: boolean;
 };
@@ -102,6 +104,7 @@ export class ResultsValt {
       showAway: false,
       teams: [],
       live: false,
+      stopped: false,
       sortKey: 'rank',
       sortDescending: false
     });
@@ -178,6 +181,7 @@ export class ResultsValt {
       wsUrl.toString(),
       (status) => {
         this.store.live = status === 'connected';
+        this.store.stopped = status === 'stopped';
 
         if (status === 'connected') {
           if (this.wasConnected) {

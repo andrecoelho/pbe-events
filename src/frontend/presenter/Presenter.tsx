@@ -1,3 +1,4 @@
+import { DisconnectedByOrganizer } from '@/frontend/components/DisconnectedByOrganizer';
 import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/ActiveItemScreen';
 import { Icon } from '@/frontend/components/Icon';
 import { PresenterValt } from '@/frontend/presenter/presenterValt';
@@ -46,6 +47,10 @@ export const Presenter = () => {
 
   if (!valt) {
     return <div>Initialization error. Check console for details.</div>;
+  }
+
+  if (snap.connectionState === 'stopped') {
+    return <DisconnectedByOrganizer />;
   }
 
   return (

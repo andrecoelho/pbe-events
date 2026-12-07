@@ -1,3 +1,4 @@
+import { DisconnectedByOrganizer } from '@/frontend/components/DisconnectedByOrganizer';
 import { autoGrade } from '@/autoGrade';
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { GradeValt, viewedPart, visibleQuestions } from '@/frontend/app/pages/grade/gradeValt';
@@ -323,6 +324,7 @@ export const Grade = () => {
 
   return (
     <div className='Grade bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+      {snap.connectionState === 'stopped' && <DisconnectedByOrganizer />}
       {snap.initialized && <JudgeViews store={snap} onView={gradeValt.setView} />}
       {snap.initialized && snap.questions.length > 0 && (
         <MyGrading

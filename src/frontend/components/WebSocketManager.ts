@@ -1,5 +1,6 @@
 import { setServerClock, type ClockSample } from '@/frontend/utils/serverClock';
 import {
+  EVENT_DISCONNECTED_CLOSE_CODE,
   EVENT_RESET_CLOSE_CODE,
   SESSION_ENDED_CLOSE_CODE,
   TEAM_DISCONNECTED_CLOSE_CODE,
@@ -37,8 +38,17 @@ export const NOT_CONNECTED: MessageResult = {
   error: 'Not connected to the event. Check your connection and try again.'
 };
 // 'replaced': another tab or window of this device took over the team (#30); 'disconnected': the host disconnected
-// the team's device (#110). Nothing reconnects until connect().
-export type WebSocketStatus = 'init' | 'connected' | 'connecting' | 'offline' | 'error' | 'replaced' | 'disconnected';
+// the team's device (#110). Nothing reconnects until connect(). 'stopped': an organizer disconnected everyone
+// (#100); nothing reconnects at all, the page shows a Reconnect button that reloads it.
+export type WebSocketStatus =
+  | 'init'
+  | 'connected'
+  | 'connecting'
+  | 'offline'
+  | 'error'
+  | 'replaced'
+  | 'disconnected'
+  | 'stopped';
 
 // A message waiting to be sent, kept across reconnects (#50); see sendMessage's `queueKey`.
 type Queued = { message: OutgoingMessage; resolvers: ((result: MessageResult) => void)[]; sending: boolean };
@@ -61,6 +71,8 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
   private onStatusChange?: (status: WebSocketStatus) => void;
   private onMessage?: (message: ServerMessage) => void;
   private onEventReset?: () => void;
+  // Disconnected by an organizer (#100): stays down until the page reloads.
+  private stopped = false;
 
   // `onEventReset`: the server reset the event (an admin, an import, or the run page's Unlock all questions and
   // Erase all answers, #26), so data the page loaded over HTTP is stale; the socket reconnects on its own.
@@ -181,6 +193,13 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
       return;
     }
 
+    if (event.code === EVENT_DISCONNECTED_CLOSE_CODE) {
+      this.stopped = true;
+      this.removeEventListeners();
+      this.changeStatus('stopped');
+      return;
+    }
+
     if (event.code === EVENT_RESET_CLOSE_CODE) {
       this.onEventReset?.();
     }
@@ -274,7 +293,7 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
   // ---------------------------------------------------------------------------
   // Public Methods
   connect = () => {
-    if (!window.navigator.onLine) {
+    if (this.stopped || !window.navigator.onLine) {
       return;
     }
 

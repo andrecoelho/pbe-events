@@ -15,9 +15,9 @@ test(
     await teamTitle(host, 1).click();
     await host.page.getByRole('button', { name: 'Disconnect' }).click();
 
-    await expect(eagles.getByRole('heading', { name: 'Disconnected by the host' })).toBeVisible();
-    await expect(teamTitle(host, 1)).toHaveAttribute('title', /^Team 1: Disconnected by the host \d+:\d\d ago$/);
-    await expect(host.page.getByLabel(/^Disconnected by the host/)).toBeVisible();
+    await expect(eagles.getByRole('heading', { name: 'Disconnected by an organizer' })).toBeVisible();
+    await expect(teamTitle(host, 1)).toHaveAttribute('title', /^Team 1: Disconnected by an organizer \d+:\d\d ago$/);
+    await expect(host.page.getByLabel(/^Disconnected by an organizer/)).toBeVisible();
 
     // The remembered code: one click, no typing.
     await eagles.getByRole('button', { name: 'Join again' }).click();

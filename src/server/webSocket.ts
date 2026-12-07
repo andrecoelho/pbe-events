@@ -46,6 +46,7 @@ import { describeDevice } from '@/server/utils/device';
 import { getUserName } from '@/server/services/users';
 import { getLiveSessionIds, onSessionEnded } from '@/server/session';
 import {
+  EVENT_DISCONNECTED_CLOSE_CODE,
   EVENT_RESET_CLOSE_CODE,
   MAX_PAUSE_SECONDS,
   SESSION_ENDED_CLOSE_CODE,
@@ -1331,7 +1332,7 @@ export class WebSocketServer {
 
     if (teamWs) {
       teamWs.data.disconnected = true;
-      teamWs.close(TEAM_DISCONNECTED_CLOSE_CODE, 'Disconnected by the host');
+      teamWs.close(TEAM_DISCONNECTED_CLOSE_CODE, 'Disconnected by an organizer');
     }
 
     return true;
@@ -1340,13 +1341,52 @@ export class WebSocketServer {
   // Drops the event's state from memory and closes its sockets (#57). The pages reconnect, which sets the event
   // up again from the database, as after a restart. False when the event isn't open.
   resetEvent(eventId: string): boolean {
+    return this.dropEvent(eventId, EVENT_RESET_CLOSE_CODE, 'The event was reset');
+  }
+
+  // Disconnect everyone (#100): for a live event in a bad state. A run in progress is paused first, so a running
+  // timer keeps its time left; absences so far end now and count, and time while disconnected doesn't. Then the
+  // event is dropped from memory and every socket closes with EVENT_DISCONNECTED_CLOSE_CODE: the pages wait for a
+  // click on Reconnect, and the first one back sets the event up from the database. False when the event isn't open.
+  async disconnectEvent(eventId: string): Promise<boolean> {
     const connection = this.eventConnections.get(eventId);
 
     if (!connection) {
       return false;
     }
 
-    console.log('Resetting event connection:', eventId);
+    // After the messages already waiting, so nothing the pages sent is lost or overtakes the pause.
+    const prepared = connection.queue.then(async () => {
+      for (const [id, startedAt] of connection.awaySince) {
+        connection.awaySince.delete(id);
+        await this.endAbsence(connection, id, startedAt, Date.now());
+      }
+
+      if (connection.run.status === 'in_progress') {
+        await this.handleUPDATE_RUN_STATUS(connection, 'paused');
+      }
+    });
+
+    connection.queue = prepared.catch(() => {});
+    await prepared;
+
+    // Everyone may have left meanwhile; then there's nothing left to close.
+    if (this.eventConnections.get(eventId) === connection) {
+      connection.teams.forEach((ws) => (ws.data.disconnected = true));
+      this.dropEvent(eventId, EVENT_DISCONNECTED_CLOSE_CODE, 'Disconnected by an organizer');
+    }
+
+    return true;
+  }
+
+  private dropEvent(eventId: string, code: number, reason: string): boolean {
+    const connection = this.eventConnections.get(eventId);
+
+    if (!connection) {
+      return false;
+    }
+
+    console.log(`Dropping event connection (${reason}):`, eventId);
     this.clearTimer(connection);
     // Their sockets close after the event is gone, so mark the teams as offline here.
     [...connection.teams.values()].forEach((ws) => this.teamDisconnected(connection, ws));
@@ -1355,7 +1395,7 @@ export class WebSocketServer {
     const sockets = [...(this.eventSockets.get(eventId) ?? [])];
 
     this.eventSockets.delete(eventId);
-    sockets.forEach((ws) => ws.close(EVENT_RESET_CLOSE_CODE, 'The event was reset'));
+    sockets.forEach((ws) => ws.close(code, reason));
 
     return true;
   }

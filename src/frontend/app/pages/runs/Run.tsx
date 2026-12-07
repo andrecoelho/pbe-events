@@ -1,3 +1,4 @@
+import { DisconnectedByOrganizer } from '@/frontend/components/DisconnectedByOrganizer';
 import { QUESTION_PHASES, sameItem } from '@/activeItems';
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { clearAnswersQuestion } from '@/frontend/app/clearQuestion';
@@ -348,6 +349,7 @@ export const Run = () => {
 
   return (
     <RunValtContext.Provider value={valt}>
+      {snap.connectionState === 'stopped' && <DisconnectedByOrganizer />}
       <div className='Run bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
         <div className='flex-1 overflow-auto p-8 pt-4 flex flex-wrap justify-center items-start gap-4'>
           {snap.initialized && hasQuestions && <RunNavigator alignTo={screenColumnRef} />}

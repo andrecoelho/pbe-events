@@ -1,3 +1,4 @@
+import { DisconnectedByOrganizer } from '@/frontend/components/DisconnectedByOrganizer';
 import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { formatAwaySeconds } from '@/away';
 import '@/frontend/app/pages/questions/QuestionsTable.css';
@@ -172,6 +173,10 @@ const ResultsContent = () => {
 
     return snap.teams.toSorted((a, b) => (snap.sortDescending ? -1 : 1) * compare(a, b));
   }, [snap.teams, snap.sortKey, snap.sortDescending]);
+
+  if (snap.stopped) {
+    return <DisconnectedByOrganizer />;
+  }
 
   if (!snap.initialized) {
     return (

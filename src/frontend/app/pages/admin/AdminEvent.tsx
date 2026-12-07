@@ -21,8 +21,6 @@ import { useSnapshot } from 'valtio';
 // /admin/events/:id
 const eventIdFromUrl = () => window.location.pathname.match(/^\/admin\/events\/([^/]+)/)?.[1] ?? '';
 
-const EVENT_ROLES: Record<string, string> = { owner: 'Owner', admin: 'Admin', judge: 'Judge' };
-
 // Super admins reach event pages from the Events tab; event admins from Live connections.
 function BackLink() {
   const { isSuperAdmin } = useSnapshot(useAppValt().store).user;
@@ -152,23 +150,26 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
     );
   }
 
-  const { event, live, teams, people, myRole, serverTime } = snap.data;
+  const { event, live, teams, myRole, serverTime } = snap.data;
   const canRun = myRole === 'owner' || myRole === 'admin';
 
-  const handleReset = async () => {
+  // For a live event in a bad state (#100): every screen waits for a click on Reconnect, so the room comes back
+  // together.
+  const handleDisconnectEveryone = async () => {
     const confirmed = await confirmModal.open(
-      `Reset “${event.name}” in memory? Every open screen of this event (run, presenter, judges, results and ` +
-        'teams) disconnects for a moment and reconnects, and the event is read again from the database. ' +
-        'Answers and grades already saved are kept.'
+      `Disconnect everyone from “${event.name}”? ` +
+        (live?.runStatus === 'in_progress' ? 'The run is paused first, so no one loses time. ' : '') +
+        'Every open screen of this event (run, presenter, judges, results and teams) is disconnected and shows a ' +
+        'Reconnect button; nothing reconnects until someone clicks it. Answers and grades already saved are kept.'
     );
 
     if (confirmed) {
-      const result = await valt.resetEvent(event.id);
+      const result = await valt.disconnectEvent(event.id);
 
       toast.show(
         result.ok
-          ? { type: 'success', message: 'Event reset. Its screens are reconnecting.' }
-          : { type: 'error', message: `Couldn’t reset the event. ${result.error}` }
+          ? { type: 'success', message: 'Everyone was disconnected. Tell the room when to click Reconnect.' }
+          : { type: 'error', message: `Couldn’t disconnect everyone. ${result.error}` }
       );
     }
   };
@@ -187,42 +188,42 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
 
   return (
     <div className='flex flex-col gap-6 max-w-6xl'>
-      {/* In the event's tab, nothing is left in the header when the event isn't open. */}
-      {(!inEvent || live) && (
-        <div className='flex flex-col gap-2'>
-          {!inEvent && <BackLink />}
-          <div className='flex flex-wrap items-center gap-3'>
-            {!inEvent && <h2 className='text-2xl font-bold'>{event.name}</h2>}
-            {live && <span className={`badge ${RUN_STATUS[live.runStatus][1]}`}>{RUN_STATUS[live.runStatus][0]}</span>}
-            {live?.activeItem && <span className='text-base-content/70'>{live.activeItem}</span>}
-            <span className='flex-1' />
-            {live && (
-              <button
-                className='btn btn-sm btn-warning tooltip tooltip-bottom'
-                data-tip='Reconnects every screen and reloads the event from the database'
-                onClick={handleReset}
-              >
-                Reset in memory
-              </button>
-            )}
-            {canRun && !inEvent && (
-              <a className='btn btn-sm' href={eventUrl(event.id, 'run')}>
-                Open the Run screen
-              </a>
-            )}
-          </div>
+      <div className='flex flex-col gap-2'>
+        {!inEvent && <BackLink />}
+        <div className='flex flex-wrap items-center gap-3'>
+          {!inEvent && <h2 className='text-2xl font-bold'>{event.name}</h2>}
+          {live ? (
+            <span className={`badge ${RUN_STATUS[live.runStatus][1]}`}>{RUN_STATUS[live.runStatus][0]}</span>
+          ) : (
+            <span
+              className='badge badge-outline tooltip tooltip-bottom'
+              data-tip='None of its screens are open, so the server doesn’t hold it in memory'
+            >
+              Not open
+            </span>
+          )}
+          {live?.activeItem && <span className='text-base-content/70'>{live.activeItem}</span>}
+          <span className='flex-1' />
+          {live && (
+            <button
+              className='btn btn-sm btn-warning tooltip tooltip-bottom'
+              data-tip='Pauses the run and disconnects every screen until they click Reconnect'
+              onClick={handleDisconnectEveryone}
+            >
+              Disconnect everyone
+            </button>
+          )}
+          {canRun && !inEvent && (
+            <a className='btn btn-sm' href={eventUrl(event.id, 'run')}>
+              Open the Run screen
+            </a>
+          )}
         </div>
-      )}
+      </div>
 
       {snap.error && (
         <div role='alert' className='alert alert-error'>
           Couldn’t refresh this event. {snap.error}
-        </div>
-      )}
-
-      {!live && (
-        <div role='status' className='alert'>
-          This event isn’t open in the server’s memory: none of its screens are open right now.
         </div>
       )}
 
@@ -323,41 +324,6 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
           </div>
         ) : (
           <p className='text-base-content/60'>This event has no teams.</p>
-        )}
-      </section>
-
-      <section className='flex flex-col gap-2'>
-        <h3 className='text-lg font-semibold'>Roles</h3>
-        {people.length === 0 ? (
-          <p className='text-base-content/60'>No one has a role on this event.</p>
-        ) : (
-          <div className='overflow-x-auto'>
-            <table className='table table-sm'>
-              <thead>
-                <tr>
-                  <th>Who</th>
-                  <th>Role</th>
-                </tr>
-              </thead>
-              <tbody>
-                {people.map((person) => (
-                  <tr key={person.userId}>
-                    <td>
-                      {isSuperAdmin ? (
-                        <a className='link link-hover' href={`/admin/users/${person.userId}`}>
-                          {person.name || person.email}
-                        </a>
-                      ) : (
-                        person.name || person.email
-                      )}{' '}
-                      <span className='text-base-content/60'>{person.name && person.email}</span>
-                    </td>
-                    <td>{EVENT_ROLES[person.role] ?? person.role}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         )}
       </section>
 

@@ -275,9 +275,9 @@ export class AdminValt {
     log.loading = false;
   }
 
-  // Drops the event's in-memory state; its pages reconnect and reload it (#57).
-  async resetEvent(eventId: string): Promise<Outcome> {
-    const result = await api(`/api/admin/events/${eventId}/reset`, { method: 'POST' });
+  // Disconnect everyone (#100): pauses a run in progress and disconnects every screen until they click Reconnect.
+  async disconnectEvent(eventId: string): Promise<Outcome> {
+    const result = await api(`/api/admin/events/${eventId}/disconnect`, { method: 'POST' });
 
     await this.loadEvent(eventId);
 

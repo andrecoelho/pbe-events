@@ -9,7 +9,7 @@ import { joinTeam, LiveClient, signIn } from '@/server/testing/liveClient';
 import { isItem, openLiveRun, promptItem, type LiveRun, type LiveRunOptions } from '@/server/testing/liveRun';
 import { createTestEvent, deleteTestEvent, type TestEvent } from '@/server/testing/testEvent';
 import { startTestServer, type TestServer } from '@/server/testing/testServer';
-import { EVENT_RESET_CLOSE_CODE } from '@/types';
+import { EVENT_DISCONNECTED_CLOSE_CODE, EVENT_RESET_CLOSE_CODE } from '@/types';
 
 describe.skipIf(!hasLocalDatabase)('live run', () => {
   let server: TestServer;
@@ -242,6 +242,55 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       // Erase all answers.
       expect((await owner.post(`/api/events/${event.id}/answers/reset`)).status).toBe(200);
       expect(await answerRows(q1!)).toHaveLength(0);
+    });
+  });
+
+  describe('disconnect everyone (#100)', () => {
+    test('pauses the run first, ends absences, closes every socket with 4006; the first page back reopens it', async () => {
+      const { host, presenter, judge, teams, owner, admin, judgeApi, event, openQuestion, reconnectTeam } = await open({
+        teams: 2,
+        seconds: 60,
+        settings: { awayDetection: true, awayGracePeriod: 5 }
+      });
+      const q1 = event.questionIds[0]!;
+      const eagles = event.teams[0]!;
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      await openQuestion(1);
+      await teams[0]!.waitFor(
+        'ACTIVE_ITEM',
+        isItem(q1, 'prompt', (i) => 'endsAt' in i && i.endsAt !== null)
+      );
+      // Eagles' page has been away for 20 s: it counts up to the disconnect (15 s past the grace period).
+      await teams[0]!.ok({ type: 'AWAY_START', at: Date.now() - 20_000 });
+
+      // Judges can't; the event's admin can.
+      expect((await judgeApi.post(`/api/admin/events/${event.id}/disconnect`)).status).toBe(403);
+      expect((await admin.post(`/api/admin/events/${event.id}/disconnect`)).status).toBe(200);
+
+      for (const client of [host, presenter, judge, ...teams]) {
+        expect((await client.closed).code).toBe(EVENT_DISCONNECTED_CLOSE_CODE);
+      }
+
+      // Out of memory, paused, with the timer's time left saved; the absence counted up to the disconnect.
+      expect((await owner.get(`/api/admin/events/${event.id}`)).data.live).toBeNull();
+      expect((await sql`SELECT status FROM runs WHERE event_id = ${event.id}`)[0].status).toBe('paused');
+      const awayMs = Number((await sql`SELECT away_ms FROM team_away WHERE team_id = ${eagles.id}`)[0].away_ms);
+      expect(awayMs).toBeGreaterThanOrEqual(15_000);
+      expect(awayMs).toBeLessThan(17_000);
+      const audit = await sql`SELECT action FROM admin_audit_log WHERE event_id = ${event.id}`;
+      expect(audit.map((r: { action: string }) => r.action)).toEqual(['event.disconnect_all']);
+
+      // Nothing is open now, so there's nothing to disconnect.
+      expect((await owner.post(`/api/admin/events/${event.id}/disconnect`)).status).toBe(400);
+
+      // Reconnect: a team comes back with its device token and the event is set up again from the database.
+      const team = await reconnectTeam(1);
+      expect(team.latest('RUN_STATUS')!.status).toBe('paused');
+      const item = promptItem(team);
+      expect(item.endsAt).toBeNull();
+      expect(item.pausedMs).toBeGreaterThan(50_000);
+      expect((await owner.get(`/api/admin/events/${event.id}`)).data.live.runStatus).toBe('paused');
     });
   });
 

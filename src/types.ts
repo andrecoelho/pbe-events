@@ -144,6 +144,11 @@ export const EVENT_RESET_CLOSE_CODE = 4004;
 // it shows a button to join again.
 export const TEAM_DISCONNECTED_CLOSE_CODE = 4005;
 
+// WebSocket close code for every socket of an event an organizer disconnected (Disconnect everyone, #100). The run
+// was paused first; the event is dropped from memory. Pages don't reconnect on their own: they show a Reconnect
+// button, which reloads the page, so the room comes back together when told to.
+export const EVENT_DISCONNECTED_CLOSE_CODE = 4006;
+
 // ---------------------------------------------------------------------------------------------------------
 // Live run WebSocket messages (#55), shared so the server and the pages can't drift apart.
 // docs/WEBSOCKET_ARCHITECTURE.md describes when each is sent.
@@ -164,7 +169,7 @@ export type TeamOfflineReason = 'left_page' | 'dropped' | 'disconnected';
 export const OFFLINE_REASON_LABELS: Record<TeamOfflineReason, string> = {
   left_page: 'Left the page',
   dropped: 'Connection dropped',
-  disconnected: 'Disconnected by the host'
+  disconnected: 'Disconnected by an organizer'
 };
 
 // A team's entry in TEAM_STATUS (hosts only). Updates carry only the fields that changed.
@@ -339,6 +344,7 @@ export type AdminTeam = {
 // What the admin audit log records (#61).
 export type AuditAction =
   | 'event.reset'
+  | 'event.disconnect_all'
   | 'event.transfer'
   | 'event.join'
   | 'event.leave'
@@ -452,8 +458,6 @@ export type AdminEventsResponse = { events: AdminEventListItem[]; more: boolean 
 export type AdminEventResponse = {
   serverTime: number;
   event: { id: string; name: string };
-  // Everyone with a role on the event, owner first.
-  people: { userId: string; name: string; email: string; role: 'owner' | 'admin' | 'judge' }[];
   // The viewer's own role on the event; null for a super admin who isn't in it.
   myRole: 'owner' | 'admin' | 'judge' | null;
   // Null when the event isn't open in the server's memory.

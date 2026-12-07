@@ -7,7 +7,7 @@ import { listAdminActions, logAdminAction } from '@/server/services/audit';
 import { getEventName } from '@/server/services/events';
 import { databaseInfo, processInfo, versionInfo } from '@/server/services/health';
 import { recentProblems } from '@/server/recentErrors';
-import { listEventIdsForRoles, listEventPermissions, MANAGER_ROLES } from '@/server/services/permissions';
+import { getEventRole, listEventIdsForRoles, MANAGER_ROLES } from '@/server/services/permissions';
 import { countTeams, getTeam, listTeams } from '@/server/services/teams';
 import { findUserByEmail, getUsersByIds } from '@/server/services/users';
 import type { Routes } from '@/server/types';
@@ -136,7 +136,7 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
         eventRoleOrSuperAdmin(...MANAGER_ROLES),
         async ({ params: { id = '' }, user }): Promise<AdminEventResponse> => {
           const event = await findEvent(id);
-          const people = await listEventPermissions(id);
+          const myRole = await getEventRole(id, user.id);
           const live = wsServer.liveEvent(id);
           const teamSockets = new Map((live?.sockets ?? []).flatMap((s) => (s.team ? [[s.team.id, s]] : [])));
           const teams = await listTeams(id);
@@ -144,13 +144,7 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
           return {
             serverTime: Date.now(),
             event,
-            people: people.map((p) => ({
-              userId: p.user_id,
-              name: `${p.first_name} ${p.last_name}`.trim(),
-              email: p.email,
-              role: p.role_id
-            })),
-            myRole: people.find((p) => p.user_id === user.id)?.role_id ?? null,
+            myRole: myRole?.role_id ?? null,
             live: live && {
               runStatus: live.runStatus,
               activeItem: describeActiveItem(live.activeItem),
@@ -281,14 +275,15 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
       })
     },
 
-    // Drops the event's in-memory state and closes its sockets; the pages reconnect and reload it (#57).
-    '/api/admin/events/:id/reset': {
+    // Disconnect everyone (#100): pauses a run in progress, drops the event from memory and closes every socket;
+    // the pages wait for a click on Reconnect.
+    '/api/admin/events/:id/disconnect': {
       POST: route(eventRoleOrSuperAdmin(...MANAGER_ROLES), async ({ params: { id = '' }, user }) => {
-        if (!wsServer.resetEvent(id)) {
-          throw badRequest('This event isn’t open in the server’s memory, so there’s nothing to reset.');
+        if (!(await wsServer.disconnectEvent(id))) {
+          throw badRequest('This event isn’t open: none of its screens are connected.');
         }
 
-        await logAdminAction({ user, action: 'event.reset', event: await getEventName(id) });
+        await logAdminAction({ user, action: 'event.disconnect_all', event: await getEventName(id) });
 
         return {};
       })
