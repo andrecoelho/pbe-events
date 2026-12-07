@@ -8,6 +8,12 @@ const seconds = z.number().int().min(0).max(600);
 export const DEFAULT_PAUSE_MESSAGE = 'The event is paused.';
 const pauseMessage = z.string().trim().min(1, 'The pause message can’t be empty.').max(1000);
 
+export const DEFAULT_COMPLETION_MESSAGE = 'The event is completed.\nThank you!';
+const completionMessage = z.string().trim().min(1, 'The completion message can’t be empty.').max(1000);
+
+// The pause message's countdown (#25) goes up to 99:59 (MAX_PAUSE_SECONDS in types.ts).
+const pauseCountdown = z.number().int().min(1).max(5999);
+
 // Each setting with its default. Settings apply when a question opens: changing one doesn't change a running timer.
 export const RunSettingsSchema = z.object({
   // Moving on from a question's answer locks it. Off: questions stay unlocked until the host locks them (Complete
@@ -25,7 +31,12 @@ export const RunSettingsSchema = z.object({
   awayDetection: z.boolean().default(false).catch(false),
   awayGracePeriod: seconds.default(5).catch(5),
   // What screens show while the event is paused (#25), unless it's paused on a pause slide.
-  pauseMessage: pauseMessage.default(DEFAULT_PAUSE_MESSAGE).catch(DEFAULT_PAUSE_MESSAGE)
+  pauseMessage: pauseMessage.default(DEFAULT_PAUSE_MESSAGE).catch(DEFAULT_PAUSE_MESSAGE),
+  // The last countdown set for the pause message (#115), in seconds: what its field shows.
+  pauseCountdown: pauseCountdown.default(300).catch(300),
+  // When the run completes (#115): every screen shows the completion message, or (off) keeps the item on screen.
+  showCompletionMessage: z.boolean().default(true).catch(true),
+  completionMessage: completionMessage.default(DEFAULT_COMPLETION_MESSAGE).catch(DEFAULT_COMPLETION_MESSAGE)
 });
 
 export type RunSettings = z.infer<typeof RunSettingsSchema>;
@@ -40,7 +51,10 @@ export const RunSettingsUpdateSchema = z
     autoAdvance: z.boolean(),
     awayDetection: z.boolean(),
     awayGracePeriod: seconds,
-    pauseMessage
+    pauseMessage,
+    pauseCountdown,
+    showCompletionMessage: z.boolean(),
+    completionMessage
   })
   .partial()
   .strict();

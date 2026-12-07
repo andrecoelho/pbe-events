@@ -69,7 +69,10 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
         autoAdvance: false,
         awayDetection: false,
         awayGracePeriod: 5,
-        pauseMessage: 'The event is paused.'
+        pauseMessage: 'The event is paused.',
+        pauseCountdown: 300,
+        showCompletionMessage: true,
+        completionMessage: 'The event is completed.\nThank you!'
       });
 
       for (const client of [presenter, judge, ...teams]) {
@@ -819,6 +822,51 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       await judge.waitFor('QUESTION_LOCKED', (m) => m.questionId === q1 && m.locked);
       await judge.waitFor('QUESTION_LOCKED', (m) => m.questionId === q3 && m.locked);
       expect(await locked()).toEqual([q1, q3]);
+    });
+
+    test('the completion message (#115): on every page, edited any time; turned off, the item on screen stays', async () => {
+      const { host, presenter, teams, openQuestion } = await open({ teams: 1 });
+      const team = teams[0]!;
+
+      // Every screen gets it on connect: the default message, shown once the event is completed.
+      for (const client of [host, presenter, team]) {
+        expect(client.latest('COMPLETION')!.completion).toEqual({
+          message: 'The event is completed.\nThank you!',
+          show: true
+        });
+      }
+
+      // Saved before the event ends: every page gets the new message; an empty one is refused.
+      await host.ok({ type: 'UPDATE_SETTINGS', settings: { completionMessage: '  See you next year!  ' } });
+
+      for (const client of [presenter, team]) {
+        await client.waitFor('COMPLETION', (m) => m.completion.message === 'See you next year!');
+      }
+
+      expect(await host.send({ type: 'UPDATE_SETTINGS', settings: { completionMessage: ' ' } })).toMatchObject({
+        ok: false
+      });
+
+      // Turned off: every page keeps the item on screen when the event completes.
+      await host.ok({ type: 'UPDATE_SETTINGS', settings: { showCompletionMessage: false } });
+      await team.waitFor('COMPLETION', (m) => !m.completion.show);
+      await presenter.waitFor('COMPLETION', (m) => !m.completion.show);
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      await openQuestion(1);
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'completed' });
+      await team.waitFor('RUN_STATUS', (m) => m.status === 'completed');
+      expect(team.latest('ACTIVE_ITEM')!.activeItem).toMatchObject({ type: 'question', number: 1 });
+
+      // Settings that don't touch it send nothing; a page that connects later gets it too.
+      presenter.mark();
+      await host.ok({ type: 'UPDATE_SETTINGS', settings: { gracePeriod: 3 } });
+      await presenter.sync();
+      expect(presenter.all('COMPLETION')).toHaveLength(0);
+      expect((await run!.reconnectTeam(1)).latest('COMPLETION')!.completion).toEqual({
+        message: 'See you next year!',
+        show: false
+      });
     });
 
     test('a judge can lock a question that isn’t open for answers', async () => {

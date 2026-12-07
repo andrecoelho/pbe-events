@@ -524,6 +524,7 @@ export class WebSocketServer {
       this.sendTeamStatuses(ws, connection);
       this.sendSettings(ws, connection);
       ws.send(this.encodePause(connection));
+      ws.send(this.encodeCompletion(connection));
       this.sendActiveItem(ws, connection);
       console.log('Host connected for event', eventId);
 
@@ -944,6 +945,17 @@ export class WebSocketServer {
   sendRunStatus(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
     ws.send(encode({ type: 'RUN_STATUS', status: connection.run.status }));
     ws.send(this.encodePause(connection));
+    ws.send(this.encodeCompletion(connection));
+  }
+
+  // What screens show once the run is completed (#115).
+  private encodeCompletion(connection: EventConnection): string {
+    const { settings } = connection.run;
+
+    return encode({
+      type: 'COMPLETION',
+      completion: { message: settings.completionMessage, show: settings.showCompletionMessage }
+    });
   }
 
   // What screens show while the run is paused (#25).
@@ -1422,6 +1434,14 @@ export class WebSocketServer {
     // Every screen shows the pause message (#25), saved while paused or not.
     if (settings.pauseMessage !== previous.pauseMessage) {
       this.broadcastToAll(connection, this.encodePause(connection));
+    }
+
+    // And the completion message (#115), or the item on screen in its place.
+    if (
+      settings.completionMessage !== previous.completionMessage ||
+      settings.showCompletionMessage !== previous.showCompletionMessage
+    ) {
+      this.broadcastToAll(connection, this.encodeCompletion(connection));
     }
 
     // Team pages report absences only while away detection is on (#97); turned off, nobody is away.

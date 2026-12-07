@@ -369,6 +369,7 @@ export const Run = () => {
                 languages={snap.languages}
                 runStatus={viewingLive ? snap.run.status : 'in_progress'}
                 pause={snap.run.pause}
+                completion={snap.run.completion}
                 preview={!viewingLive}
               />
               {/* Paused on a pause slide (#25): show the pause message instead. */}

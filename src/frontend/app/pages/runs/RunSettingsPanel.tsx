@@ -1,7 +1,8 @@
 // The run's settings on the Run page (#23): each one with its current value, changed in place. Every host screen shows
 // the same values (the server sends them back to all of them). They apply from the next question opened.
-import { PauseMessagePane } from '@/frontend/app/pages/runs/PausePanel';
+import { CompletionMessagePane, PauseMessagePane } from '@/frontend/app/pages/runs/PausePanel';
 import { useRunValt } from '@/frontend/app/pages/runs/runValt';
+import { Icon } from '@/frontend/components/Icon';
 import type { RunSettings } from '@/runSettings';
 import { useState, type ReactNode } from 'react';
 import { useSnapshot } from 'valtio';
@@ -26,7 +27,7 @@ const Toggle = ({
   const settings = useSnapshot(valt.store).settings;
 
   return (
-    <label className='flex items-center justify-between gap-3 py-1 cursor-pointer' title={hint}>
+    <label className='flex items-center justify-between gap-3 py-0.5 cursor-pointer' title={hint}>
       <span className='text-sm'>{label}</span>
       <input
         type='checkbox'
@@ -67,9 +68,9 @@ const Seconds = ({
   };
 
   return (
-    <label className='flex items-center justify-between gap-3 py-1' title={hint}>
+    <label className='flex items-center justify-between gap-3 py-0.5' title={hint}>
       <span className='text-sm'>{label}</span>
-      <span className='input input-sm w-auto gap-1'>
+      <span className='input input-xs h-6 w-auto gap-1'>
         <input
           type='number'
           className='w-14'
@@ -88,11 +89,14 @@ const Seconds = ({
   );
 };
 
+// A line above each group, like the pause and completion messages' (a div: a fieldset's border breaks at its legend).
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
-  <fieldset className='fieldset py-0'>
-    <legend className='fieldset-legend pb-1 text-xs uppercase tracking-wide opacity-60'>{title}</legend>
-    {children}
-  </fieldset>
+  <div className='border-t border-base-300 pt-2'>
+    <fieldset className='fieldset py-0'>
+      <legend className='fieldset-legend pt-0 pb-0.5 text-xs uppercase tracking-wide opacity-60'>{title}</legend>
+      {children}
+    </fieldset>
+  </div>
 );
 
 // `readOnly`: the settings can't be changed from this screen right now (not connected; #93: not the controlling host).
@@ -103,13 +107,20 @@ export const RunSettingsPanel = ({ readOnly }: { readOnly: boolean }) => {
     // Beside the slide on a wide screen; below the teams, its groups side by side, on a narrower one (Run.tsx sizes
     // the column it's in).
     <section aria-label='Run settings' className='card bg-base-100 shadow-md'>
-      <div className='card-body p-4 gap-2'>
-        <div>
+      <div className='card-body p-3 gap-2'>
+        <div className='flex items-center gap-1'>
           <h2 className='card-title text-base'>Settings</h2>
-          <p className='text-xs opacity-60'>Changes apply from the next question opened.</p>
+          <span
+            className='tooltip tooltip-bottom flex'
+            data-tip='Changes apply from the next question opened.'
+            tabIndex={0}
+            aria-label='Changes apply from the next question opened.'
+          >
+            <Icon name='information-circle' className='size-4 opacity-60' />
+          </span>
         </div>
 
-        <div className='grid grid-cols-3 gap-x-6 gap-y-2 min-[75rem]:grid-cols-1'>
+        <div className='grid grid-cols-3 gap-x-6 gap-y-1 min-[75rem]:grid-cols-1'>
           <Group title='Questions'>
             <Toggle
               setting='autoLock'
@@ -163,6 +174,7 @@ export const RunSettingsPanel = ({ readOnly }: { readOnly: boolean }) => {
         </div>
 
         <PauseMessagePane readOnly={readOnly} />
+        <CompletionMessagePane readOnly={readOnly} />
       </div>
     </section>
   );

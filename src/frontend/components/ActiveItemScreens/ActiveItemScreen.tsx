@@ -5,7 +5,7 @@ import { QuestionAnswer } from '@/frontend/components/ActiveItemScreens/Question
 import { QuestionPrompt } from '@/frontend/components/ActiveItemScreens/QuestionPrompt';
 import { QuestionReading } from '@/frontend/components/ActiveItemScreens/QuestionReading';
 import { Slide } from '@/frontend/components/ActiveItemScreens/Slide';
-import type { ActiveItem, RunPause } from '@/types';
+import type { ActiveItem, RunCompletion, RunPause } from '@/types';
 import { type Snapshot } from 'valtio';
 
 export const ActiveItemScreen = (props: {
@@ -13,6 +13,7 @@ export const ActiveItemScreen = (props: {
   languages: Snapshot<Record<string, { id: string; code: string; name: string }>>;
   activeItem: Snapshot<ActiveItem> | null;
   pause: Snapshot<RunPause>;
+  completion: Snapshot<RunCompletion>;
   // The Run page showing an item that isn't live (#24).
   preview?: boolean;
   // The presenter shows 0 on plain red through the grace period; only the Run page counts it up.
@@ -29,8 +30,10 @@ export const ActiveItemScreen = (props: {
     return <Paused pause={props.pause} />;
   }
 
-  if (props.runStatus === 'completed') {
-    return <Completed />;
+  // Completed (#115): the completion message, unless the host keeps the item on screen
+  // (and there's one to keep: completed with the message shown clears it).
+  if (props.runStatus === 'completed' && (props.completion.show || !props.activeItem)) {
+    return <Completed message={props.completion.message} />;
   }
 
   if (activeItem?.type === 'slide' || activeItem?.type === 'pause') {

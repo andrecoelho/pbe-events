@@ -28,6 +28,10 @@ export type RunSlide = {
 // message (`replaced`).
 export type RunPause = { message: string; endsAt: number | null; pausedMs: number | null; replaced: boolean };
 
+// What screens show once the run is completed (#115), sent to every page: the completion message (a run setting), or
+// (`show` false) the item that was on screen, as it was.
+export type RunCompletion = { message: string; show: boolean };
+
 // Who graded an answer and when (#106): a person who gave or changed its points, or marked its question graded.
 // `userId` and `name` are null when unknown (graded before this was recorded, or the account is gone). `at` is ms
 // since the epoch.
@@ -198,6 +202,8 @@ export type ServerMessage =
   | { type: 'RUN_STATUS'; status: RunStatus }
   // Every page (#25): what to show while the run is paused, on connect and whenever it changes.
   | { type: 'PAUSE'; pause: RunPause }
+  // Every page (#115): what to show once the run is completed, on connect and whenever a host changes it.
+  | { type: 'COMPLETION'; completion: RunCompletion }
   // Hosts only (#23): the run's settings, on connect and whenever a host changes them.
   | { type: 'SETTINGS'; settings: RunSettings }
   | { type: 'LANGUAGES'; languages: Record<string, LanguageInfo> }

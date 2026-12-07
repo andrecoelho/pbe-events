@@ -11,7 +11,10 @@ describe('run settings (#23)', () => {
       autoAdvance: false,
       awayDetection: false,
       awayGracePeriod: 5,
-      pauseMessage: 'The event is paused.'
+      pauseMessage: 'The event is paused.',
+      pauseCountdown: 300,
+      showCompletionMessage: true,
+      completionMessage: 'The event is completed.\nThank you!'
     });
     expect(readRunSettings(null)).toEqual(DEFAULT_RUN_SETTINGS);
     expect(readRunSettings({ gracePeriod: 7, timers: 'yes', awayGracePeriod: -1, old: 1 })).toEqual({

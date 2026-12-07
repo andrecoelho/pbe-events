@@ -10,7 +10,7 @@ import { serverNow, useServerNow } from '@/frontend/utils/serverClock';
 import { formatAwayClock } from '@/away';
 import { formatJoinCode, joinLink } from '@/joinCode';
 import { OFFLINE_REASON_LABELS, type TeamOfflineReason } from '@/types';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode, type ToggleEvent } from 'react';
 
 interface Props {
   team: TeamStatus;
@@ -103,6 +103,21 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
   const label = `Team ${team.number}`;
   // Keeps "Left the page 0:42 ago" current while the team isn't connected.
   const status = connectionText(team, useServerNow(team.status !== 'connected', 1000));
+  // Where the menu's pointer (#115) sits, from the menu's left edge: the middle of the team's box.
+  const [pointerX, setPointerX] = useState<number | null>(null);
+
+  // Measured as it opens: the menu sits above the box, from its left edge or (near the right of the window) its right.
+  const handleToggle = (event: ToggleEvent<HTMLUListElement>) => {
+    if (event.newState !== 'open') {
+      return;
+    }
+
+    const menu = event.currentTarget;
+    const box = document.querySelector<HTMLElement>(`[popovertarget="${popoverId}"]`)?.getBoundingClientRect();
+
+    // offsetLeft, unlike the menu's own rect, isn't scaled by its opening animation.
+    setPointerX(box ? box.left + box.width / 2 - menu.offsetLeft : null);
+  };
 
   const close = () => document.getElementById(popoverId)?.hidePopover();
 
@@ -161,10 +176,16 @@ export function TeamMenu({ team, children, awayDetection, readOnly }: Props) {
         {children}
       </button>
       <ul
-        className='dropdown dropdown-top menu w-64 rounded-box bg-base-100 shadow-lg'
+        className='team-menu dropdown dropdown-top menu w-64 rounded-box bg-base-100 shadow-lg'
         popover='auto'
         id={popoverId}
-        style={{ positionAnchor: anchorName } as CSSProperties}
+        style={
+          {
+            positionAnchor: anchorName,
+            ...(pointerX !== null && { '--pointer-x': `${pointerX}px` })
+          } as CSSProperties
+        }
+        onToggle={handleToggle}
       >
         <li className='menu-title'>
           <span>

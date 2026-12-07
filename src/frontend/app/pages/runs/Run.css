@@ -1,6 +1,24 @@
 @reference '../../../base.css';
 
 .Run {
+  /* A team's menu (TeamMenu) sits just above its box, with a pointer down to it (#115); near the right of the window
+     it lines up with the box's right edge instead. */
+  .team-menu {
+    @apply mb-2.5 overflow-visible;
+    position-try-fallbacks: flip-inline;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      left: var(--pointer-x, 1.25rem);
+      translate: -50% 0;
+      border: 0.5rem solid transparent;
+      border-top-color: var(--color-base-100);
+      filter: drop-shadow(0 2px 1px rgb(0 0 0 / 0.12));
+    }
+  }
+
   .team-badge {
     @apply size-10 rounded-xl text-base-100 text-lg font-semibold flex items-center justify-center;
     @apply bg-gradient-to-br shadow-inner ring-1 ring-accent/30 ring-offset-1 ring-offset-base-100 transition-transform;

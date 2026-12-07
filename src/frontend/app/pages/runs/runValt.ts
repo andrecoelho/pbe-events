@@ -15,12 +15,19 @@ import {
   slideItem,
   type QuestionPhase
 } from '@/activeItems';
-import { DEFAULT_PAUSE_MESSAGE, DEFAULT_RUN_SETTINGS, type RunSettings, type RunSettingsUpdate } from '@/runSettings';
+import {
+  DEFAULT_COMPLETION_MESSAGE,
+  DEFAULT_PAUSE_MESSAGE,
+  DEFAULT_RUN_SETTINGS,
+  type RunSettings,
+  type RunSettingsUpdate
+} from '@/runSettings';
 import type {
   ActiveItem,
   Grader,
   HostClientMessage,
   RunController,
+  RunCompletion,
   RunPause,
   RunQuestion,
   RunSlide,
@@ -58,6 +65,8 @@ interface Run {
   activeItem: ActiveItem | null;
   // What screens show while paused (#25).
   pause: RunPause;
+  // What screens show once completed (#115).
+  completion: RunCompletion;
 }
 
 interface RunStore {
@@ -105,7 +114,8 @@ export class RunValt {
       run: {
         status: 'not_started',
         activeItem: null,
-        pause: { message: DEFAULT_PAUSE_MESSAGE, endsAt: null, pausedMs: null, replaced: false }
+        pause: { message: DEFAULT_PAUSE_MESSAGE, endsAt: null, pausedMs: null, replaced: false },
+        completion: { message: DEFAULT_COMPLETION_MESSAGE, show: true }
       },
       settings: { ...DEFAULT_RUN_SETTINGS },
       connectionState: 'init',
@@ -233,6 +243,10 @@ export class RunValt {
       case 'PAUSE':
         this.store.run.pause = message.pause;
         break;
+
+      case 'COMPLETION':
+        this.store.run.completion = message.completion;
+        break;
       case 'SLIDES_CHANGED':
         // Slides were added, edited or moved (#25): the list is built again.
         void this.loadEventData(this.store.eventId);
@@ -300,8 +314,9 @@ export class RunValt {
       this.store.currentIndex = 0;
 
       await this.send({ type: 'SET_ACTIVE_ITEM', item: itemRef(this.store.items[0]) });
-    } else if (status === 'completed') {
-      // The server locks the question on screen and every answered question (#23).
+    } else if (status === 'completed' && this.store.settings.showCompletionMessage) {
+      // The server locks the question on screen and every answered question (#23). Unless screens keep the item on
+      // screen (#115), it's cleared.
       await this.send({ type: 'SET_ACTIVE_ITEM', item: null });
     }
 

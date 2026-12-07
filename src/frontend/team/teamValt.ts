@@ -1,5 +1,5 @@
-import { DEFAULT_PAUSE_MESSAGE } from '@/runSettings';
-import type { RunPause } from '@/types';
+import { DEFAULT_COMPLETION_MESSAGE, DEFAULT_PAUSE_MESSAGE } from '@/runSettings';
+import type { RunCompletion, RunPause } from '@/types';
 import {
   NOT_CONNECTED,
   WebSocketManager,
@@ -33,6 +33,7 @@ interface TeamStore {
   runStatus: 'not_started' | 'in_progress' | 'paused' | 'completed';
   // What to show while paused (#25).
   pause: RunPause;
+  completion: RunCompletion;
   languages?: Record<string, { id: string; code: string; name: string }>;
   connectionState: WebSocketStatus;
   // Away detection (#97): whether it's on, its grace period (seconds), the team's counted time away (ms), and the
@@ -92,6 +93,7 @@ export class TeamValt {
       answerResets: 0,
       runStatus: 'not_started',
       pause: { message: DEFAULT_PAUSE_MESSAGE, endsAt: null, pausedMs: null, replaced: false },
+      completion: { message: DEFAULT_COMPLETION_MESSAGE, show: true },
       connectionState: 'init',
       away: { enabled: false, gracePeriod: 0, awayMs: 0 },
       save: null
@@ -206,6 +208,10 @@ export class TeamValt {
         break;
       case 'PAUSE':
         this.store.pause = message.pause;
+        break;
+
+      case 'COMPLETION':
+        this.store.completion = message.completion;
         break;
       case 'ACTIVE_ITEM':
         if (answerCleared(this.store.activeItem, message.activeItem, this.store.team?.id ?? '')) {

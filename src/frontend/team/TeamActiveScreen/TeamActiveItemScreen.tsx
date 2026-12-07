@@ -23,8 +23,10 @@ export const TeamActiveItemScreen = () => {
     return <Paused pause={snap.pause} />;
   }
 
-  if (snap.runStatus === 'completed') {
-    return <Completed />;
+  // Completed (#115): the completion message, unless the host keeps the item on screen
+  // (and there's one to keep: completed with the message shown clears it).
+  if (snap.runStatus === 'completed' && (snap.completion.show || !activeItem)) {
+    return <Completed message={snap.completion.message} />;
   }
 
   if (activeItem?.type === 'slide' || activeItem?.type === 'pause') {
