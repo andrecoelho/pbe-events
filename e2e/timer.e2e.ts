@@ -4,8 +4,11 @@ import type { Page } from '@playwright/test';
 import { expect, joinAsTeam, openPresenter, openRunPage, RunHost, test, timer } from './helpers';
 
 const SECONDS = 60;
+// Long enough to check every screen while it runs: with 3 seconds, a slow CI runner once reached the presenter after
+// it had ended ("Time is up" instead of 0).
+const GRACE = 10;
 
-test.use({ eventOptions: { seconds: SECONDS, gracePeriod: 3 } });
+test.use({ eventOptions: { seconds: SECONDS, gracePeriod: GRACE } });
 
 // The timer started at the question's full time and is counting down. A slow runner can take several seconds to reach
 // each page (CI once saw 22 of 30 left), so the first reading only has to be within 15 seconds of the full time (an
@@ -52,15 +55,23 @@ test(
 
     // Past the second: 0 on plain red through the grace period (the Run page alone counts it up), then the time-up
     // icon on plain red.
-    await expect(timer(host.page)).toHaveAccessibleName(/^Grace period: [0-2] of 3 seconds$/);
+    await expect(timer(host.page)).toHaveAccessibleName(new RegExp(`^Grace period: \\d+ of ${GRACE} seconds$`));
+    // Read at once, so a check can't land after the grace period ends.
     for (const page of screens) {
-      await expect(timer(page)).toHaveAccessibleName('0 seconds left');
-      await expect(timer(page)).toHaveText('0');
-      await expect(timer(page)).toHaveClass(/from-orange-500 via-red-500/);
-      await expect(timer(page).getByTestId('grace-stripes')).toHaveCount(0);
+      await expect
+        .poll(() =>
+          timer(page).evaluate((el) => ({
+            label: el.getAttribute('aria-label'),
+            text: el.textContent?.trim(),
+            red: /from-orange-500 via-red-500/.test(el.className),
+            stripes: el.querySelector('[data-testid="grace-stripes"]') !== null
+          }))
+        )
+        .toEqual({ label: '0 seconds left', text: '0', red: true, stripes: false });
     }
     for (const page of screens) {
-      await expect(timer(page)).toHaveAccessibleName('Time is up');
+      // Once the rest of the grace period has run out.
+      await expect(timer(page)).toHaveAccessibleName('Time is up', { timeout: (GRACE + 5) * 1000 });
       await expect(timer(page).getByTestId('grace-stripes')).toHaveCount(0);
       await expect(timer(page).locator('svg')).toBeVisible();
     }
