@@ -1,3 +1,4 @@
+import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { eventUrl } from '@/eventUrls';
 import { useAppValt } from '@/frontend/app/appValt';
@@ -188,6 +189,8 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
 
   return (
     <div className='flex flex-col gap-6 max-w-6xl'>
+      {/* Tips kept inside the window: daisyUI's were cut off at the page's edge. */}
+      <FloatingTip />
       <div className='flex flex-col gap-2'>
         {!inEvent && <BackLink />}
         <div className='flex flex-wrap items-center gap-3'>
@@ -196,8 +199,8 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
             <span className={`badge ${RUN_STATUS[live.runStatus][1]}`}>{RUN_STATUS[live.runStatus][0]}</span>
           ) : (
             <span
-              className='badge badge-outline tooltip tooltip-bottom'
-              data-tip='None of its screens are open, so the server doesn’t hold it in memory'
+              className='badge badge-outline'
+              data-float-tip='None of its screens are open, so the server doesn’t hold it in memory'
             >
               Not open
             </span>
@@ -206,8 +209,8 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
           <span className='flex-1' />
           {live && (
             <button
-              className='btn btn-sm btn-warning tooltip tooltip-bottom'
-              data-tip='Pauses the run and disconnects every screen until they click Reconnect'
+              className='btn btn-sm btn-warning'
+              data-float-tip='Pauses the run and disconnects every screen until they click Reconnect'
               onClick={handleDisconnectEveryone}
             >
               Disconnect everyone

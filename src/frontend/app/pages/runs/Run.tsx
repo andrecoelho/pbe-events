@@ -14,6 +14,7 @@ import { TimerControls } from '@/frontend/app/pages/runs/TimerControls';
 import { OFFLINE_REASON_ICONS, OfflineReasonBadge, TeamAway, TeamMenu } from '@/frontend/app/pages/runs/TeamMenu';
 import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/ActiveItemScreen';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { useShortcuts, type ShortcutGroup } from '@/frontend/components/Shortcuts';
@@ -780,6 +781,7 @@ export const Run = () => {
           </div>
         </footer>
         {legend}
+        <FloatingTip />
       </div>
     </RunValtContext.Provider>
   );

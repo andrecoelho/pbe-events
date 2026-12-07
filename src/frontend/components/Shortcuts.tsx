@@ -168,8 +168,9 @@ export function useShortcuts(groups: ShortcutGroup[]) {
 
   const legendButton = (
     <button
-      className='btn btn-ghost btn-sm tooltip tooltip-neutral font-normal'
-      data-tip='Keyboard shortcuts'
+      className='btn btn-ghost btn-sm font-normal'
+      // A floating tip (the page renders FloatingTip): daisyUI's was cut off at the window's edge.
+      data-float-tip='Keyboard shortcuts'
       aria-label='Keyboard shortcuts'
       onClick={() => setLegendOpen(true)}
     >
