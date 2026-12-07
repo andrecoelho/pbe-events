@@ -316,20 +316,28 @@ export class QuestionsValt {
   }
 
   /**
-   * Create a new question (without translations)
+   * Create a new question (without translations), at the end or right above or below another one (#102)
    */
   async addQuestion(
     type: QuestionType,
     maxPoints: number,
-    seconds: number
+    seconds: number,
+    position: { insertBefore?: number; insertAfter?: number } = {}
   ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
     const result = await this.api(`/api/events/${this.store.eventId}/questions`, {
       method: 'POST',
-      json: { type, maxPoints, seconds }
+      json: { type, maxPoints, seconds, ...position }
     });
 
     if (result.ok) {
       const response = result.data as { question: Question };
+
+      // The ones from its place on move down one, as on the server.
+      for (const q of Object.values(this.store.questions)) {
+        if (q.number >= response.question.number) {
+          q.number += 1;
+        }
+      }
 
       // Create translations record with empty translations for each language (indexed by language code)
       const translations: Record<string, IQuestionTranslation> = {};
@@ -360,6 +368,11 @@ export class QuestionsValt {
 
       // Add question to the record
       this.store.questions[newQuestion.id] = newQuestion;
+
+      // Above a question, it takes that question's slides (#25); the server says where they are now.
+      if (position.insertBefore !== undefined) {
+        await this.refreshFreeze();
+      }
 
       return { ok: true, id: newQuestion.id };
     }

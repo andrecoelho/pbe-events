@@ -4,6 +4,7 @@ import { HttpError } from '@/server/http/route';
 import type { LanguageDefinition, QuestionImport } from '@/server/eventFile';
 import { getEventFileData, importEventFile } from '@/server/services/eventFile';
 import { deleteLanguage } from '@/server/services/languages';
+import { addSlide, listSlides } from '@/server/services/slides';
 import {
   addTranslation,
   createQuestion,
@@ -69,7 +70,7 @@ describe.skipIf(!hasLocalDatabase)('True/False answers (#9)', () => {
 
   test('a new TF question starts as False, and the answer can be changed', async () => {
     const eventId = await emptyEvent();
-    const created = await createQuestion(eventId, { type: 'TF', maxPoints: 1, seconds: 20 });
+    const created = (await createQuestion(eventId, { type: 'TF', maxPoints: 1, seconds: 20 }))!;
 
     expect(created.trueFalseAnswer).toBe(false);
 
@@ -79,7 +80,7 @@ describe.skipIf(!hasLocalDatabase)('True/False answers (#9)', () => {
 
   test('a question that becomes TF gets False, and only TF questions take an answer', async () => {
     const eventId = await emptyEvent();
-    const created = await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 20 });
+    const created = (await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 20 }))!;
 
     expect(created.trueFalseAnswer).toBeNull();
     expect((await rejection(updateQuestion((await getQuestion(created.id))!, { trueFalseAnswer: true }))).status).toBe(
@@ -153,7 +154,7 @@ describe.skipIf(!hasLocalDatabase)('Fill in the blank points (#63)', () => {
     const languageId = (code: string) => languages.find((l) => l.code === code)!.id;
     const points = async (id: string) => (await getQuestion(id))!.max_points;
 
-    const created = await createQuestion(eventId, { type: 'FB', maxPoints: 5, seconds: 20 });
+    const created = (await createQuestion(eventId, { type: 'FB', maxPoints: 5, seconds: 20 }))!;
     expect(created.maxPoints).toBe(1);
 
     const enId = await addTranslation({
@@ -217,6 +218,66 @@ describe.skipIf(!hasLocalDatabase)('Fill in the blank points (#63)', () => {
     const [es]: { id: string }[] = await sql`SELECT id FROM languages WHERE event_id = ${eventId} AND code = 'es'`;
     await deleteLanguage(eventId, es!.id);
     expect((await getQuestion(question!.id))!.max_points).toBe(2);
+  });
+});
+
+describe.skipIf(!hasLocalDatabase)('Inserting a question in between (#102)', () => {
+  // Questions 1–3 (seconds 1, 2, 3 tell them apart) and a slide before question 2.
+  async function event() {
+    const eventId = `test-insert-${Bun.randomUUIDv7()}`;
+    events.push(eventId);
+    await sql`INSERT INTO events (id, name) VALUES (${eventId}, 'Insert test')`;
+
+    for (const seconds of [1, 2, 3]) {
+      await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds });
+    }
+
+    await addSlide(eventId, { type: 'slide', content: 'Section', seconds: 0, beforeQuestion: 2 });
+
+    return eventId;
+  }
+
+  async function order(eventId: string) {
+    const questions: { number: number; seconds: number }[] =
+      await sql`SELECT number, seconds FROM questions WHERE event_id = ${eventId} ORDER BY number`;
+    const [slide] = await listSlides(eventId);
+
+    return {
+      seconds: questions.map((q) => q.seconds),
+      numbers: questions.map((q) => q.number),
+      slideBefore: slide?.beforeQuestion
+    };
+  }
+
+  test('above a question: the new one takes its number, after the slides before it', async () => {
+    const eventId = await event();
+    const created = await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, insertBefore: 2 });
+
+    expect(created?.number).toBe(2);
+    expect(await order(eventId)).toEqual({ seconds: [1, 9, 2, 3], numbers: [1, 2, 3, 4], slideBefore: 2 });
+  });
+
+  test('below a question: the new one comes before the next one’s slides', async () => {
+    const eventId = await event();
+    const created = await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, insertAfter: 1 });
+
+    expect(created?.number).toBe(2);
+    expect(await order(eventId)).toEqual({ seconds: [1, 9, 2, 3], numbers: [1, 2, 3, 4], slideBefore: 3 });
+  });
+
+  test('below the last question', async () => {
+    const eventId = await event();
+
+    expect((await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, insertAfter: 3 }))?.number).toBe(4);
+    expect((await order(eventId)).seconds).toEqual([1, 2, 3, 9]);
+  });
+
+  test('next to a question that doesn’t exist: nothing changes', async () => {
+    const eventId = await event();
+
+    expect(await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, insertBefore: 4 })).toBeNull();
+    expect(await createQuestion(eventId, { type: 'P', maxPoints: 1, seconds: 9, insertAfter: 4 })).toBeNull();
+    expect(await order(eventId)).toEqual({ seconds: [1, 2, 3], numbers: [1, 2, 3], slideBefore: 2 });
   });
 });
 

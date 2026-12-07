@@ -204,6 +204,22 @@ export const QuestionsTable = memo(() => {
     }
   };
 
+  // Insert above or below (#102): a new Points question there, its prompt ready to type.
+  const handleInsert = async (question: Snapshot<Question>, where: 'above' | 'below') => {
+    const result = await valt.addQuestion(
+      'P',
+      1,
+      30,
+      where === 'above' ? { insertBefore: question.number } : { insertAfter: question.number }
+    );
+
+    reportFailure(result);
+
+    if (result.ok && languages[0]) {
+      setEditing({ key: cellKey(result.id, 'prompt', languages[0]), caret: 'all' });
+    }
+  };
+
   const handleClearGrades = async (question: Snapshot<Question>) => {
     if (await confirmModal.open(clearGradesQuestion(question.number))) {
       reportFailure(await valt.clearGrades(question));
@@ -393,9 +409,11 @@ export const QuestionsTable = memo(() => {
             {/* One language: no cell under the question's own, so the delete button stays here, keeping its
                 space while the number is edited so the row doesn't jump. */}
             {!frozen && n === 1 && (
-              <DeleteQuestionButton
+              <QuestionActions
                 question={question}
                 className={editing?.key === key ? 'invisible' : ''}
+                vertical
+                onInsert={handleInsert}
                 onDelete={handleDelete}
               />
             )}
@@ -470,7 +488,7 @@ export const QuestionsTable = memo(() => {
                       rowSpan={n - 1}
                       className={`merged question-status ${questionSelected(starts[index]!) ? 'selected' : ''}`}
                     >
-                      {!frozen && <DeleteQuestionButton question={item} onDelete={handleDelete} />}
+                      {!frozen && <QuestionActions question={item} onInsert={handleInsert} onDelete={handleDelete} />}
                       {item.answered && (
                         <QuestionStatus
                           question={item}
@@ -529,24 +547,47 @@ const ClearButton = ({
   </button>
 );
 
-// Shown on hovering the question, while nobody has answered any (#95).
-const DeleteQuestionButton = ({
+// Shown on hovering the question, while nobody has answered any (#95): insert a question above or below it (#102),
+// or delete it.
+const QuestionActions = ({
   question,
   className = '',
+  vertical = false,
+  onInsert,
   onDelete
 }: {
   question: Snapshot<Question>;
   className?: string;
+  vertical?: boolean;
+  onInsert: (question: Snapshot<Question>, where: 'above' | 'below') => void;
   onDelete: (question: Snapshot<Question>) => void;
 }) => (
-  <button
-    type='button'
-    className={`btn btn-ghost btn-xs btn-square text-error delete ${className}`}
-    aria-label={`Delete question ${question.number}`}
-    onClick={() => onDelete(question)}
-  >
-    <Icon name='trash' className='size-3.5' />
-  </button>
+  <span className={`inline-flex ${vertical ? 'flex-col' : ''} ${className}`}>
+    {(['above', 'below'] as const).map((where) => {
+      const label = `Insert a question ${where} question ${question.number}`;
+
+      return (
+        <button
+          key={where}
+          type='button'
+          className='btn btn-ghost btn-xs btn-square row-action'
+          data-float-tip={`Insert a question ${where}`}
+          aria-label={label}
+          onClick={() => onInsert(question, where)}
+        >
+          <Icon name={where === 'above' ? 'insert-above' : 'insert-below'} className='size-3.5' />
+        </button>
+      );
+    })}
+    <button
+      type='button'
+      className='btn btn-ghost btn-xs btn-square text-error delete'
+      aria-label={`Delete question ${question.number}`}
+      onClick={() => onDelete(question)}
+    >
+      <Icon name='trash' className='size-3.5' />
+    </button>
+  </span>
 );
 
 // An answered question's status (#95, #96, #106): its lock, who graded it and when, and clearing its grades or answers.

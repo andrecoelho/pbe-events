@@ -17,7 +17,8 @@ export const QuestionsTableColumns = () => (
   <>
     <colgroup>
       <col className='w-10' />
-      <col className='w-24' />
+      {/* Fits "Fill in the blank" on one line. */}
+      <col className='w-32' />
       <col className='w-14' />
       <col className='w-14' />
       <col className='w-16' />

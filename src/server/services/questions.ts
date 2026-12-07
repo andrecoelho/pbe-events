@@ -157,38 +157,63 @@ export async function listQuestionsForEditor(eventId: string) {
   return Object.fromEntries(questions);
 }
 
-// Adds a question at the end, or at `insertBefore`, moving the later questions down one.
+// Adds a question at the end, or in between (#102), moving the later questions down one: right above question
+// `insertBefore` (after the slides before it, which then go before the new one) or right below question `insertAfter`
+// (before the next question's slides). Null when that question doesn't exist.
 export async function createQuestion(
   eventId: string,
-  question: { type: QuestionType; maxPoints: number; seconds: number; insertBefore?: number }
+  question: { type: QuestionType; maxPoints: number; seconds: number; insertBefore?: number; insertAfter?: number }
 ) {
   const id = Bun.randomUUIDv7();
   // A new TF question starts as False.
   const trueFalseAnswer = question.type === 'TF' ? false : null;
   // A new FB question has no prompt yet, so no blanks: 1 point until it has some (#63).
   const maxPoints = question.type === 'FB' ? 1 : question.maxPoints;
+  const { insertBefore, insertAfter } = question;
 
   const number = await sql.begin(async (tx) => {
-    let newNumber: number;
+    const rows: { max_number: number | null }[] = await tx`
+      SELECT MAX(number) AS max_number FROM questions WHERE event_id = ${eventId}
+    `;
+    const last = rows[0]?.max_number ?? 0;
+    const at = insertBefore ?? (insertAfter === undefined ? undefined : insertAfter + 1);
 
-    if (question.insertBefore !== undefined) {
-      newNumber = question.insertBefore;
-      await shiftNumbers(tx, eventId, newNumber, Number.MAX_SAFE_INTEGER, 1);
-    } else {
-      const rows: { max_number: number | null }[] = await tx`
-        SELECT MAX(number) AS max_number FROM questions WHERE event_id = ${eventId}
-      `;
-      newNumber = (rows[0]?.max_number ?? 0) + 1;
+    if (at === undefined) {
+      await insertQuestion(tx, last + 1);
+      return last + 1;
     }
 
+    const neighbour = insertBefore ?? insertAfter!;
+
+    if (!Number.isInteger(neighbour) || neighbour < 1 || neighbour > last) {
+      return null;
+    }
+
+    await shiftNumbers(tx, eventId, at, Number.MAX_SAFE_INTEGER, 1);
+    await insertQuestion(tx, at);
+
+    if (insertBefore !== undefined) {
+      // The question it goes above is now at+1; its slides stay above the new one, where the user saw them.
+      await tx`
+        UPDATE slides SET before_question_id = ${id}
+        WHERE before_question_id = (SELECT id FROM questions WHERE event_id = ${eventId} AND number = ${at + 1})
+      `;
+    }
+
+    return at;
+  });
+
+  async function insertQuestion(tx: Tx, newNumber: number) {
     await tx`
       INSERT INTO questions (id, number, type, max_points, seconds, true_false_answer, event_id)
       VALUES (${id}, ${newNumber}, ${question.type}, ${maxPoints}, ${question.seconds}, ${trueFalseAnswer},
         ${eventId})
     `;
+  }
 
-    return newNumber;
-  });
+  if (number === null) {
+    return null;
+  }
 
   return { id, number, type: question.type, maxPoints, seconds: question.seconds, trueFalseAnswer };
 }

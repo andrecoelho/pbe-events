@@ -14,6 +14,10 @@
   overflow-wrap: anywhere;
 }
 
+.QuestionsTable td.col-type {
+  white-space: nowrap;
+}
+
 .QuestionsTable td .number {
   white-space: nowrap;
   overflow-wrap: normal;
@@ -76,12 +80,12 @@
   color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
 }
 
-.QuestionsTable td .delete {
+.QuestionsTable td :is(.delete, .row-action) {
   opacity: 0;
 }
 
-.QuestionsTable tbody:hover .delete,
-.QuestionsTable td .delete:focus-visible {
+.QuestionsTable tbody:hover :is(.delete, .row-action),
+.QuestionsTable td :is(.delete, .row-action):focus-visible {
   opacity: 1;
 }
 
