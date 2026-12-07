@@ -7,6 +7,14 @@ import { listSlides } from '@/server/services/slides';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
 import { hasLocalDatabase } from '@/server/testing/localDatabase';
+import { LANGUAGE_COLORS, nextLanguageColor } from '@/languageColors';
+
+const colors = async (eventId: string) =>
+  Object.fromEntries(
+    (await sql`SELECT code, color FROM languages WHERE event_id = ${eventId}`).map(
+      (row: { code: string; color: string }) => [row.code, row.color]
+    )
+  );
 
 const events: string[] = [];
 const users: string[] = [];
@@ -143,6 +151,31 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: adding (the default)', () =
       ['es', 'Spanish'],
       ['fr', 'French']
     ]);
+  });
+
+  test('takes the file’s colors, picks the most different for the rest, and keeps existing languages’ (#8)', async () => {
+    const { eventId, owner } = await makeEvent();
+
+    await run(
+      eventId,
+      owner.id,
+      {
+        languages: [
+          { code: 'en', name: 'English', color: '#000000' },
+          { code: 'fr', name: 'French' },
+          { code: 'de', name: 'German', color: LANGUAGE_COLORS[2] }
+        ]
+      },
+      { sections: ['languages'] }
+    );
+
+    // The new French takes the color most different from English's blue, Spanish's orange and German's green.
+    expect(await colors(eventId)).toEqual({
+      en: LANGUAGE_COLORS[0],
+      es: LANGUAGE_COLORS[1],
+      de: LANGUAGE_COLORS[2],
+      fr: nextLanguageColor(LANGUAGE_COLORS.slice(0, 3))
+    });
   });
 
   test('skips teams whose names exist and adds the rest with new join codes', async () => {
@@ -380,6 +413,19 @@ describe.skipIf(!hasLocalDatabase)('importEventFile: replacing', () => {
     expect(es).toEqual({ id: esId, name: 'Español' });
   });
 
+  test('takes the file’s colors, and keeps a language’s own when the file gives none (#8)', async () => {
+    const { eventId, owner } = await makeEvent();
+
+    await run(
+      eventId,
+      owner.id,
+      { languages: [english, { ...spanish, color: '#123456' }] },
+      { sections: ['languages'], replace: true }
+    );
+
+    expect(await colors(eventId)).toEqual({ en: LANGUAGE_COLORS[0], es: '#123456' });
+  });
+
   test('asks where teams on a dropped language go (#88), then moves them', async () => {
     const { eventId, owner, teamId } = await makeEvent();
     const file = { languages: [english, { code: 'fr', name: 'French' }] };
@@ -537,7 +583,10 @@ describe.skipIf(!hasLocalDatabase)('getEventFileData', () => {
     const data = await getEventFileData(eventId, ['event', 'languages', 'teams', 'questions', 'permissions']);
     const { file } = parseEventFile(encodeEventFile(data));
 
-    expect(file.languages).toEqual([english, spanish]);
+    expect(file.languages).toEqual([
+      { ...english, color: LANGUAGE_COLORS[0] },
+      { ...spanish, color: LANGUAGE_COLORS[1] }
+    ]);
     expect(file.teams!.map((t) => [t.name, t.language])).toEqual([
       ['Team En', 'en'],
       ['Team Es', 'es']

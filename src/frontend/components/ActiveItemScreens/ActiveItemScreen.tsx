@@ -10,7 +10,7 @@ import { type Snapshot } from 'valtio';
 
 export const ActiveItemScreen = (props: {
   runStatus: 'not_started' | 'in_progress' | 'paused' | 'completed';
-  languages: Snapshot<Record<string, { id: string; code: string; name: string }>>;
+  languages: Snapshot<Record<string, { id: string; code: string; name: string; color: string }>>;
   activeItem: Snapshot<ActiveItem> | null;
   pause: Snapshot<RunPause>;
   completion: Snapshot<RunCompletion>;
@@ -41,11 +41,18 @@ export const ActiveItemScreen = (props: {
   }
 
   if (activeItem?.type === 'question' && activeItem.phase === 'reading') {
-    return <QuestionReading item={activeItem} />;
+    return <QuestionReading item={activeItem} languages={props.languages} />;
   }
 
   if (activeItem?.type === 'question' && activeItem.phase === 'prompt') {
-    return <QuestionPrompt item={activeItem} preview={props.preview} hideGrace={props.hideGrace} />;
+    return (
+      <QuestionPrompt
+        item={activeItem}
+        languages={props.languages}
+        preview={props.preview}
+        hideGrace={props.hideGrace}
+      />
+    );
   }
 
   if (activeItem?.type === 'question' && activeItem.phase === 'answer') {

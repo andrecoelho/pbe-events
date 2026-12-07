@@ -9,6 +9,7 @@ export interface Team {
   language_id: string;
   language_name: string | null;
   language_code: string | null;
+  language_color: string | null;
   join_code: string;
   // Whether a device has joined the team (the token itself never leaves the database).
   has_device: boolean;
@@ -17,7 +18,7 @@ export interface Team {
 
 const TEAM_COLUMNS = sql`
   t.id, t.name, t.number, t.event_id, t.language_id, l.name AS language_name, l.code AS language_code,
-  t.join_code, t.device_token_hash IS NOT NULL AS has_device, t.created_at
+  l.color AS language_color, t.join_code, t.device_token_hash IS NOT NULL AS has_device, t.created_at
 `;
 
 export async function listTeams(eventId: string): Promise<Team[]> {

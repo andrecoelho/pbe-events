@@ -1,8 +1,9 @@
 import { eventIdFromPath } from '@/eventUrls';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
-import { CellEditor, useGridEditing } from '@/frontend/components/GridTable';
+import { CellColor, CellEditor, useGridEditing } from '@/frontend/components/GridTable';
 import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { QuestionsLockedBanner } from '@/frontend/components/QuestionsLockedBanner';
 import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
@@ -111,6 +112,31 @@ export function Languages() {
     );
   };
 
+  // The color cell (#8): editable even while the event runs. A new language's is picked when it's saved.
+  const colorCell = (language: Language | null) => {
+    const key = language ? `${language.id}:color` : null;
+
+    return (
+      <td
+        data-key={key ?? undefined}
+        className={`col-color ${key ? 'editable' : ''} ${key && editing?.key === key ? 'editing' : ''}`}
+      >
+        {language && key && (
+          <CellColor
+            value={language.color}
+            label={`Color of ${language.name}`}
+            // The language's badge, as the other pages show it, in the color being picked.
+            preview={(color) => <LanguageBadge code={language.code} color={color} size='md' />}
+            editing={editing?.key === key ? editing : null}
+            onPick={async (color) => reportFailure(await valt.saveColor(language.id, color))}
+            onClose={() => close(key)}
+            onMove={move}
+          />
+        )}
+      </td>
+    );
+  };
+
   const deleteButton = (label: string, onClick: () => void) => (
     <td className='col-delete'>
       {!snap.locked && (
@@ -137,8 +163,8 @@ export function Languages() {
             <div className='flex items-center gap-4 mb-3'>
               <p className='text-sm text-base-content/60'>
                 {snap.locked
-                  ? 'Languages can’t change while the event is running.'
-                  : 'Click a code or name to change it.'}
+                  ? 'Only colors can change while the event is running.'
+                  : 'Click a code, name or color to change it.'}
               </p>
               <div className='flex-1' />
               <SaveState state={snap.saveState} />
@@ -149,12 +175,14 @@ export function Languages() {
                 <colgroup>
                   <col className='w-32' />
                   <col />
+                  <col className='w-20' />
                   <col className='w-12' />
                 </colgroup>
                 <thead>
                   <tr>
                     <th>Code</th>
                     <th>Name</th>
+                    <th>Color</th>
                     <th>
                       <span className='sr-only'>Delete</span>
                     </th>
@@ -164,12 +192,14 @@ export function Languages() {
                   {snap.languages.map((language) => (
                     <tr key={language.id}>
                       {COLUMNS.map((column) => renderCell(language.id, column, language[column]))}
+                      {colorCell(language)}
                       {deleteButton(`Delete language ${language.name}`, () => handleDelete(language))}
                     </tr>
                   ))}
                   {snap.draft && (
                     <tr>
                       {COLUMNS.map((column) => renderCell(DRAFT, column, snap.draft?.[column] ?? ''))}
+                      {colorCell(null)}
                       {deleteButton('Discard the new language', () => valt.discardDraft())}
                     </tr>
                   )}

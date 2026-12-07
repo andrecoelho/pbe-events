@@ -101,15 +101,15 @@ export async function duplicateEvent(sourceEventId: string, userId: string, name
         VALUES (${userId}, ${newEventId}, 'owner')`;
 
     // 3. Duplicate languages and build ID mapping (before runs, needed for active_item remapping)
-    const sourceLanguages: Array<{ id: string; name: string; code: string }> =
-      await tx`SELECT id, name, code FROM languages WHERE event_id = ${sourceEventId} ORDER BY id`;
+    const sourceLanguages: Array<{ id: string; name: string; code: string; color: string }> =
+      await tx`SELECT id, name, code, color FROM languages WHERE event_id = ${sourceEventId} ORDER BY id`;
 
     const languageIdMap = new Map<string, string>();
     for (const lang of sourceLanguages) {
       const newLangId = Bun.randomUUIDv7();
       languageIdMap.set(lang.id, newLangId);
-      await tx`INSERT INTO languages (id, event_id, name, code)
-          VALUES (${newLangId}, ${newEventId}, ${lang.name}, ${lang.code})`;
+      await tx`INSERT INTO languages (id, event_id, name, code, color)
+          VALUES (${newLangId}, ${newEventId}, ${lang.name}, ${lang.code}, ${lang.color})`;
     }
 
     // 4. Duplicate questions and build ID mapping (before runs, needed for active_item remapping)

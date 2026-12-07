@@ -85,7 +85,7 @@ interface RunStore {
   // The question steps Previous and Next stop at while browsing (#24); slides always count. Kept on
   // this device.
   browseSteps: QuestionPhase[];
-  languages: Record<string, { id: string; code: string; name: string }>;
+  languages: Record<string, { id: string; code: string; name: string; color: string }>;
   teams: Record<string, TeamStatus>;
   // One controlling host (#93): this device's id on the server (new on each connection) and the device in control,
   // null while none is. The others observe: they follow the run or browse it, and change nothing.
@@ -158,7 +158,7 @@ export class RunValt {
       run: Run & { settings: RunSettings };
       questions: Question[];
       slides: Slide[];
-      languages: Record<string, { id: string; code: string; name: string }>;
+      languages: Record<string, { id: string; code: string; name: string; color: string }>;
     };
 
     this.store.eventId = eventId;
@@ -239,6 +239,10 @@ export class RunValt {
     switch (message.type) {
       case 'RUN_STATUS':
         this.store.run.status = message.status;
+        break;
+      // A language's color changed (#8).
+      case 'LANGUAGES':
+        this.store.languages = message.languages;
         break;
       case 'PAUSE':
         this.store.run.pause = message.pause;

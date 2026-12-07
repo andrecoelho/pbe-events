@@ -8,6 +8,8 @@ export interface Language {
   id: string;
   code: string;
   name: string;
+  // #rrggbb (#8)
+  color: string;
 }
 
 export interface Team {

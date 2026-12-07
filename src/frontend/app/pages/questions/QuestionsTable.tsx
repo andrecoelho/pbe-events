@@ -7,6 +7,7 @@ import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/Gr
 import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
 import { QuestionsTableColumns } from '@/frontend/app/pages/questions/QuestionsTableParts';
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import type { QuestionType, SlideType } from '@/types';
@@ -431,6 +432,8 @@ export const QuestionsTable = memo(() => {
             onMove={move}
             onPaste={(value) => pasteIfBlock(value, row, c)}
           />
+        ) : column === 'language' ? (
+          <LanguageBadge code={language} color={snap.languageColors[language]} />
         ) : (
           column !== 'number' && text
         )}

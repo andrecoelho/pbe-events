@@ -20,6 +20,9 @@ export type TeamResult = {
   name: string;
   languageId: string;
   languageName: string;
+  languageCode: string;
+  // #rrggbb (#8)
+  languageColor: string;
   // The points scored, before the deduction (#108).
   points: number;
   deduction: TeamDeduction | null;

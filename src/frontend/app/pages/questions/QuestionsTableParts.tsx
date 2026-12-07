@@ -2,6 +2,7 @@
 // a read-only block of the same table. #112 will turn the editable tables into common components.
 import { cellText, COLUMNS, QUESTION_COLUMNS, type GridQuestion } from '@/frontend/app/pages/questions/questionsGrid';
 import { Icon } from '@/frontend/components/Icon';
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import './QuestionsTable.css';
 
 // A narrow column's abbreviated or icon header, with its full name as a floating tooltip (the page renders FloatingTip).
@@ -54,16 +55,18 @@ export const QuestionsTableColumns = () => (
 );
 
 // One question, read-only, as the Questions page shows it: its own cells span its rows, one row per language. With
-// `badges` (the Grade page), language codes are badges and each language's key sits in a green badge with its
-// clarification.
+// `badges` (the Grade page), language codes are badges in their language's color (#8) and each language's key sits in
+// a green badge with its clarification.
 export const QuestionRows = ({
   question,
   languages,
-  badges = false
+  badges = false,
+  languageColor
 }: {
   question: GridQuestion;
   languages: readonly string[];
   badges?: boolean;
+  languageColor?: (code: string) => string | undefined;
 }) => {
   const n = Math.max(1, languages.length);
 
@@ -86,7 +89,7 @@ export const QuestionRows = ({
               {column === 'answer' && badges ? (
                 <AnswerBadge question={question} language={language} />
               ) : column === 'language' && badges ? (
-                <LanguageBadge code={language} />
+                <LanguageBadge code={language} color={languageColor?.(language)} />
               ) : (
                 cellText(question, column, language)
               )}
@@ -111,8 +114,3 @@ const AnswerBadge = ({ question, language }: { question: GridQuestion; language:
     </span>
   );
 };
-
-// A language code as the Grade page shows it.
-export const LanguageBadge = ({ code }: { code: string }) => (
-  <span className='badge badge-sm badge-neutral whitespace-nowrap [overflow-wrap:normal]'>{code.toUpperCase()}</span>
-);

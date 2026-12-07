@@ -1,3 +1,4 @@
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { formatAwaySeconds } from '@/away';
 import '@/frontend/app/pages/questions/QuestionsTable.css';
 import '@/frontend/components/GridTable.css';
@@ -269,7 +270,9 @@ const ResultsContent = () => {
                     <td className='col-number font-semibold tabular-nums'>{ranks.get(team.id)}</td>
                     <td className='col-number tabular-nums'>{team.number}</td>
                     <td className='font-medium'>{team.name}</td>
-                    <td>{team.languageName}</td>
+                    <td>
+                      <LanguageBadge code={team.languageCode} color={team.languageColor} label={team.languageName} />
+                    </td>
                     <td className='text-right tabular-nums'>{team.points}</td>
                     {snap.showAway && (
                       <td className='text-right tabular-nums whitespace-nowrap'>

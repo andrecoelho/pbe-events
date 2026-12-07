@@ -5,7 +5,7 @@ import { sql } from 'bun';
 
 export type AssignmentQuestion = { id: string; number: number };
 export type AssignmentTeam = { id: string; number: number; name: string; languageId: string };
-export type AssignmentLanguage = { id: string; code: string; name: string };
+export type AssignmentLanguage = { id: string; code: string; name: string; color: string };
 
 // What assignments are made of: the event's questions, teams and languages.
 export type AssignmentContext = {
@@ -20,7 +20,7 @@ export async function getAssignmentContext(eventId: string): Promise<AssignmentC
   const [questions, teams, languages] = await Promise.all([
     sql`SELECT id, number FROM questions WHERE event_id = ${eventId} ORDER BY number`,
     sql`SELECT id, number, name, language_id AS "languageId" FROM teams WHERE event_id = ${eventId} ORDER BY number`,
-    sql`SELECT id, code, name FROM languages WHERE event_id = ${eventId} ORDER BY code`
+    sql`SELECT id, code, name, color FROM languages WHERE event_id = ${eventId} ORDER BY code`
   ]);
 
   return { questions, teams, languages };

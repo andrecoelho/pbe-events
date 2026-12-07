@@ -1,3 +1,4 @@
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { eventIdFromPath } from '@/eventUrls';
 import { Avatar } from '@/frontend/components/Avatar';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
@@ -138,8 +139,8 @@ export function Permissions() {
 
       return (
         language && (
-          <span key={id} className='badge badge-sm badge-neutral mr-1' title={language.name}>
-            {language.code.toUpperCase()}
+          <span key={id} className='mr-1' title={language.name}>
+            <LanguageBadge code={language.code} color={language.color} />
           </span>
         )
       );

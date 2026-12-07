@@ -300,6 +300,95 @@ export const CellSelect = <T extends string>({
   );
 };
 
+// A color cell (#8): a small swatch, with the browser's own color picker. The input is always there (so closing
+// the cell never closes an open picker) but takes no clicks: editing the cell, by a click or by Tab, opens the
+// picker, and the color is saved once the picker closes on it. While open, Tab moves on and Esc closes the cell.
+export const CellColor = ({
+  value,
+  label,
+  preview,
+  editing,
+  onPick,
+  onClose,
+  onMove
+}: {
+  value: string;
+  label: string;
+  // What the cell shows in the color (a language's badge, say), instead of a plain swatch. Follows the picker live.
+  preview?: (color: string) => React.ReactNode;
+  editing: Editing | null;
+  onPick: (color: string) => void;
+  onClose: () => void;
+  onMove: (step: 1 | -1) => void;
+}) => {
+  const ref = useRef<HTMLInputElement>(null);
+  // What the picker shows while it's open, before it's saved.
+  const [shown, setShown] = useState(value);
+  const pick = useRef(onPick);
+
+  useLayoutEffect(() => {
+    pick.current = onPick;
+  });
+
+  useLayoutEffect(() => setShown(value), [value]);
+
+  // Saved on change (the picker closing on a color), not on every input while it's open.
+  useLayoutEffect(() => {
+    const input = ref.current;
+    const handleChange = () => pick.current(input!.value);
+
+    input?.addEventListener('change', handleChange);
+
+    return () => input?.removeEventListener('change', handleChange);
+  }, []);
+
+  // Each new edit of this cell (a click or a Tab onto it) focuses the input and opens the picker.
+  useLayoutEffect(() => {
+    const input = ref.current;
+
+    if (!editing || !input) {
+      return;
+    }
+
+    input.focus();
+
+    try {
+      input.showPicker();
+    } catch {
+      // Not allowed here (no user gesture) or not supported: Enter or Space opens it.
+    }
+  }, [editing]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      onMove(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      ref.current?.blur();
+    }
+  };
+
+  return (
+    <span
+      className={`GridTableColor ${preview ? '' : 'GridTableColor--swatch'}`}
+      style={preview ? undefined : { backgroundColor: shown }}
+    >
+      {preview?.(shown)}
+      <input
+        ref={ref}
+        type='color'
+        value={shown}
+        aria-label={label}
+        tabIndex={-1}
+        onChange={(e) => setShown(e.currentTarget.value)}
+        onKeyDown={handleKeyDown}
+        onBlur={onClose}
+      />
+    </span>
+  );
+};
+
 // Which cell is being edited, for a table whose editable cells carry data-key. `onPastEnd` runs when Tab leaves
 // the last cell (to add a row, say) and may return the key of the cell to edit next.
 export function useGridEditing(

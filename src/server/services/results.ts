@@ -32,6 +32,8 @@ export async function getTeamScores(eventId: string) {
     name: string;
     language_id: string;
     language_name: string;
+    language_code: string;
+    language_color: string;
     total_points: number;
     away_ms: number;
     deduction: TeamDeduction | null;
@@ -42,6 +44,8 @@ export async function getTeamScores(eventId: string) {
       t.name,
       t.language_id,
       l.name AS language_name,
+      l.code AS language_code,
+      l.color AS language_color,
       COALESCE(SUM(COALESCE(a.points_awarded, a.auto_points_awarded, 0)), 0) AS total_points,
       COALESCE((SELECT away_ms FROM team_away WHERE team_id = t.id), 0)::float8 AS away_ms,
       (
@@ -55,7 +59,7 @@ export async function getTeamScores(eventId: string) {
     LEFT JOIN answers a ON a.team_id = t.id
     LEFT JOIN questions q ON q.id = a.question_id AND q.event_id = ${eventId}
     WHERE t.event_id = ${eventId}
-    GROUP BY t.id, t.number, t.name, t.language_id, l.name
+    GROUP BY t.id, t.number, t.name, t.language_id, l.name, l.code, l.color
     ORDER BY t.number ASC
   `;
 

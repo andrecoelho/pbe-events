@@ -4,6 +4,7 @@
 import { encodeDelimited, parseDelimited, type Delimiter } from '@/delimited';
 import { blankCountMismatch, fillInTheBlankPoints, translationProblem } from '@/fillInTheBlank';
 import { interleave } from '@/activeItems';
+import { parseColor } from '@/languageColors';
 import {
   formatDuration,
   parseDuration,
@@ -35,6 +36,8 @@ export const SECTION_TITLES: Record<SectionName, string> = {
 export interface LanguageDefinition {
   code: string;
   name: string;
+  // #rrggbb (#8). Optional in a file: a language without one gets a color the event isn't using.
+  color?: string;
 }
 
 export interface QuestionTranslation {
@@ -238,7 +241,12 @@ function parseEvent(section: RawSection, warnings: string[]): NonNullable<EventF
 }
 
 function parseLanguages(section: RawSection, warnings: string[]): LanguageDefinition[] {
-  const { index, rows } = readHeader(section, { code: ['Code'], name: ['Name'] }, ['code', 'name'], warnings);
+  const { index, rows } = readHeader(
+    section,
+    { code: ['Code'], name: ['Name'], color: ['Color', 'Colour'] },
+    ['code', 'name'],
+    warnings
+  );
   const languages: LanguageDefinition[] = [];
 
   for (const row of rows) {
@@ -253,7 +261,14 @@ function parseLanguages(section: RawSection, warnings: string[]): LanguageDefini
       fail(`Languages, row ${row.number}: the language code “${code}” is listed twice.`);
     }
 
-    languages.push({ code, name });
+    const colorText = cell(row, index, 'color').trim();
+    const color = colorText ? parseColor(colorText) : undefined;
+
+    if (color === null) {
+      fail(`Languages, row ${row.number}: “${colorText}” isn’t a color. Write it as #rrggbb, like #2563eb.`);
+    }
+
+    languages.push({ code, name, ...(color ? { color } : {}) });
   }
 
   return languages;
@@ -665,8 +680,8 @@ export function encodeEventFile(data: EventFileData, delimiter: Delimiter = ',')
   if (data.languages) {
     section(
       'languages',
-      ['Code', 'Name'],
-      data.languages.map((l) => [l.code, l.name])
+      ['Code', 'Name', 'Color'],
+      data.languages.map((l) => [l.code, l.name, l.color ?? ''])
     );
   }
 

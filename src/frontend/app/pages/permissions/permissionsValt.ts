@@ -4,7 +4,7 @@ import { NO_ASSIGNMENT, parseQuestionSet, type Assignment } from '@/judgeAssignm
 import { proxy } from 'valtio';
 
 export type AssignmentTeam = { id: string; number: number; name: string; languageId: string };
-export type AssignmentLanguage = { id: string; code: string; name: string };
+export type AssignmentLanguage = { id: string; code: string; name: string; color: string };
 
 export type Role = 'owner' | 'admin' | 'judge';
 

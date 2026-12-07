@@ -1,10 +1,11 @@
 import type { ActiveItem } from '@/types';
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import logo from '@/assets/PBE-logo_600px.png';
 import type { Snapshot } from 'valtio';
 
 interface Props {
   item: Snapshot<Extract<ActiveItem, { type: 'question'; phase: 'answer' }>>;
-  languages: Snapshot<Record<string, { id: string; code: string; name: string }>>;
+  languages: Snapshot<Record<string, { id: string; code: string; name: string; color: string }>>;
 }
 
 export const QuestionAnswer = ({ item, languages }: Props) => {
@@ -16,9 +17,16 @@ export const QuestionAnswer = ({ item, languages }: Props) => {
       </div>
       <h2 className='text-4xl font-serif font-semibold border-b border-accent pb-4'>Answers:</h2>
       {item.translations.map((t) => (
-        <div key={t.languageCode} className='text-2xl font-serif'>
-          [{languages[t.languageCode]?.name}] &nbsp;
-          {t.answer} {t.clarification && <> ({t.clarification})</>}
+        <div key={t.languageCode} className='text-2xl font-serif flex items-baseline gap-4'>
+          <LanguageBadge
+            code={t.languageCode}
+            color={languages[t.languageCode]?.color}
+            label={languages[t.languageCode]?.name}
+            size='lg'
+          />
+          <span>
+            {t.answer} {t.clarification && <> ({t.clarification})</>}
+          </span>
         </div>
       ))}
     </div>

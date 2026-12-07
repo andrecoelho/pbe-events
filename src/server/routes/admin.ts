@@ -164,6 +164,7 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
                 number: team.number,
                 name: team.name,
                 languageCode: team.language_code,
+                languageColor: team.language_color,
                 ...wsServer.teamConnection(id, team.id),
                 connectedAt: socket?.connectedAt ?? null,
                 lastMessageAt: socket?.lastMessageAt ?? null

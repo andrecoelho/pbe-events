@@ -160,6 +160,18 @@ describe('parseEventFile', () => {
     expect(problem('[PBE Event],1\n[Languages]\nCode\nen')).toContain('missing Name');
   });
 
+  test('reads a language’s color (#8), optional, as #rrggbb', () => {
+    const { file } = parseEventFile(
+      '[PBE Event],1\n[Languages]\nCode,Name,Color\nen,English,#2563EB\nes,Spanish,\nfr,French,#abc'
+    );
+    expect(file.languages).toEqual([
+      { code: 'en', name: 'English', color: '#2563eb' },
+      { code: 'es', name: 'Spanish' },
+      { code: 'fr', name: 'French', color: '#aabbcc' }
+    ]);
+    expect(problem('[PBE Event],1\n[Languages]\nCode,Name,Color\nen,English,blue')).toContain('“blue” isn’t a color');
+  });
+
   test('warns about columns it ignores', () => {
     expect(parseEventFile('[PBE Event],1\n[Languages]\nCode,Name,Notes\nen,English,x').warnings).toEqual([
       'Languages: ignored the column Notes.'

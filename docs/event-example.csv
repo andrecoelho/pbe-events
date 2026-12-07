@@ -5,9 +5,9 @@ Field,Value
 Name,Example Event
 
 [Languages]
-Code,Name
-en,English
-es,Spanish
+Code,Name,Color
+en,English,#2563eb
+es,Spanish,#c2410c
 
 [Teams]
 Name,Language

@@ -34,7 +34,7 @@ interface TeamStore {
   // What to show while paused (#25).
   pause: RunPause;
   completion: RunCompletion;
-  languages?: Record<string, { id: string; code: string; name: string }>;
+  languages?: Record<string, { id: string; code: string; name: string; color: string }>;
   connectionState: WebSocketStatus;
   // Away detection (#97): whether it's on, its grace period (seconds), the team's counted time away (ms), and the
   // last absence that counted, shown once the page is back until dismissed.

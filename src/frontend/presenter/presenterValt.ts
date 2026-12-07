@@ -11,7 +11,7 @@ interface PresenterStore {
   // What to show while paused (#25).
   pause: RunPause;
   completion: RunCompletion;
-  languages: Record<string, { id: string; code: string; name: string }>;
+  languages: Record<string, { id: string; code: string; name: string; color: string }>;
   connectionState: WebSocketStatus;
 }
 

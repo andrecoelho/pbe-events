@@ -98,6 +98,24 @@ describe.skipIf(!hasLocalDatabase)('live run', () => {
       expect(team3.latest('RUN_STATUS')!.status).toBe('not_started');
     });
 
+    test('a language’s new color reaches every open screen at once, even mid-run (#8)', async () => {
+      const { host, presenter, judge, teams, owner, event } = await open();
+
+      await host.ok({ type: 'UPDATE_RUN_STATUS', status: 'in_progress' });
+      const es = presenter.latest('LANGUAGES')!.languages.es!;
+      const result = await owner.patch(`/api/events/${event.id}/languages/color`, { id: es.id, color: '#123456' });
+
+      expect(result.status).toBe(200);
+      // Only a #rrggbb (or #rgb) color is saved.
+      expect((await owner.patch(`/api/events/${event.id}/languages/color`, { id: es.id, color: 'blue' })).status).toBe(
+        400
+      );
+
+      for (const client of [host, presenter, judge, ...teams]) {
+        await client.waitFor('LANGUAGES', (m) => m.languages.es?.color === '#123456');
+      }
+    });
+
     test('a connection without the right role or device is refused', async () => {
       const { event, judgeApi, baseUrl } = await open({ teams: 0 });
       const other = await otherEvent();

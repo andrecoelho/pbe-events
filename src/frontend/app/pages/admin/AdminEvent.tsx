@@ -1,3 +1,4 @@
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { eventUrl } from '@/eventUrls';
 import { useAppValt } from '@/frontend/app/appValt';
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
@@ -288,7 +289,13 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
                     <tr key={team.id}>
                       <td>{team.number}</td>
                       <td>{team.name}</td>
-                      <td>{team.languageCode?.toUpperCase() ?? '—'}</td>
+                      <td>
+                        {team.languageCode ? (
+                          <LanguageBadge code={team.languageCode} color={team.languageColor ?? undefined} />
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td className='whitespace-nowrap'>
                         <span className={`status ${statusClass} mr-2`} />
                         {statusLabel}

@@ -1,3 +1,4 @@
+import { nextLanguageColor } from '@/languageColors';
 import { syncBlankPoints } from '@/server/services/questions';
 import { sql } from 'bun';
 
@@ -5,10 +6,11 @@ export interface Language {
   id: string;
   code: string;
   name: string;
+  color: string;
 }
 
 export async function listLanguages(eventId: string): Promise<Language[]> {
-  return await sql`SELECT id, code, name FROM languages WHERE event_id = ${eventId} ORDER BY code`;
+  return await sql`SELECT id, code, name, color FROM languages WHERE event_id = ${eventId} ORDER BY code`;
 }
 
 // Keyed by language code, the shape the run screens use.
@@ -21,7 +23,7 @@ export async function getLanguagesByCode(eventId: string): Promise<Record<string
 // The event's languages with their timestamps, for the languages page.
 export async function listLanguagesWithDates(eventId: string) {
   const rows: (Language & { event_id: string; created_at: Date })[] = await sql`
-    SELECT id, code, name, event_id, created_at FROM languages WHERE event_id = ${eventId} ORDER BY code
+    SELECT id, code, name, color, event_id, created_at FROM languages WHERE event_id = ${eventId} ORDER BY code
   `;
 
   return rows;
@@ -36,24 +38,43 @@ export async function findLanguageByCode(eventId: string, code: string) {
 
 export async function getLanguage(eventId: string, languageId: string): Promise<Language | null> {
   const rows: Language[] = await sql`
-    SELECT id, code, name FROM languages WHERE id = ${languageId} AND event_id = ${eventId}
+    SELECT id, code, name, color FROM languages WHERE id = ${languageId} AND event_id = ${eventId}
   `;
 
   return rows[0] ?? null;
 }
 
-export async function addLanguage(eventId: string, code: string, name: string) {
+// Without a color, the language gets the first one the event isn't using (#8).
+export async function addLanguage(eventId: string, code: string, name: string, color?: string) {
   const id = Bun.randomUUIDv7();
 
-  await sql`INSERT INTO languages (id, event_id, code, name) VALUES (${id}, ${eventId}, ${code}, ${name})`;
+  return await sql.begin(async (tx) => {
+    // Locks the event, so two languages added at once don't take the same color.
+    await tx`SELECT 1 FROM events WHERE id = ${eventId} FOR UPDATE`;
+    const used: { color: string }[] = await tx`SELECT color FROM languages WHERE event_id = ${eventId}`;
+    const chosen = color ?? nextLanguageColor(used.map((language) => language.color));
 
-  return id;
+    await tx`
+      INSERT INTO languages (id, event_id, code, name, color) VALUES (${id}, ${eventId}, ${code}, ${name}, ${chosen})
+    `;
+
+    return { id, color: chosen };
+  });
 }
 
 // Only touches the language if it belongs to the event. Returns whether it did.
 export async function updateLanguage(eventId: string, languageId: string, code: string, name: string) {
   const rows = await sql`
     UPDATE languages SET code = ${code}, name = ${name} WHERE id = ${languageId} AND event_id = ${eventId} RETURNING id
+  `;
+
+  return rows.length > 0;
+}
+
+// A language's color changes even while the event runs: it changes no question or answer. Returns whether it did.
+export async function setLanguageColor(eventId: string, languageId: string, color: string) {
+  const rows = await sql`
+    UPDATE languages SET color = ${color} WHERE id = ${languageId} AND event_id = ${eventId} RETURNING id
   `;
 
   return rows.length > 0;

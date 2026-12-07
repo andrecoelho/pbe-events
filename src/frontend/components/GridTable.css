@@ -55,3 +55,31 @@
 .GridTableSelectList:not(:popover-open) {
   display: none;
 }
+
+/* A color cell (CellColor): a small rounded swatch, or the page's own preview (a language's badge), with the native
+   color input over it taking no clicks (the cell's edit opens it). */
+.GridTableColor {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.GridTableColor--swatch {
+  width: 1.75rem;
+  height: 1.125rem;
+  border-radius: 0.3rem;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-base-content) 25%, transparent);
+}
+
+.GridTableColor input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.GridTable td.editable:has(.GridTableColor) {
+  cursor: pointer;
+}

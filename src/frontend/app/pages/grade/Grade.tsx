@@ -3,12 +3,7 @@ import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { GradeValt, viewedPart, visibleQuestions } from '@/frontend/app/pages/grade/gradeValt';
 import { JudgeViews } from '@/frontend/app/pages/grade/JudgeViews';
 import type { GridQuestion } from '@/frontend/app/pages/questions/questionsGrid';
-import {
-  LanguageBadge,
-  QuestionRows,
-  QuestionsTableColumns,
-  ShortHeader
-} from '@/frontend/app/pages/questions/QuestionsTableParts';
+import { QuestionRows, QuestionsTableColumns, ShortHeader } from '@/frontend/app/pages/questions/QuestionsTableParts';
 import type { RunQuestion } from '@/types';
 import type { Snapshot } from 'valtio';
 import { answerGradedText, questionGradedText } from '@/frontend/app/pages/grade/gradingText';
@@ -17,6 +12,7 @@ import { answersInPart, gradingSummary, questionGradedState } from '@/grading';
 import { partTeamIds } from '@/judgeAssignments';
 import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
 import './Grade.css';
@@ -293,6 +289,8 @@ export const Grade = () => {
   const part = viewedPart(snap);
   const teamIds = partTeamIds(part);
   const questions = visibleQuestions(snap, snap.questions);
+  // Each language's color, as set on the Languages page (#8).
+  const languageColor = (code: string) => snap.parts.languages.find((language) => language.code === code)?.color;
   const viewedJudge = snap.parts.judges?.find((judge) => judge.userId === snap.view);
   // The open question's teams in the part, answered or not.
   const rows = Object.values(selectedQuestion?.answers ?? {}).filter(
@@ -416,6 +414,7 @@ export const Grade = () => {
                   question={gridQuestion(selectedQuestion)}
                   languages={selectedQuestion.translations.map((translation) => translation.languageCode)}
                   badges
+                  languageColor={languageColor}
                 />
               </table>
               <div className={`mt-4 ${editDisabled ? 'opacity-50 pointer-events-none' : ''}`}>
@@ -462,7 +461,9 @@ export const Grade = () => {
                           )}
                         </td>
                         <td className='col-language'>
-                          {answer.languageCode && <LanguageBadge code={answer.languageCode} />}
+                          {answer.languageCode && (
+                            <LanguageBadge code={answer.languageCode} color={languageColor(answer.languageCode)} />
+                          )}
                         </td>
                         <td>
                           {answer.answerText}

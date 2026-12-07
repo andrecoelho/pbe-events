@@ -144,6 +144,8 @@ export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
           // Whether questions can be added, deleted or moved, and why not.
           freeze,
           languages: Object.fromEntries(languages.map((language) => [language.code, language.name])),
+          // Each language's color (#8), by code.
+          languageColors: Object.fromEntries(languages.map((language) => [language.code, language.color])),
           questions,
           // Slides among the questions (#25).
           slides

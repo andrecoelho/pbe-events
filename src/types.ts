@@ -150,7 +150,8 @@ export const TEAM_DISCONNECTED_CLOSE_CODE = 4005;
 
 export type RunStatus = 'not_started' | 'in_progress' | 'paused' | 'completed';
 
-export type LanguageInfo = { id: string; code: string; name: string };
+// `color` is #rrggbb (#8).
+export type LanguageInfo = { id: string; code: string; name: string; color: string };
 
 // A team is online while a socket is open, else offline (#110).
 export type TeamConnectionStatus = 'connected' | 'offline';
@@ -326,6 +327,7 @@ export type AdminTeam = {
   number: number;
   name: string;
   languageCode: string | null;
+  languageColor: string | null;
   status: TeamConnectionStatus;
   lastSeenAt: number | null;
   offlineReason: TeamOfflineReason | null;

@@ -978,6 +978,18 @@ export class WebSocketServer {
     this.broadcastToAll(connection, this.encodePause(connection));
   }
 
+  // A language's color changed (#8): open screens show it at once. (Other language changes wait for no run.)
+  async reloadLanguages(eventId: string): Promise<void> {
+    const connection = this.eventConnections.get(eventId);
+
+    if (!connection) {
+      return;
+    }
+
+    connection.languages = await getLanguagesByCode(eventId);
+    this.broadcastToAll(connection, encode({ type: 'LANGUAGES', languages: connection.languages }));
+  }
+
   sendLanguages(ws: ServerWebSocket<WebsocketData>, connection: EventConnection): void {
     ws.send(encode({ type: 'LANGUAGES', languages: connection.languages }));
   }

@@ -15,7 +15,7 @@ export type Question = RunQuestion;
 // Judges' parts (#28), as GET /answers sends them (no team names).
 export type GradingParts = {
   teams: { id: string; number: number; languageId: string }[];
-  languages: { id: string; code: string; name: string }[];
+  languages: { id: string; code: string; name: string; color: string }[];
   myPart: Part | null;
   judges: { userId: string; name: string; hasAssignment: boolean; part: Part }[] | null;
 };

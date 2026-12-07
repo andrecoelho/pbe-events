@@ -8,6 +8,7 @@ import {
 } from '@/server/eventFile';
 import { badRequest, conflict, locked } from '@/server/http/route';
 import { roleChangeError, type Role } from '@/server/services/permissions';
+import { nextLanguageColor } from '@/languageColors';
 import { syncBlankPoints } from '@/server/services/questions';
 import { listSlides, renumberSlides } from '@/server/services/slides';
 import { insertEvent } from '@/server/services/events';
@@ -27,7 +28,7 @@ export async function getEventFileData(eventId: string, sections: SectionName[])
   }
 
   if (want.has('languages')) {
-    data.languages = await sql`SELECT code, name FROM languages WHERE event_id = ${eventId} ORDER BY code`;
+    data.languages = await sql`SELECT code, name, color FROM languages WHERE event_id = ${eventId} ORDER BY code`;
   }
 
   if (want.has('teams')) {
@@ -254,10 +255,10 @@ function dryRunSummary(error: unknown): ImportSummary {
 }
 
 interface Current {
-  languages: { id: string; code: string; name: string }[];
+  languages: { id: string; code: string; name: string; color: string }[];
   teams: { id: string; number: number; name: string; language_id: string }[];
-  // The languages after the import: code to id, or null for one it creates.
-  finalLanguages: Map<string, { code: string; name: string; id: string | null }>;
+  // The languages after the import: code to id, or null for one it creates; color null for one to pick (#8).
+  finalLanguages: Map<string, { code: string; name: string; color: string | null; id: string | null }>;
 }
 
 async function readCurrent(
@@ -269,7 +270,7 @@ async function readCurrent(
 ) {
   // Locks the event's languages so teams can't move onto one mid-import.
   const languages: Current['languages'] = await tx`
-    SELECT id, code, name FROM languages WHERE event_id = ${eventId} ORDER BY code FOR UPDATE
+    SELECT id, code, name, color FROM languages WHERE event_id = ${eventId} ORDER BY code FOR UPDATE
   `;
   const teams: Current['teams'] = await tx`
     SELECT id, number, name, language_id FROM teams WHERE event_id = ${eventId} ORDER BY number
@@ -287,10 +288,11 @@ async function readCurrent(
       const existing = languages.find((l) => same(l.code, language.code));
 
       if (!finalLanguages.has(language.code.toLowerCase())) {
-        // A replace takes the file's names; adding keeps the existing ones.
+        // A replace takes the file's names and colors; adding keeps the existing ones.
         finalLanguages.set(language.code.toLowerCase(), {
           code: existing?.code ?? language.code,
           name: language.name,
+          color: language.color ?? existing?.color ?? null,
           id: existing?.id ?? null
         });
       }
@@ -554,13 +556,22 @@ async function apply(
 
   if (has('languages')) {
     for (const language of current.finalLanguages.values()) {
+      // A language the file gives no color gets one the event's other languages don't have.
+      language.color ??= nextLanguageColor(
+        [...current.finalLanguages.values()].flatMap((other) => (other.color ? [other.color] : []))
+      );
+
       if (language.id === null) {
         language.id = Bun.randomUUIDv7();
         await tx`
-          INSERT INTO languages (id, code, name, event_id) VALUES (${language.id}, ${language.code}, ${language.name}, ${eventId})
+          INSERT INTO languages (id, code, name, color, event_id)
+          VALUES (${language.id}, ${language.code}, ${language.name}, ${language.color}, ${eventId})
         `;
       } else if (replace) {
-        await tx`UPDATE languages SET name = ${language.name} WHERE id = ${language.id} AND name != ${language.name}`;
+        await tx`
+          UPDATE languages SET name = ${language.name}, color = ${language.color}
+          WHERE id = ${language.id} AND (name, color) != (${language.name}, ${language.color})
+        `;
       }
     }
 

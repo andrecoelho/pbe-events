@@ -1,5 +1,6 @@
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/GridTable';
 import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
@@ -192,6 +193,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
     const c = COLUMNS.indexOf(column);
     const key = cellKey(team.id, column);
     const text = cellText(team as Team, column, snap.languages);
+    const language = snap.languages.find((l) => l.id === team.languageId);
     const editable = isEditable(column);
     const selected = !!rect && c >= rect.c0 && c <= rect.c1 && row >= rect.r0 && row <= rect.r1;
 
@@ -233,6 +235,12 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
             onMove={move}
             onPaste={(value) => pasteIfBlock(value, row, c)}
           />
+        ) : column === 'language' && language ? (
+          // The language's code in its color (#8), then its name.
+          <span className='inline-flex items-center gap-2'>
+            <LanguageBadge code={language.code} color={language.color} />
+            {text}
+          </span>
         ) : (
           editable && text
         )}

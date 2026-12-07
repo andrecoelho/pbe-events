@@ -5,24 +5,33 @@ import {
   deleteLanguage,
   findLanguageByCode,
   listLanguagesWithDates,
+  setLanguageColor,
   updateLanguage
 } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
 import { questionsLocked } from '@/server/services/runs';
 import { listTeams } from '@/server/services/teams';
 import type { Routes } from '@/server/types';
+import type { WebSocketServer } from '@/server/webSocket';
+import { parseColor } from '@/languageColors';
 import { z } from 'zod';
 
+// `#rrggbb`, or `#rgb`; saved as `#rrggbb` (#8).
+const Color = z
+  .string({ error: 'Choose a color' })
+  .transform((text, ctx) => parseColor(text) ?? (ctx.addIssue({ code: 'custom', message: 'Not a color' }), z.NEVER));
 const NewLanguage = z.object({
   code: z.string({ error: 'Language code is required' }).trim().min(1, 'Language code is required'),
-  name: z.string({ error: 'Language name is required' }).trim().min(1, 'Language name is required')
+  name: z.string({ error: 'Language name is required' }).trim().min(1, 'Language name is required'),
+  color: Color.optional()
 });
-const LanguageChange = NewLanguage.extend({ id: z.string({ error: 'Language not found' }) });
+const LanguageChange = NewLanguage.omit({ color: true }).extend({ id: z.string({ error: 'Language not found' }) });
+const ColorChange = z.object({ id: z.string({ error: 'Language not found' }), color: Color });
 const LanguageId = z.object({ id: z.string({ error: 'Language not found' }) });
 
 const managers = () => eventRole(...MANAGER_ROLES);
 
-export const languagesRoutes: Routes = {
+export const createLanguagesRoutes = (wsServer: WebSocketServer): Routes => ({
   '/api/events/:id/languages': {
     GET: route(managers(), async ({ event }) => ({
       eventName: event.name,
@@ -35,7 +44,7 @@ export const languagesRoutes: Routes = {
         throw badRequest('A language with this code already exists');
       }
 
-      return { id: await addLanguage(event.id, body.code, body.name) };
+      return await addLanguage(event.id, body.code, body.name, body.color);
     }),
 
     PATCH: route(managers(), questionsUnlocked(), json(LanguageChange), async ({ event, body }) => {
@@ -67,5 +76,17 @@ export const languagesRoutes: Routes = {
       await deleteLanguage(event.id, body.id);
       return {};
     })
+  },
+
+  // Only the color, so it can change while the event runs (#8).
+  '/api/events/:id/languages/color': {
+    PATCH: route(managers(), json(ColorChange), async ({ event, body }) => {
+      if (!(await setLanguageColor(event.id, body.id, body.color))) {
+        throw badRequest('Language not found');
+      }
+
+      await wsServer.reloadLanguages(event.id);
+      return {};
+    })
   }
-};
+});

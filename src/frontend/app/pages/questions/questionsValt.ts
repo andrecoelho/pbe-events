@@ -104,6 +104,7 @@ export interface QuestionsStore {
   eventId: string;
   eventName: string;
   languages: Record<string, string>; // key: language code, value: language name
+  languageColors: Record<string, string>; // key: language code, value: its color (#8)
   questions: Record<string, Question>; // key: question id, value: question
   slides: Record<string, Slide>; // key: slide id
   // Whether questions can be added, deleted or moved (#95).
@@ -151,6 +152,7 @@ export class QuestionsValt {
       eventId: '',
       eventName: '',
       languages: {},
+      languageColors: {},
       questions: {},
       slides: {},
       freeze: { runInProgress: false, answerCount: 0 },
@@ -202,6 +204,7 @@ export class QuestionsValt {
     const response = result.data as {
       eventName: string;
       languages: { [code: string]: string };
+      languageColors: { [code: string]: string };
       questions: Record<string, Question>;
       slides: RunSlide[];
       freeze: Freeze;
@@ -213,6 +216,7 @@ export class QuestionsValt {
 
     // Convert languages array to object
     this.store.languages = response.languages;
+    this.store.languageColors = response.languageColors;
     this.store.questions = response.questions;
     this.setSlides(response.slides);
 

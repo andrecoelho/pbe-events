@@ -20,9 +20,9 @@ Field,Value
 Name,Regional 2027
 
 [Languages]
-Code,Name
-en,English
-es,Español
+Code,Name,Color
+en,English,#2563eb
+es,Español,#c2410c
 
 [Teams]
 Name,Language
@@ -53,10 +53,12 @@ judge@example.com,judge
 | Section         | Columns                                                                                         | Notes                                                                         |
 | --------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `[Event]`       | `Field`, `Value`                                                                                | Row `Name`. The header row is optional.                                       |
-| `[Languages]`   | `Code`, `Name`                                                                                  | Codes are matched without case.                                               |
+| `[Languages]`   | `Code`, `Name`, `Color`                                                                         | Codes are matched without case. Color is optional (see below).                |
 | `[Teams]`       | `Name`, `Language`                                                                              | Language is a language code. It may be empty when the event has one language. |
 | `[Questions]`   | `#`, `Type`, `Points`, `Seconds`, `True/False`, `Language`, `Prompt`, `Answer`, `Clarification` | One row per question per language, one per slide. See below.                  |
 | `[Permissions]` | `Email`, `Role`                                                                                 | Role is `owner`, `admin` or `judge`.                                          |
+
+A language's **Color** (#8) is `#rrggbb` (or `#rgb`), the color its code has on the Grade page. Export always writes it. A language without one gets the one of the app's colors (`src/languageColors.ts`) that looks most different from the colors the event's other languages have.
 
 ### Questions
 
@@ -89,13 +91,13 @@ Slides sit among the questions: each is one row of `Type` `Slide` or `Pause`, sh
 
 Importing **adds** to the event by default:
 
-- **Languages** match by code. Existing ones are kept as they are; new ones are created.
+- **Languages** match by code. Existing ones are kept as they are (name and color); new ones are created.
 - **Teams** match by name, without case. Existing names are skipped. New teams get new join codes.
 - **Questions** and their slides are added after the existing questions (slides the event had after its last question stay before the added ones).
 - **Permissions** match existing accounts by email. Emails without an account are skipped and listed. Each change follows the permissions page's rules: nobody becomes owner, and the owner's role doesn't change. The importer's own role never changes.
 - **Event** sets the event's name.
 
-**Replace all** replaces what the checked sections hold instead: the event's teams, questions (with their slides) or permissions are deleted first (the owner and the importer keep theirs). Replacing languages keeps the ones whose codes are in the file (taking the file's names), adds new ones and deletes the rest, with their translations. Teams on a deleted language need a new one (`teamLanguages`), unless the teams are replaced too. Replacing teams deletes their join codes and signs their devices out.
+**Replace all** replaces what the checked sections hold instead: the event's teams, questions (with their slides) or permissions are deleted first (the owner and the importer keep theirs). Replacing languages keeps the ones whose codes are in the file (taking the file's names, and its colors where it gives them), adds new ones and deletes the rest, with their translations. Teams on a deleted language need a new one (`teamLanguages`), unless the teams are replaced too. Replacing teams deletes their join codes and signs their devices out.
 
 Teams and Questions need their languages: with Languages not imported, every language code they use must already be in the event.
 

@@ -13,7 +13,7 @@ import {
   signedInPage,
   test
 } from './helpers';
-import type { Page, WebSocketRoute } from '@playwright/test';
+import type { Locator, Page, WebSocketRoute } from '@playwright/test';
 
 test('auto-grades show on the Grade page; a judge grades; Results show the right totals', async ({
   browser,
@@ -58,6 +58,14 @@ test('auto-grades show on the Grade page; a judge grades; Results show the right
 
   await judge.getByRole('button', { name: 'Question 4', exact: true }).click();
   await expect(judge.getByText('Question #4')).toBeVisible();
+
+  // Each language has its own colour, the same in the question and the answers (#8).
+  const background = (locator: Locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const question = judge.getByRole('table', { name: 'Question' });
+  const en = await background(question.getByText('EN', { exact: true }));
+  expect(await background(question.getByText('ES', { exact: true }))).not.toBe(en);
+  expect(await background(row(1).getByText('EN', { exact: true }))).toBe(en);
+
   await expect(row(1).getByText('auto 3')).toBeVisible();
   await expect(row(2).getByText('auto 2')).toBeVisible();
   await expect(gradedBy).toHaveText('Not graded yet');

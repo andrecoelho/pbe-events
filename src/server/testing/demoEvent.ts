@@ -2,6 +2,7 @@
 // welcome and the rules) before the questions, optionally a pause slide among them (#25). Used by
 // `bun run db:seed` (the "Demo Event" to try the app with) and by the live-run tests, which insert fresh copies
 // with their own ids (src/server/testing/testEvent.ts).
+import { LANGUAGE_COLORS } from '@/languageColors';
 import type { RunSettingsUpdate } from '@/runSettings';
 import type { TransactionSQL } from 'bun';
 
@@ -126,10 +127,10 @@ export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOpti
   await tx`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${ownerId}, ${eventId}, 'owner')`;
   await tx`INSERT INTO runs (event_id, status, settings) VALUES (${eventId}, 'not_started', ${options.settings ?? {}}::jsonb)`;
 
-  for (const language of DEMO_LANGUAGES) {
+  for (const [i, language] of DEMO_LANGUAGES.entries()) {
     await tx`
-      INSERT INTO languages (id, code, name, event_id)
-      VALUES (${`${prefix}-lang-${language.code}`}, ${language.code}, ${language.name}, ${eventId})
+      INSERT INTO languages (id, code, name, color, event_id)
+      VALUES (${`${prefix}-lang-${language.code}`}, ${language.code}, ${language.name}, ${LANGUAGE_COLORS[i]}, ${eventId})
     `;
   }
 

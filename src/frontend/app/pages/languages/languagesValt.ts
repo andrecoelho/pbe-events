@@ -6,6 +6,8 @@ export interface Language {
   id: string;
   code: string;
   name: string;
+  // #rrggbb (#8)
+  color: string;
 }
 
 export type LanguageColumn = 'code' | 'name';
@@ -102,6 +104,31 @@ export class LanguagesValt {
     return { ok: true };
   }
 
+  // Saves a language's color (#8), which can change even while the event runs.
+  async saveColor(id: string, color: string): Promise<Outcome> {
+    const language = this.store.languages.find((l) => l.id === id);
+
+    if (!language || color === language.color) {
+      return { ok: true };
+    }
+
+    const before = language.color;
+
+    language.color = color;
+
+    const result = await this.api(`/api/events/${this.store.eventId}/languages/color`, {
+      method: 'PATCH',
+      json: { id, color }
+    });
+
+    if (!result.ok) {
+      language.color = before;
+      return { ok: false, error: result.error };
+    }
+
+    return { ok: true };
+  }
+
   startDraft() {
     this.store.draft ??= { code: '', name: '' };
   }
@@ -134,7 +161,8 @@ export class LanguagesValt {
   }
 
   async addLanguage(code: string, name: string): Promise<Outcome> {
-    const result = await this.api<{ id: string }>(`/api/events/${this.store.eventId}/languages`, {
+    // The server picks a color the event isn't using yet.
+    const result = await this.api<{ id: string; color: string }>(`/api/events/${this.store.eventId}/languages`, {
       method: 'POST',
       json: { code: code.trim(), name: name.trim() }
     });
@@ -143,7 +171,7 @@ export class LanguagesValt {
       return { ok: false, error: result.error };
     }
 
-    this.store.languages.push({ id: result.data.id, code: code.trim(), name: name.trim() });
+    this.store.languages.push({ id: result.data.id, code: code.trim(), name: name.trim(), color: result.data.color });
     this.sort();
 
     return { ok: true };

@@ -1,3 +1,4 @@
+import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { formatAwaySeconds } from '@/away';
 import { Icon } from '@/frontend/components/Icon';
 import { TeamActiveItemScreen } from '@/frontend/team/TeamActiveScreen/TeamActiveItemScreen';
@@ -231,7 +232,13 @@ export const Team = () => {
             <span className='font-bold'>Team:</span> {snap.team.name}
           </div>
           <div>
-            <span className='font-bold'>Language:</span> {snap.languages[snap.team.languageCode]!.name}
+            <span className='font-bold'>Language:</span>{' '}
+            <LanguageBadge
+              code={snap.team.languageCode}
+              color={snap.languages[snap.team.languageCode]?.color}
+              label={snap.languages[snap.team.languageCode]?.name}
+              size='md'
+            />
           </div>
         </div>
       </div>
