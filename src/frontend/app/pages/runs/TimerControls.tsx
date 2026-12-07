@@ -37,6 +37,7 @@ export const TimerControls = ({ seconds, canPause, paused, onPause, onResume, on
             className='btn btn-outline join-item tooltip tooltip-neutral font-normal border-sky-600 border-r-0'
             data-tip={paused ? 'Resume Timer' : 'Pause Timer'}
             aria-label={paused ? 'Resume Timer' : 'Pause Timer'}
+            data-shortcut='timer-pause'
             onClick={paused ? onResume : onPause}
           >
             <Icon name={paused ? 'play' : 'pause'} variant='solid' className='size-6 text-sky-600' />
@@ -46,6 +47,7 @@ export const TimerControls = ({ seconds, canPause, paused, onPause, onResume, on
           className='btn btn-outline join-item tooltip tooltip-neutral font-normal border-sky-600'
           data-tip='Restart Timer'
           aria-label='Restart Timer'
+          data-shortcut='timer-restart'
           onClick={() => onRestart()}
         >
           <Icon name='clock' variant='solid' className='size-6 text-sky-600' />

@@ -15,6 +15,7 @@ import { ActiveItemScreen } from '@/frontend/components/ActiveItemScreens/Active
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
+import { useShortcuts, type ShortcutGroup } from '@/frontend/components/Shortcuts';
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import { OFFLINE_REASON_LABELS, type TeamOfflineReason } from '@/types';
 import logo from '@/assets/PBE-logo_600px.png';
@@ -39,6 +40,29 @@ function LegendItem({ label, children }: { label: string; children: ReactNode })
     </div>
   );
 }
+
+// Keyboard shortcuts (#17). Starting, pausing, completing and resetting the event have none, so that a stray key
+// can't stop the event or erase anything; a device that observes (#93) has only the buttons for browsing.
+const SHORTCUTS: ShortcutGroup[] = [
+  {
+    title: 'Moving',
+    shortcuts: [
+      { keys: ['ArrowRight', ' '], label: 'Next', action: 'next' },
+      { keys: ['ArrowLeft'], label: 'Previous', action: 'previous' },
+      { keys: ['o'], label: 'Show or hide the outline', action: 'outline' },
+      { keys: ['Enter'], label: 'Show this (while browsing)', action: 'show-this' },
+      { keys: ['Escape'], label: 'Back to live (while browsing)', action: 'back-to-live' }
+    ]
+  },
+  {
+    title: 'Question',
+    shortcuts: [
+      { keys: ['l'], label: 'Lock or unlock the question', action: 'lock' },
+      { keys: ['t'], label: 'Pause or resume the timer', action: 'timer-pause' },
+      { keys: ['r'], label: 'Restart the timer', action: 'timer-restart' }
+    ]
+  }
+];
 
 const formatTeamNumber = (value: number) => value.toString().padStart(2, '0');
 
@@ -244,6 +268,7 @@ export const Run = () => {
   } = useMemo(init, []);
 
   const snap = useSnapshot(valt.store);
+  const { legend, legendButton } = useShortcuts(SHORTCUTS);
   // The screen and teams column, which the event outline lines up with (#24).
   const screenColumnRef = useRef<HTMLDivElement>(null);
 
@@ -586,7 +611,12 @@ export const Run = () => {
               </div>
             )}
             {isConnected && (browsing || snap.run.status === 'in_progress') && (
-              <button className='btn btn-neutral' disabled={isFirstItem} onClick={handlePreviousEvent}>
+              <button
+                className='btn btn-neutral'
+                data-shortcut='previous'
+                disabled={isFirstItem}
+                onClick={handlePreviousEvent}
+              >
                 <Icon name='chevron-left' className='size-4' />
                 Previous
               </button>
@@ -594,6 +624,7 @@ export const Run = () => {
             {isConnected && (browsing || snap.run.status === 'in_progress') && (
               <button
                 className='btn btn-neutral'
+                data-shortcut='next'
                 disabled={isLastItem || (!browsing && isPrompting && !isTimeUp)}
                 onClick={handleNextEvent}
               >
@@ -605,6 +636,7 @@ export const Run = () => {
             {canControl && detached && (
               <button
                 className='btn btn-primary'
+                data-shortcut='show-this'
                 disabled={!canShowThis}
                 title={canShowThis ? undefined : 'Start the run to show it'}
                 onClick={handleShowThis}
@@ -614,7 +646,7 @@ export const Run = () => {
               </button>
             )}
             {isConnected && detached && (
-              <button className='btn btn-outline' onClick={handleBackToLive}>
+              <button className='btn btn-outline' data-shortcut='back-to-live' onClick={handleBackToLive}>
                 Back to live
               </button>
             )}
@@ -628,6 +660,7 @@ export const Run = () => {
                   className={`btn tooltip tooltip-neutral font-normal ${UNLOCKED_COLOR}`}
                   data-tip='Lock Question'
                   aria-label='Lock Question'
+                  data-shortcut='lock'
                   onClick={handleLockQuestion}
                 >
                   <Icon name='lock-open' variant='solid' className='size-6' />
@@ -644,6 +677,7 @@ export const Run = () => {
                   className={`btn tooltip tooltip-neutral font-normal ${LOCKED_COLOR}`}
                   data-tip='Unlock Question'
                   aria-label='Unlock Question'
+                  data-shortcut='lock'
                   onClick={handleUnlockQuestion}
                 >
                   <Icon name='lock-closed' variant='solid' className='size-6' />
@@ -687,7 +721,7 @@ export const Run = () => {
             </span>
           )}
 
-          <div className='flex gap-2'>
+          <div className='flex gap-2 items-center'>
             {canControl &&
               !detached &&
               snap.run.activeItem &&
@@ -740,8 +774,10 @@ export const Run = () => {
                   onRestart={handleRestartTimer}
                 />
               )}
+            {legendButton}
           </div>
         </footer>
+        {legend}
       </div>
     </RunValtContext.Provider>
   );

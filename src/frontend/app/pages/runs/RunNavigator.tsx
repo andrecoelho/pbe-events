@@ -211,6 +211,7 @@ export const RunNavigator = ({ alignTo }: { alignTo: RefObject<HTMLElement | nul
           className='btn btn-ghost btn-sm btn-square'
           aria-expanded={open}
           aria-label={open ? 'Hide the outline' : 'Show the outline'}
+          data-shortcut='outline'
           onClick={() => setOpen(!open)}
         >
           <Icon name={open ? 'chevron-left' : 'bars-3'} className='size-4' />

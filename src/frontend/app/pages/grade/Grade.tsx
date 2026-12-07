@@ -23,6 +23,60 @@ import './Grade.css';
 import { toast } from '@/frontend/components/Toast';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { clearGradesQuestion } from '@/frontend/app/clearQuestion';
+import { pressShortcutButton, useShortcuts, type ShortcutGroup } from '@/frontend/components/Shortcuts';
+
+const POINTS_INPUT = '.GradeAnswers .points-input';
+
+// Moves to the points box `step` rows away from the focused one (the first or last when none has focus).
+const focusPoints = (step: 1 | -1) => {
+  const inputs = [...document.querySelectorAll<HTMLInputElement>(`${POINTS_INPUT}:not(:disabled)`)];
+  const current = inputs.indexOf(document.activeElement as HTMLInputElement);
+  const next = current === -1 ? (step === 1 ? inputs[0] : inputs.at(-1)) : inputs[current + step];
+
+  if (!next) {
+    return current !== -1;
+  }
+
+  next.focus();
+  next.select();
+
+  return true;
+};
+
+// Presses a button in the row of the focused points box.
+const pressInRow = (name: string) => () => {
+  const row = document.activeElement?.closest(POINTS_INPUT) ? document.activeElement.closest('tr') : null;
+
+  return row ? pressShortcutButton(name, row) : false;
+};
+
+// Keyboard shortcuts (#17).
+const SHORTCUTS: ShortcutGroup[] = [
+  {
+    title: 'Questions',
+    shortcuts: [
+      { keys: ['ArrowRight', ']'], label: 'Next question', action: 'next', allowIn: POINTS_INPUT },
+      { keys: ['ArrowLeft', '['], label: 'Previous question', action: 'previous', allowIn: POINTS_INPUT },
+      { keys: ['l'], label: 'Lock to grade', action: 'lock', allowIn: POINTS_INPUT }
+    ]
+  },
+  {
+    title: 'Grading',
+    shortcuts: [
+      { keys: ['ArrowDown'], label: 'Next team’s points', action: () => focusPoints(1), allowIn: POINTS_INPUT },
+      { keys: ['ArrowUp'], label: 'Previous team’s points', action: () => focusPoints(-1), allowIn: POINTS_INPUT },
+      { keys: ['c'], label: 'Correct (in a team’s points)', action: pressInRow('correct'), allowIn: POINTS_INPUT },
+      { keys: ['x'], label: 'Incorrect (in a team’s points)', action: pressInRow('incorrect'), allowIn: POINTS_INPUT },
+      {
+        keys: ['a'],
+        label: 'Confirm the automatic grade (in a team’s points)',
+        action: pressInRow('confirm-auto'),
+        allowIn: POINTS_INPUT
+      },
+      { keys: ['Shift+a'], label: 'Confirm all automatic grades', action: 'confirm-all', allowIn: POINTS_INPUT }
+    ]
+  }
+];
 
 // A question as the Run and Grade pages load it, in the Questions table's shape (a True/False key is 'true'/'false').
 const gridQuestion = (question: Snapshot<RunQuestion>): GridQuestion => ({
@@ -211,6 +265,7 @@ export const Grade = () => {
   } = useMemo(init, []);
 
   const snap = useSnapshot(gradeValt.store, { sync: true });
+  const { legend, legendButton } = useShortcuts(SHORTCUTS);
 
   const selectedQuestion = snap.selectedQuestion;
 
@@ -466,6 +521,7 @@ export const Grade = () => {
                                   data-team-id={answer.teamId}
                                   data-question-id={selectedQuestion.id}
                                   disabled={editDisabled}
+                                  data-shortcut='confirm-auto'
                                   onClick={handleConfirmAuto}
                                   aria-label='Confirm Automatic Grade'
                                 >
@@ -479,6 +535,7 @@ export const Grade = () => {
                                 data-team-id={answer.teamId}
                                 data-question-id={selectedQuestion.id}
                                 disabled={editDisabled}
+                                data-shortcut='correct'
                                 onClick={handleGiveMaxPoints}
                                 aria-label='Mark Answer as Correct'
                               >
@@ -492,6 +549,7 @@ export const Grade = () => {
                                 data-team-id={answer.teamId}
                                 data-question-id={selectedQuestion.id}
                                 disabled={editDisabled}
+                                data-shortcut='incorrect'
                                 onClick={handleGiveZeroPoints}
                                 aria-label='Mark Answer as Incorrect'
                               >
@@ -528,6 +586,7 @@ export const Grade = () => {
         <div className='flex gap-2 items-center'>
           <button
             className='btn btn-neutral'
+            data-shortcut='previous'
             disabled={snap.connectionState !== 'connected'}
             onClick={handleSelectPreviousQuestion}
           >
@@ -537,6 +596,7 @@ export const Grade = () => {
 
           <button
             className='btn btn-neutral'
+            data-shortcut='next'
             disabled={snap.connectionState !== 'connected'}
             onClick={handleSelectNextQuestion}
           >
@@ -574,7 +634,7 @@ export const Grade = () => {
           <span className={`badge ${statusInfo.color} ml-6`}>{statusInfo.label}</span>
         )}
 
-        <div className='flex gap-2'>
+        <div className='flex gap-2 items-center'>
           {snap.canClearGrades && hasGrades && (
             <button
               className='btn btn-outline btn-error'
@@ -586,19 +646,26 @@ export const Grade = () => {
             </button>
           )}
           {canLock && (
-            <button className='btn btn-warning' onClick={handleLockQuestion}>
+            <button className='btn btn-warning' data-shortcut='lock' onClick={handleLockQuestion}>
               <Icon name='lock-closed' className='size-4' />
               Lock to Grade
             </button>
           )}
           {pendingAuto > 0 && (
-            <button className='btn btn-info' disabled={!readyToGrade} onClick={handleConfirmAllAuto}>
+            <button
+              className='btn btn-info'
+              data-shortcut='confirm-all'
+              disabled={!readyToGrade}
+              onClick={handleConfirmAllAuto}
+            >
               <Icon name='check' className='size-4' />
               Confirm {pendingAuto} automatic {pendingAuto === 1 ? 'grade' : 'grades'}
             </button>
           )}
+          {legendButton}
         </div>
       </footer>
+      {legend}
     </div>
   );
 };
