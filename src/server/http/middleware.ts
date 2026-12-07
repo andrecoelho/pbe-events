@@ -11,6 +11,7 @@ import type { BaseCtx } from '@/server/http/route';
 import { getEventForRoles, getEventRole, type EventWithRole, type Role } from '@/server/services/permissions';
 import { questionsLocked } from '@/server/services/runs';
 import { getSessionUser, type SessionUser } from '@/server/session';
+import { requestIp } from '@/server/utils/clientIp';
 import type { Session } from '@/server/types';
 import { z } from 'zod';
 
@@ -19,7 +20,7 @@ type AuthCtx = BaseCtx & { session?: Session; user?: SessionUser };
 // Loads the session and user once per request, whichever middleware asks first.
 async function requireUser(ctx: AuthCtx) {
   if (!ctx.user) {
-    const found = await getSessionUser(ctx.req);
+    const found = await getSessionUser(ctx.req, ctx.server);
 
     if (!found) {
       throw unauthorized();
@@ -149,9 +150,9 @@ export const json = <S extends z.ZodType>(schema: S) =>
     return next();
   });
 
-// The client's address. Railway's proxy sends it in X-Real-IP; locally it's the socket's address.
+// The client's address (see requestIp).
 export function clientIp(ctx: BaseCtx) {
-  return ctx.req.headers.get('x-real-ip') ?? ctx.server.requestIP(ctx.req)?.address ?? 'unknown';
+  return requestIp(ctx.req, ctx.server);
 }
 
 interface RateLimitOptions {

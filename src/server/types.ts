@@ -12,6 +12,7 @@ export interface Session {
   user_id: string;
   created_at: Date;
   expires_at: Date;
+  ip: string | null;
 }
 
 export interface User {

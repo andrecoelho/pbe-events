@@ -13,9 +13,10 @@ import {
 } from '@/server/services/adminUsers';
 import { logAdminAction } from '@/server/services/audit';
 import { isEmailTaken } from '@/server/services/users';
-import { endUserSessions } from '@/server/session';
+import { endSession, endUserSessions, listUserSessions, type UserSessionRow } from '@/server/session';
 import type { Routes } from '@/server/types';
-import type { AdminUser, AdminUserResponse, AdminUsersResponse, ResetLinkResponse } from '@/types';
+import { describeDevice } from '@/server/utils/device';
+import type { AdminUser, AdminUserResponse, AdminUserSession, AdminUsersResponse, ResetLinkResponse } from '@/types';
 import { z } from 'zod';
 
 const SEARCH_LIMIT = 50;
@@ -33,6 +34,20 @@ const toAdminUser = (row: AdminUserRow): AdminUser => ({
   eventCount: row.event_count,
   sessionCount: row.session_count,
   lastActiveAt: iso(row.last_active_at)
+});
+
+// Names a session on the admin page without its id, which is the session cookie.
+const sessionKey = (sessionId: string) => new Bun.CryptoHasher('sha256').update(sessionId).digest('hex').slice(0, 16);
+
+const toAdminSession = (row: UserSessionRow, currentSessionId: string): AdminUserSession => ({
+  key: sessionKey(row.id),
+  device: describeDevice(row.user_agent) || 'Unknown device',
+  userAgent: row.user_agent,
+  ip: row.ip,
+  location: row.location,
+  createdAt: iso(row.created_at)!,
+  lastUsedAt: iso(row.last_used_at),
+  current: row.id === currentSessionId
 });
 
 const required = (label: string) => z.string().trim().min(1, `${label} is required.`);
@@ -65,13 +80,15 @@ export const adminUserRoutes: Routes = {
   },
 
   '/api/admin/users/:id': {
-    GET: route(superAdmin(), async ({ params: { id = '' } }): Promise<AdminUserResponse> => {
+    GET: route(superAdmin(), async ({ params: { id = '' }, session }): Promise<AdminUserResponse> => {
       const user = await findUser(id);
       const events = await listUserEvents(id);
+      const sessions = await listUserSessions(id);
 
       return {
         user: toAdminUser(user),
-        events: events.map((event) => ({ id: event.id, name: event.name, role: event.role_id }))
+        events: events.map((event) => ({ id: event.id, name: event.name, role: event.role_id })),
+        sessions: sessions.map((row) => toAdminSession(row, session.id))
       };
     }),
 
@@ -123,6 +140,27 @@ export const adminUserRoutes: Routes = {
       await logAdminAction({ user: admin, action: 'user.sign_out', target: user, details: { sessions } });
 
       return { sessions };
+    })
+  },
+
+  // Ends one session (a key from the user's sessions); that device's pages go back to the login page.
+  '/api/admin/users/:id/sessions/:key/sign-out': {
+    POST: route(superAdmin(), async ({ params: { id = '', key = '' }, user: admin }) => {
+      const user = await findUser(id);
+      const session = (await listUserSessions(id)).find((row) => sessionKey(row.id) === key);
+
+      if (!session || !(await endSession(id, session.id))) {
+        throw notFound('That session has already ended.');
+      }
+
+      await logAdminAction({
+        user: admin,
+        action: 'user.sign_out_session',
+        target: user,
+        details: { device: describeDevice(session.user_agent) || 'Unknown device', ip: session.ip }
+      });
+
+      return {};
     })
   },
 

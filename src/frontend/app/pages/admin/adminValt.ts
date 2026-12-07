@@ -230,6 +230,15 @@ export class AdminValt {
     return result.ok ? { ok: true } : result;
   }
 
+  // Signs the user out on one device (#98), then loads the user again.
+  async signOutSession(userId: string, key: string): Promise<Outcome> {
+    const result = await api(`/api/admin/users/${userId}/sessions/${key}/sign-out`, { method: 'POST' });
+
+    await this.loadUser(userId);
+
+    return result.ok ? { ok: true } : result;
+  }
+
   async createResetLink(userId: string): Promise<Outcome> {
     const result = await api<ResetLinkResponse>(`/api/admin/users/${userId}/reset-link`, { method: 'POST' });
 

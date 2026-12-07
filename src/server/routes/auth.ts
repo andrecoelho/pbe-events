@@ -1,7 +1,7 @@
 import { json, rateLimit } from '@/server/http/middleware';
 import { badRequest, forbidden, route, unauthorized } from '@/server/http/route';
 import { resetPasswordWithToken } from '@/server/services/adminUsers';
-import { createSession, deleteSession, endUserSessions } from '@/server/session';
+import { createSession, deleteSession, endUserSessions, sessionClient } from '@/server/session';
 import { checkAvatar, createUser, getLoginByEmail, isEmailTaken, saveAvatarFile } from '@/server/services/users';
 import type { Routes } from '@/server/types';
 import { httpOnlyCookie } from '@/server/utils/cookies';
@@ -19,7 +19,7 @@ function sessionCookie(value: string, extra = '') {
 
 export const authRoutes: Routes = {
   '/api/login': {
-    POST: route(async ({ req }) => {
+    POST: route(async ({ req, server }) => {
       const { email, password } = (await req.json().catch(() => ({}))) as { email?: unknown; password?: unknown };
 
       // One message for every failure, so it doesn't reveal which emails have accounts.
@@ -40,7 +40,7 @@ export const authRoutes: Routes = {
         throw forbidden('This account is disabled. Ask an administrator if you need it back.');
       }
 
-      return apiData({}, { 'Set-Cookie': sessionCookie(await createSession(user.id)) });
+      return apiData({}, { 'Set-Cookie': sessionCookie(await createSession(user.id, sessionClient(req, server))) });
     })
   },
 

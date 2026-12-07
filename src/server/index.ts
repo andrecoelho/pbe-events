@@ -76,7 +76,7 @@ const server = Bun.serve({
   },
   async fetch(req): Promise<Response | undefined> {
     const url = new URL(req.url);
-    const session = await getSession(req);
+    const session = await getSession(req, server);
 
     if (url.pathname === '/event-run/ws') {
       return wsServer.upgradeWebSocket(req, session);

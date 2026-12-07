@@ -351,6 +351,7 @@ export type AuditAction =
   | 'user.update'
   | 'user.reset_link'
   | 'user.sign_out'
+  | 'user.sign_out_session'
   | 'user.disable'
   | 'user.enable'
   | 'announcement.update'
@@ -410,7 +411,24 @@ export type AdminUser = {
 // `more`: there are more matches than shown; narrow the search.
 export type AdminUsersResponse = { users: AdminUser[]; more: boolean };
 
-export type AdminUserResponse = { user: AdminUser; events: { id: string; name: string; role: string }[] };
+// A device a user is signed in on (#98). `key` names the session without giving away its id (the cookie);
+// `current` is the admin's own session. `location` is null until it's looked up (#99).
+export type AdminUserSession = {
+  key: string;
+  device: string;
+  userAgent: string | null;
+  ip: string | null;
+  location: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  current: boolean;
+};
+
+export type AdminUserResponse = {
+  user: AdminUser;
+  events: { id: string; name: string; role: string }[];
+  sessions: AdminUserSession[];
+};
 
 // A one-time password reset link (#58): the page's path, to put after the site's address.
 export type ResetLinkResponse = { path: string; expiresAt: string };

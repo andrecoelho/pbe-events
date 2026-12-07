@@ -7,6 +7,7 @@ import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { copyText } from '@/frontend/utils/clipboard';
+import type { AdminUserSession } from '@/types';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSnapshot } from 'valtio';
 
@@ -44,7 +45,7 @@ function UserPage() {
     );
   }
 
-  const { user, events } = snap.data;
+  const { user, events, sessions } = snap.data;
   const isMe = user.id === me.id;
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
@@ -92,6 +93,23 @@ function UserPage() {
 
       if (result.ok) {
         toast.show({ type: 'success', message: 'Signed out everywhere.' });
+      }
+    }
+  };
+
+  const handleSignOutSession = async (session: AdminUserSession) => {
+    const where = [session.device, session.ip].filter(Boolean).join(', ');
+    const message = session.current
+      ? 'Sign yourself out on this device? This page goes back to the login page.'
+      : `Sign ${user.email} out on ${where}? Its open pages go back to the login page.`;
+
+    if (await confirmModal.open(message)) {
+      const result = await valt.signOutSession(user.id, session.key);
+
+      reportFailure(result);
+
+      if (result.ok) {
+        toast.show({ type: 'success', message: `Signed out on ${session.device}.` });
       }
     }
   };
@@ -235,6 +253,48 @@ function UserPage() {
             )
           )}
         </div>
+        {sessions.length === 0 ? (
+          <p className='text-sm text-base-content/70'>Not signed in anywhere.</p>
+        ) : (
+          <div className='overflow-x-auto'>
+            <table className='table table-sm'>
+              <thead>
+                <tr>
+                  <th>Device</th>
+                  <th>Address</th>
+                  <th>Signed in</th>
+                  <th>Last active</th>
+                  <th>
+                    <span className='sr-only'>Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((session) => (
+                  <tr key={session.key}>
+                    <td title={session.userAgent ?? undefined}>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        {session.device}
+                        {session.current && <span className='badge badge-sm badge-primary'>This device</span>}
+                      </div>
+                    </td>
+                    <td>
+                      <div className='font-mono text-xs'>{session.ip ?? 'Unknown'}</div>
+                      {session.location && <div className='text-xs text-base-content/70'>{session.location}</div>}
+                    </td>
+                    <td>{formatDate(session.createdAt, true)}</td>
+                    <td>{session.lastUsedAt ? formatDate(session.lastUsedAt) : 'Unknown'}</td>
+                    <td className='text-right'>
+                      <button className='btn btn-xs' onClick={() => handleSignOutSession(session)}>
+                        Sign out
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className='flex flex-col gap-2'>

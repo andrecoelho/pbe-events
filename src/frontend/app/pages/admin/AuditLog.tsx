@@ -19,6 +19,7 @@ const ACTION_LABELS: Record<AuditLogEntry['action'], string> = {
   'user.update': 'Edited a user',
   'user.reset_link': 'Created a password reset link',
   'user.sign_out': 'Signed a user out everywhere',
+  'user.sign_out_session': 'Signed a user out on one device',
   'user.disable': 'Disabled a user',
   'user.enable': 'Enabled a user',
   'announcement.update': 'Set the announcement',
@@ -63,17 +64,29 @@ function describeTimeAway(details: Record<string, unknown>) {
 
 // What the action was done to, beyond the event.
 function describeDetails(entry: AuditLogEntry) {
-  const { teamNumber, teamName, targetEmail, previousOwnerEmail, changes, message, questionNumber, answers } =
-    entry.details as {
-      message?: string;
-      questionNumber?: number;
-      answers?: number;
-      teamNumber?: number;
-      teamName?: string;
-      targetEmail?: string;
-      previousOwnerEmail?: string | null;
-      changes?: Record<string, { from: string; to: string }>;
-    };
+  const {
+    teamNumber,
+    teamName,
+    targetEmail,
+    previousOwnerEmail,
+    changes,
+    message,
+    questionNumber,
+    answers,
+    device,
+    ip
+  } = entry.details as {
+    device?: string;
+    ip?: string | null;
+    message?: string;
+    questionNumber?: number;
+    answers?: number;
+    teamNumber?: number;
+    teamName?: string;
+    targetEmail?: string;
+    previousOwnerEmail?: string | null;
+    changes?: Record<string, { from: string; to: string }>;
+  };
 
   if (entry.action === 'team.reset_away' || entry.action === 'team.deduction') {
     return describeTimeAway(entry.details);
@@ -97,7 +110,7 @@ function describeDetails(entry: AuditLogEntry) {
 
   const changed = Object.entries(changes ?? {}).map(([field, { from, to }]) => `${field}: ${from} → ${to}`);
 
-  return [targetEmail, ...changed].filter(Boolean).join(' · ');
+  return [targetEmail, device, ip, ...changed].filter(Boolean).join(' · ');
 }
 
 function AuditLogList() {
