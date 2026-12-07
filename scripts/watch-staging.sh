@@ -71,17 +71,22 @@ while :; do
   if ! echo "$json" | jq -e 'type == "array"' >/dev/null 2>&1; then
     status="(railway answered: $(echo "$json" | head -c 120))"
   else
-    status=$(echo "$json" | jq -r --arg sha "$SHA" '[.[] | select(.meta.commitHash == $sha)][0].status // "not listed yet"')
+    # SKIPPED carries Railway's reason, e.g. "CI check suite failed": Railway judges a push by its first CI attempt,
+    # so re-running a failed job doesn't deploy it (the next push does).
+    status=$(echo "$json" | jq -r --arg sha "$SHA" '[.[] | select(.meta.commitHash == $sha)][0]
+      | if . == null then "not listed yet"
+        elif .meta.skippedReason then "\(.status) (\(.meta.skippedReason))"
+        else .status end')
   fi
 
   [ "$status" != "$last" ] && say "deploy: $status" && last=$status
 
   case "$status" in
-    SUCCESS)
+    SUCCESS*)
       say "done: $short is live on $ENV"
       exit 0
       ;;
-    FAILED | CRASHED | REMOVED | SKIPPED)
+    FAILED* | CRASHED* | REMOVED* | SKIPPED*)
       say "failed: deploy $status"
       exit 1
       ;;
