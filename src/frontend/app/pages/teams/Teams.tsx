@@ -75,7 +75,8 @@ export function Teams() {
           <>
             <div className='flex items-center gap-4 mb-3'>
               <p className='text-sm text-base-content/60'>
-                Paste team names, one per line, to add teams. Click a name or language to change it.
+                Paste team names, one per line, to add teams. Click a name or language to change it
+                {snap.numbersLocked ? '.' : ', or a number to move the team.'}
               </p>
               <div className='flex-1' />
               <SaveState state={snap.saveState} />
@@ -92,6 +93,20 @@ export function Teams() {
                 Print codes
               </button>
             </div>
+
+            {snap.numbersLocked && (
+              <div role='alert' className='alert alert-warning mb-3'>
+                <Icon name='lock-closed' className='size-5 shrink-0' />
+                <span>
+                  <strong>The event is running, so team numbers are locked.</strong> You can move teams again once the
+                  run is completed or reset on the{' '}
+                  <a href={eventUrl(snap.eventId, 'run')} className='link'>
+                    Run page
+                  </a>
+                  .
+                </span>
+              </div>
+            )}
 
             <TeamsTable valt={valt} />
 

@@ -2,6 +2,7 @@
 // (src/server/testing/localDatabase.ts).
 import {
   addTeam,
+  checkTeamNumber,
   claimTeamDevice,
   getTeam,
   getTeamByDeviceToken,
@@ -9,8 +10,11 @@ import {
   listTeams,
   newDeviceToken,
   renewJoinCode,
-  saveTeams
+  saveTeams,
+  updateTeam
 } from '@/server/services/teams';
+import { HttpError } from '@/server/http/route';
+import { setRunStatus } from '@/server/services/runs';
 import { normalizeJoinCode } from '@/joinCode';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
@@ -138,5 +142,72 @@ describe.skipIf(!hasLocalDatabase)('saveTeams', () => {
     ).rejects.toThrow();
 
     expect((await listTeams(eventId)).map((t) => t.name)).toEqual(['Eagles']);
+  });
+});
+
+describe.skipIf(!hasLocalDatabase)('moving a team to another number (#105)', () => {
+  async function fiveTeams() {
+    const { eventId, en } = await makeEvent();
+    const teams = [];
+
+    for (const name of ['A', 'B', 'C', 'D', 'E']) {
+      teams.push({ ...(await addTeam(eventId, name, en)), name });
+    }
+
+    return { eventId, en, teams };
+  }
+
+  const order = async (eventId: string) => (await listTeams(eventId)).map((t) => `${t.number}${t.name}`).join(' ');
+
+  test('a team moved up takes the number, and the teams from there to its old place move down one', async () => {
+    const { eventId, en, teams } = await fiveTeams();
+
+    await updateTeam(eventId, teams[3]!.id, { name: 'D', number: 2, languageId: en });
+
+    expect(await order(eventId)).toBe('1A 2D 3B 4C 5E');
+  });
+
+  test('a team moved down takes the number, and the teams between move up one', async () => {
+    const { eventId, en, teams } = await fiveTeams();
+
+    await updateTeam(eventId, teams[0]!.id, { name: 'A', number: 4, languageId: en });
+
+    expect(await order(eventId)).toBe('1B 2C 3D 4A 5E');
+  });
+
+  test('join codes stay with the team', async () => {
+    const { eventId, en, teams } = await fiveTeams();
+
+    await updateTeam(eventId, teams[4]!.id, { name: 'E', number: 1, languageId: en });
+
+    const moved = (await listTeams(eventId)).find((t) => t.id === teams[4]!.id)!;
+    expect([moved.number, moved.join_code]).toEqual([1, teams[4]!.joinCode]);
+  });
+
+  test('refuses a number past the last team, and any move while the run is in progress or paused', async () => {
+    const { eventId, teams } = await fiveTeams();
+    const id = teams[1]!.id;
+    const status = (promise: Promise<unknown>) =>
+      promise.then(
+        () => 'ok',
+        (error: HttpError) => error.status
+      );
+
+    expect(await status(checkTeamNumber(eventId, id, 6))).toBe(400);
+    expect(await status(checkTeamNumber(eventId, id, 5))).toBe('ok');
+
+    await sql`INSERT INTO runs (event_id, status) VALUES (${eventId}, 'not_started')`;
+
+    const byStatus: Record<string, unknown> = {};
+
+    for (const run of ['not_started', 'in_progress', 'paused', 'completed'] as const) {
+      await setRunStatus(eventId, run);
+      byStatus[run] = await status(checkTeamNumber(eventId, id, 1));
+    }
+
+    expect(byStatus).toEqual({ not_started: 'ok', in_progress: 423, paused: 423, completed: 'ok' });
+    // Renaming a team keeps its number, so it's allowed during the run.
+    await setRunStatus(eventId, 'in_progress');
+    expect(await status(checkTeamNumber(eventId, id, 2))).toBe('ok');
   });
 });

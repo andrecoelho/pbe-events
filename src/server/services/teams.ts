@@ -1,3 +1,5 @@
+import { badRequest, locked } from '@/server/http/route';
+import { questionsLocked } from '@/server/services/runs';
 import { hashToken, newToken } from '@/server/utils/tokens';
 import { sql } from 'bun';
 
@@ -63,16 +65,72 @@ export async function addTeam(eventId: string, name: string, languageId: string)
   return { id, number: rows[0]!.number, joinCode: rows[0]!.join_code };
 }
 
-// Only touches the team if it belongs to the event.
+export const TEAM_NUMBERS_LOCKED_MESSAGE =
+  'The event is running, so team numbers can’t change. Try again once the run is completed or set back to the start.';
+
+// Throws unless the team may take this number (#105): one from 1 to the number of teams, and never while the run is
+// in progress or paused, since the host, presenter and judges know the teams by number then. The same number
+// passes.
+export async function checkTeamNumber(eventId: string, teamId: string, number: number | undefined) {
+  const team = await getTeam(eventId, teamId);
+
+  if (!team) {
+    throw badRequest('Team not found');
+  }
+
+  if (number === undefined || number === team.number) {
+    return;
+  }
+
+  if (await questionsLocked(eventId)) {
+    throw locked(TEAM_NUMBERS_LOCKED_MESSAGE, { teamNumbersLocked: true });
+  }
+
+  const rows: { count: number }[] = await sql`SELECT count(*)::int AS count FROM teams WHERE event_id = ${eventId}`;
+  const count = rows[0]!.count;
+
+  if (number < 1 || number > count) {
+    throw badRequest(`The team number must be from 1 to ${count}.`);
+  }
+}
+
+// Only touches the team if it belongs to the event. A new number moves the team there (#105): the teams from that
+// number up to its old one (or down from it) shift by one, so the numbers stay 1..n. Callers check the number is
+// in range and that the run allows it.
 export async function updateTeam(
   eventId: string,
   teamId: string,
-  team: { name: string; number: number; languageId: string }
+  team: { name: string; number?: number; languageId: string }
 ) {
-  await sql`
-    UPDATE teams SET name = ${team.name}, number = ${team.number}, language_id = ${team.languageId}
-    WHERE id = ${teamId} AND event_id = ${eventId}
-  `;
+  await sql.begin(async (tx) => {
+    const rows: { number: number }[] = await tx`
+      SELECT number FROM teams WHERE id = ${teamId} AND event_id = ${eventId} FOR UPDATE
+    `;
+    const from = rows[0]?.number;
+
+    if (from === undefined) {
+      return;
+    }
+
+    const to = team.number ?? from;
+
+    if (to < from) {
+      await tx`
+        UPDATE teams SET number = number + 1
+        WHERE event_id = ${eventId} AND number >= ${to} AND number < ${from} AND id <> ${teamId}
+      `;
+    } else if (to > from) {
+      await tx`
+        UPDATE teams SET number = number - 1
+        WHERE event_id = ${eventId} AND number > ${from} AND number <= ${to} AND id <> ${teamId}
+      `;
+    }
+
+    await tx`
+      UPDATE teams SET name = ${team.name}, number = ${to}, language_id = ${team.languageId}
+      WHERE id = ${teamId} AND event_id = ${eventId}
+    `;
+  });
 }
 
 export interface TeamBatchEntry {

@@ -2,7 +2,16 @@ import { eventRole, json } from '@/server/http/middleware';
 import { badRequest, notFound, route } from '@/server/http/route';
 import { getLanguage, listLanguages } from '@/server/services/languages';
 import { MANAGER_ROLES } from '@/server/services/permissions';
-import { addTeam, deleteTeam, findTeamByName, listTeams, saveTeams, updateTeam } from '@/server/services/teams';
+import { questionsLocked } from '@/server/services/runs';
+import {
+  addTeam,
+  checkTeamNumber,
+  deleteTeam,
+  findTeamByName,
+  listTeams,
+  saveTeams,
+  updateTeam
+} from '@/server/services/teams';
 import type { Routes } from '@/server/types';
 import type { WebSocketServer } from '@/server/webSocket';
 import { z } from 'zod';
@@ -13,7 +22,7 @@ const NewTeam = z.object({
 });
 const TeamChange = NewTeam.extend({
   id: z.string({ error: 'Team not found' }),
-  number: z.number({ error: 'Team number is required' }).int().positive('Team number must be positive')
+  number: z.number({ error: 'Team number must be a number' }).int().positive('Team number must be positive').optional()
 });
 const TeamId = z.object({ id: z.string({ error: 'Team not found' }) });
 const TeamBatch = z.object({
@@ -58,7 +67,7 @@ export const createTeamsRoutes = (wsServer: WebSocketServer): Routes => ({
     GET: route(managers(), async ({ event }) => {
       const [teams, languages] = await Promise.all([listTeams(event.id), listLanguages(event.id)]);
 
-      return { eventName: event.name, teams, languages };
+      return { eventName: event.name, teams, languages, numbersLocked: await questionsLocked(event.id) };
     }),
 
     POST: route(managers(), json(NewTeam), async ({ event, body }) => {
@@ -70,6 +79,7 @@ export const createTeamsRoutes = (wsServer: WebSocketServer): Routes => ({
 
     PATCH: route(managers(), json(TeamChange), async ({ event, body }) => {
       await checkTeam(event.id, body, body.id);
+      await checkTeamNumber(event.id, body.id, body.number);
       await updateTeam(event.id, body.id, body);
 
       return {};

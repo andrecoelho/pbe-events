@@ -13,7 +13,8 @@ import { cellText, COLUMNS, copyRows, isEditable, parseLanguage, planPaste, type
 import type { Team, TeamsValt } from './teamsValt';
 
 // The teams table (#67), built like the questions table (#66): every team as plain text. Dragging across cells
-// selects them and Cmd+C copies them as rows; clicking a Name or Language cell edits it. Tab moves to the next
+// selects them and Cmd+C copies them as rows; clicking a #, Name or Language cell edits it (a new # moves the team
+// there, #105). Tab moves to the next
 // cell (past the last one it adds a team), Enter finishes, Esc cancels, and pasting a block of names (or Name and
 // Language columns) spreads it from the cell, adding teams past the last one.
 
@@ -194,7 +195,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
     const key = cellKey(team.id, column);
     const text = cellText(team as Team, column, snap.languages);
     const language = snap.languages.find((l) => l.id === team.languageId);
-    const editable = isEditable(column);
+    const editable = isEditable(column, snap.numbersLocked);
     const selected = !!rect && c >= rect.c0 && c <= rect.c1 && row >= rect.r0 && row <= rect.r1;
 
     const classes = [
@@ -212,8 +213,9 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
         data-key={editable ? key : undefined}
         data-placeholder={editable ? PLACEHOLDERS[column] : undefined}
         className={classes}
+        title={column === 'number' && editable ? 'Type a new number to move the team' : undefined}
       >
-        {column === 'number' && text}
+        {column === 'number' && editing?.key !== key && text}
         {column === 'joinCode' && <span className='font-mono tracking-widest'>{text}</span>}
         {editing?.key === key && column === 'language' ? (
           <CellSelect
@@ -242,7 +244,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
             {text}
           </span>
         ) : (
-          editable && text
+          editable && column !== 'number' && text
         )}
       </td>
     );

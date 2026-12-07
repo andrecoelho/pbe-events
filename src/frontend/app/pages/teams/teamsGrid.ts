@@ -27,7 +27,9 @@ const HEADER_NAMES: Record<string, Column> = {
   code: 'joinCode'
 };
 
-export const isEditable = (column: Column) => column === 'name' || column === 'language';
+// The # cell takes a new number for the team (#105), except while the run locks team numbers.
+export const isEditable = (column: Column, numbersLocked = false) =>
+  column === 'name' || column === 'language' || (column === 'number' && !numbersLocked);
 
 export interface GridLanguage {
   id: string;

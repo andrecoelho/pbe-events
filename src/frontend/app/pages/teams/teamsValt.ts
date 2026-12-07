@@ -29,6 +29,8 @@ export interface TeamsStore {
   languages: Language[];
   // In number order.
   teams: Team[];
+  // While the run is in progress or paused, team numbers can't change (#105).
+  numbersLocked: boolean;
   saveState: 'idle' | 'saving' | 'saved' | 'failed';
 }
 
@@ -47,6 +49,7 @@ export class TeamsValt {
       languages: [],
       teams: [],
       copiedTeamIds: new Set(),
+      numbersLocked: false,
       saveState: 'idle'
     });
   }
@@ -61,6 +64,11 @@ export class TeamsValt {
     this.saving--;
     this.saveFailed ||= !result.ok;
 
+    // A run started while this page was open: numbers are locked now.
+    if (!result.ok && result.status === 423) {
+      this.store.numbersLocked = true;
+    }
+
     if (this.saving === 0) {
       this.store.saveState = this.saveFailed ? 'failed' : 'saved';
       this.saveFailed = false;
@@ -70,7 +78,7 @@ export class TeamsValt {
   }
 
   async init(eventId: string) {
-    const result = await api<{ eventName: string; teams: Team[]; languages: Language[] }>(
+    const result = await api<{ eventName: string; teams: Team[]; languages: Language[]; numbersLocked: boolean }>(
       `/api/events/${eventId}/teams`
     );
 
@@ -82,6 +90,7 @@ export class TeamsValt {
     this.store.eventName = result.data.eventName;
     this.store.languages = result.data.languages;
     this.store.teams = result.data.teams;
+    this.store.numbersLocked = result.data.numbersLocked;
     this.store.initialized = true;
 
     return { ok: true } as const;
@@ -107,10 +116,14 @@ export class TeamsValt {
     return { ok: true, id };
   }
 
-  // Saves an edited Name or Language cell.
+  // Saves an edited #, Name or Language cell.
   async saveCell(teamId: string, column: Column, text: string): Promise<Outcome> {
     const team = this.store.teams.find((t) => t.id === teamId);
     const value = text.trim();
+
+    if (column === 'number' && team) {
+      return await this.moveTeam(team, value);
+    }
 
     if (!team || (column !== 'name' && column !== 'language')) {
       return { ok: true };
@@ -154,6 +167,46 @@ export class TeamsValt {
       Object.assign(team, before);
       return { ok: false, error: result.error };
     }
+
+    return { ok: true };
+  }
+
+  // Gives the team the typed number (#105), as the questions table does: the team that had it, and the ones
+  // between, move up or down one.
+  private async moveTeam(team: Team, value: string): Promise<Outcome> {
+    const count = this.store.teams.length;
+    const number = Number(value);
+
+    if (!Number.isInteger(number) || number < 1 || number > count) {
+      return { ok: false, error: `The team number must be a whole number from 1 to ${count}.` };
+    }
+
+    if (number === team.number) {
+      return { ok: true };
+    }
+
+    const result = await this.api(`/api/events/${this.store.eventId}/teams`, {
+      method: 'PATCH',
+      json: { id: team.id, name: team.name, number, languageId: team.languageId }
+    });
+
+    if (!result.ok) {
+      return { ok: false, error: result.error };
+    }
+
+    const from = team.number;
+
+    for (const other of this.store.teams) {
+      if (other.id === team.id) {
+        other.number = number;
+      } else if (number < from && other.number >= number && other.number < from) {
+        other.number += 1;
+      } else if (number > from && other.number > from && other.number <= number) {
+        other.number -= 1;
+      }
+    }
+
+    this.store.teams.sort((a, b) => a.number - b.number);
 
     return { ok: true };
   }
