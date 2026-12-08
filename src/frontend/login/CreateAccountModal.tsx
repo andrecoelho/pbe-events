@@ -2,13 +2,17 @@ import { api } from '@/frontend/utils/api';
 import { useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { modal } from '../components/Modal';
+import { PasswordInput } from '../components/PasswordInput';
+import { suggestEmail } from './emailTypo';
 
 export function CreateAccountModal() {
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  // A likely typo fix for the email ("…@gmail.com" for "…@gmial.com"), and the address the person said is right.
+  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
+  const [keptEmail, setKeptEmail] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -19,7 +23,6 @@ export function CreateAccountModal() {
   const [firstNameError, setFirstNameError] = useState('');
   const [lastNameError, setLastNameError] = useState('');
   const [passwordError, setPasswordError] = useState('');
-  const [confirmPasswordError, setConfirmPasswordError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -65,6 +68,26 @@ export function CreateAccountModal() {
     setAvatarPreview(null);
   };
 
+  // Shows a suggestion when the email's domain looks mistyped, unless the person already kept this address.
+  const checkEmail = () => {
+    const trimmed = email.trim();
+    const suggestion = trimmed === keptEmail ? null : suggestEmail(trimmed);
+
+    setEmailSuggestion(suggestion);
+
+    return suggestion !== null;
+  };
+
+  const handleUseSuggestion = () => {
+    setEmail(emailSuggestion!);
+    setEmailSuggestion(null);
+  };
+
+  const handleKeepEmail = () => {
+    setKeptEmail(email.trim());
+    setEmailSuggestion(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -73,7 +96,6 @@ export function CreateAccountModal() {
     setFirstNameError('');
     setLastNameError('');
     setPasswordError('');
-    setConfirmPasswordError('');
 
     let hasError = false;
 
@@ -100,15 +122,10 @@ export function CreateAccountModal() {
       hasError = true;
     }
 
-    if (!confirmPassword) {
-      setConfirmPasswordError('Please confirm your password');
-      hasError = true;
-    } else if (password !== confirmPassword) {
-      setConfirmPasswordError('Passwords do not match');
-      hasError = true;
-    }
-
     if (hasError) return;
+
+    // Asks once about a likely typo before creating the account.
+    if (checkEmail()) return;
 
     setSaving(true);
 
@@ -126,7 +143,9 @@ export function CreateAccountModal() {
       const result = await api('/api/signup', { method: 'POST', body: formData });
 
       if (result.ok) {
-        modal.close();
+        // Signup signed the new account in (#73).
+        location.reload();
+        return;
       } else if (result.error.toLowerCase().includes('email')) {
         // Server-side validation errors go next to the field they're about.
         setEmailError(result.error);
@@ -203,10 +222,28 @@ export function CreateAccountModal() {
             onChange={(e) => {
               setEmail(e.target.value);
               setEmailError('');
+              setEmailSuggestion(null);
             }}
+            onBlur={() => email.trim() && checkEmail()}
+            autoComplete='email'
             disabled={saving}
           />
           {emailError && <p className='text-error text-sm mt-1'>{emailError}</p>}
+          {emailSuggestion && (
+            <div role='alert' className='alert alert-warning mt-2 flex flex-wrap'>
+              <span>
+                Did you mean <strong>{emailSuggestion}</strong>?
+              </span>
+              <div className='flex gap-2'>
+                <button type='button' className='btn btn-sm' onClick={handleUseSuggestion}>
+                  Use it
+                </button>
+                <button type='button' className='btn btn-sm btn-ghost' onClick={handleKeepEmail}>
+                  No, mine is right
+                </button>
+              </div>
+            </div>
+          )}
         </fieldset>
 
         {/* Name Fields */}
@@ -248,39 +285,22 @@ export function CreateAccountModal() {
 
         {/* Password */}
         <fieldset className='form-control w-full'>
-          <div className='label'>
+          <label className='label' htmlFor='signup-password'>
             <span className='label-text'>Password</span>
-          </div>
-          <input
-            type='password'
-            className={`input input-bordered w-full ${passwordError ? 'input-error' : ''}`}
+          </label>
+          <PasswordInput
+            id='signup-password'
+            className={`input-bordered w-full ${passwordError ? 'input-error' : ''}`}
             value={password}
             onChange={(e) => {
               setPassword(e.target.value);
               setPasswordError('');
             }}
             placeholder='At least 8 characters'
+            autoComplete='new-password'
             disabled={saving}
           />
           {passwordError && <p className='text-error text-sm mt-1'>{passwordError}</p>}
-        </fieldset>
-
-        {/* Confirm Password */}
-        <fieldset className='form-control w-full'>
-          <div className='label'>
-            <span className='label-text'>Confirm Password</span>
-          </div>
-          <input
-            type='password'
-            className={`input input-bordered w-full ${confirmPasswordError ? 'input-error' : ''}`}
-            value={confirmPassword}
-            onChange={(e) => {
-              setConfirmPassword(e.target.value);
-              setConfirmPasswordError('');
-            }}
-            disabled={saving}
-          />
-          {confirmPasswordError && <p className='text-error text-sm mt-1'>{confirmPasswordError}</p>}
         </fieldset>
 
         {/* Actions */}

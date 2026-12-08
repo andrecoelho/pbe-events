@@ -1,4 +1,4 @@
-import { auth, json } from '@/server/http/middleware';
+import { auth, json, limiter } from '@/server/http/middleware';
 import { badRequest, notFound, route } from '@/server/http/route';
 import {
   changePassword,
@@ -29,6 +29,9 @@ const PasswordChange = z.object({
     .min(1, passwordsRequired)
     .min(8, 'New password must be at least 8 characters')
 });
+
+// Attempts to change a password, per account.
+const passwordChangesPerUser = limiter({ limit: 10, windowMs: 15 * 60_000 });
 
 export const userRoutes: Routes = {
   // Look a user up by email, to share an event with them.
@@ -75,6 +78,9 @@ export const userRoutes: Routes = {
 
   '/api/users/me/password': {
     PATCH: route(auth(), json(PasswordChange), async ({ user, body }) => {
+      // Checking the current password is a way to guess it, so it's limited like signing in (#77).
+      passwordChangesPerUser(user.id);
+
       if (!(await changePassword(user.id, body.currentPassword, body.newPassword))) {
         throw badRequest('Current password is incorrect');
       }

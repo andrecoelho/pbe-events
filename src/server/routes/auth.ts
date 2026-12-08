@@ -1,4 +1,4 @@
-import { json, rateLimit } from '@/server/http/middleware';
+import { json, limiter, rateLimit } from '@/server/http/middleware';
 import { badRequest, forbidden, route, unauthorized } from '@/server/http/route';
 import { resetPasswordWithToken } from '@/server/services/adminUsers';
 import { createSession, deleteSession, endUserSessions, sessionClient } from '@/server/session';
@@ -17,17 +17,27 @@ function sessionCookie(value: string, extra = '') {
   return httpOnlyCookie('sessionId', value, extra);
 }
 
+// Sign-in attempts per account, whatever address they come from, so a password can't be guessed by spreading attempts
+// over many addresses (#77). The per-address limit stays loose because organizers and judges at one venue often share
+// its Wi-Fi address.
+const loginAttemptsPerEmail = limiter({ limit: 10, windowMs: 15 * 60_000 });
+
 export const authRoutes: Routes = {
   '/api/login': {
-    POST: route(async ({ req, server }) => {
+    POST: route(rateLimit({ limit: 20, windowMs: 60_000 }), async ({ req, server }) => {
       const { email, password } = (await req.json().catch(() => ({}))) as { email?: unknown; password?: unknown };
 
       // One message for every failure, so it doesn't reveal which emails have accounts.
-      const invalid = () => unauthorized('That email and password don’t match an account. Check them and try again.');
+      const invalid = () =>
+        unauthorized(
+          'That email and password don’t match an account. Check the email for typos and that Caps Lock is off.'
+        );
 
       if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         throw invalid();
       }
+
+      loginAttemptsPerEmail(email.trim().toLowerCase());
 
       const user = await getLoginByEmail(email);
 
@@ -67,9 +77,9 @@ export const authRoutes: Routes = {
     })
   },
 
-  // Multipart form: email, firstName, lastName, password and an optional avatar.
+  // Multipart form: email, firstName, lastName, password and an optional avatar. Signs the new account in (#73).
   '/api/signup': {
-    POST: route(async ({ req }) => {
+    POST: route(rateLimit({ limit: 10, windowMs: 60 * 60_000 }), async ({ req, server }) => {
       const form = await req.formData();
       const text = (name: string) => {
         const value = form.get(name);
@@ -103,7 +113,7 @@ export const authRoutes: Routes = {
 
       await createUser({ id, email, firstName, lastName, password, avatarUrl });
 
-      return {};
+      return apiData({}, { 'Set-Cookie': sessionCookie(await createSession(id, sessionClient(req, server))) });
     })
   }
 };

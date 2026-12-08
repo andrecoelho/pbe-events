@@ -162,13 +162,13 @@ interface RateLimitOptions {
   key?: (ctx: BaseCtx) => string;
 }
 
-// In-memory fixed-window limiter (one process, so no shared store needed). 429 with Retry-After.
-// Each call keeps its own counts, so create one per route.
-export function rateLimit({ limit, windowMs, key = clientIp }: RateLimitOptions) {
+// In-memory fixed-window limiter (one process, so no shared store needed). `hit(key)` counts an attempt and throws a
+// 429 (with Retry-After) once `limit` is passed within the window. Each call keeps its own counts.
+export function limiter({ limit, windowMs }: { limit: number; windowMs: number }) {
   const windows = new Map<string, { count: number; resetAt: number }>();
   let nextSweep = 0;
 
-  return middleware<{}>(async (ctx, next) => {
+  return function hit(key: string) {
     const now = Date.now();
 
     if (now >= nextSweep) {
@@ -179,20 +179,30 @@ export function rateLimit({ limit, windowMs, key = clientIp }: RateLimitOptions)
       nextSweep = now + windowMs;
     }
 
-    const k = key(ctx);
-    let window = windows.get(k);
+    let window = windows.get(key);
 
     if (!window || window.resetAt <= now) {
       window = { count: 0, resetAt: now + windowMs };
-      windows.set(k, window);
+      windows.set(key, window);
     }
 
     window.count++;
 
     if (window.count > limit) {
       const seconds = Math.ceil((window.resetAt - now) / 1000);
-      throw tooManyRequests(`Too many attempts. Try again in ${seconds} seconds.`, seconds);
+      const wait = seconds > 90 ? `${Math.ceil(seconds / 60)} minutes` : `${seconds} seconds`;
+
+      throw tooManyRequests(`Too many attempts. Try again in ${wait}.`, seconds);
     }
+  };
+}
+
+// limiter() as a middleware, counting every request to the route. Create one per route.
+export function rateLimit({ limit, windowMs, key = clientIp }: RateLimitOptions) {
+  const hit = limiter({ limit, windowMs });
+
+  return middleware<{}>(async (ctx, next) => {
+    hit(key(ctx));
 
     return next();
   });
