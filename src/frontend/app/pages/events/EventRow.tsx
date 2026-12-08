@@ -1,4 +1,3 @@
-import { plural, RUN_STATUS_LABEL, setupProblems } from '@/eventReadiness';
 import { allTags } from '@/eventTags';
 import { eventUrl } from '@/eventUrls';
 import { exportEventFile, importEventFile } from '@/frontend/app/eventFileActions';
@@ -6,200 +5,119 @@ import { openPresenter } from '@/frontend/app/pages/event/EventLayout';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon, type IconName } from '@/frontend/components/Icon';
-import { roleBadgeColors, roleGradients } from '@/frontend/utils/roleColors';
-import { memo, useRef, type CSSProperties } from 'react';
+import { memo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useSnapshot, type Snapshot } from 'valtio';
+import { eventAction, eventStatus, eventSummary, type StatusTone } from './eventCardView';
 import { eventNameModal } from './EventNameModal';
 import { eventTagsModal } from './EventTagsModal';
-import type { Snapshot } from 'valtio';
 import { useEventsValt, type PBEEvent } from './eventValt';
+import { TagPill } from './TagPill';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
-// 'no languages, no teams' → 'No languages, no teams'.
-const sentence = (parts: string[]) => {
-  const text = parts.join(', ');
-
-  return text.charAt(0).toUpperCase() + text.slice(1);
+// Each a pale fill with an 800/900 text on it (WCAG AA).
+const STATUS_COLORS: Record<StatusTone, string> = {
+  ready: 'bg-green-100 text-green-800',
+  setup: 'bg-amber-100 text-amber-900',
+  live: 'bg-red-100 text-red-800',
+  paused: 'bg-orange-100 text-orange-900',
+  grading: 'bg-sky-100 text-sky-800',
+  done: 'bg-base-200 text-base-content/80'
 };
 
-// Under the name, for events that aren't archived: before the run, what it still needs or that it's ready (for
-// judges, that it hasn't started); once it has started, its status.
-function Status({ event }: { event: Snapshot<PBEEvent> }) {
-  const { archivedAt, counts, runStatus } = event;
+// The user's role in the event, before its date. Pale fills with 900 text (WCAG AA).
+const ROLE_COLORS: Record<PBEEvent['roleId'], string> = {
+  owner: 'bg-emerald-100 text-emerald-900',
+  admin: 'bg-sky-100 text-sky-900',
+  judge: 'bg-amber-100 text-amber-900'
+};
 
-  if (archivedAt) {
-    return null;
-  }
+type MenuItem = { label: string; icon?: IconName; href?: string; onClick?: () => void; danger?: boolean } | 'divider';
 
-  if (runStatus !== 'not_started') {
-    return (
-      <span className={`badge badge-sm ${runStatus === 'completed' ? 'badge-ghost' : 'badge-success'}`}>
-        {RUN_STATUS_LABEL[runStatus]}
-      </span>
-    );
-  }
-
-  // Judges don't see what the event still needs.
-  if (!counts) {
-    return <span className='badge badge-sm badge-ghost'>{RUN_STATUS_LABEL[runStatus]}</span>;
-  }
-
-  const problems = setupProblems(counts);
-
-  return problems.length === 0 ? (
-    <span className='text-sm text-success'>Ready to run</span>
-  ) : (
-    <span className='text-sm text-base-content/70'>
-      <Icon name='exclamation-triangle' className='size-4 inline -mt-0.5 mr-1 text-warning' />
-      {sentence(problems)}
-    </span>
-  );
-}
-
-// One fact about the event, with an icon so the facts on a line don't run together.
-const Detail = ({ icon, label, className = '' }: { icon: IconName; label: string; className?: string }) => (
-  <li className={`flex items-center gap-1 ${className}`}>
-    <Icon name={icon} className='size-4 opacity-70' />
-    {label}
-  </li>
-);
-
-// The line under the status: the event's size before the run, then the question on screen, the teams that joined
-// and how far grading has got.
-function Details({ event }: { event: Snapshot<PBEEvent> }) {
-  const { archivedAt, counts, progress, runStatus } = event;
-
-  if (archivedAt) {
-    return null;
-  }
-
-  const live = runStatus === 'in_progress' || runStatus === 'paused';
-  const allGraded = progress.questions > 0 && progress.questionsGraded === progress.questions;
-  const items =
-    runStatus === 'not_started' ? (
-      counts ? (
-        <>
-          <Detail icon='light-bulb' label={plural(counts.questions, 'question')} />
-          <Detail icon='user-group' label={plural(counts.teams, 'team')} />
-          <Detail icon='scale' label={counts.judges === 0 ? 'No judges' : plural(counts.judges, 'judge')} />
-        </>
-      ) : (
-        <Detail icon='light-bulb' label={plural(progress.questions, 'question')} />
-      )
-    ) : (
-      <>
-        {live && progress.currentQuestion !== null && (
-          <Detail icon='play' label={`Question ${progress.currentQuestion} of ${progress.questions}`} />
-        )}
-        {live && counts && (
-          <Detail icon='signal' label={`${counts.teamsJoined} of ${plural(counts.teams, 'team')} joined`} />
-        )}
-        {progress.questions > 0 && (
-          <Detail
-            icon='check'
-            label={allGraded ? 'All graded' : `${progress.questionsGraded} of ${progress.questions} graded`}
-            className={allGraded ? 'text-success' : ''}
-          />
-        )}
-      </>
-    );
-
-  return <ul className='flex flex-wrap gap-x-4 gap-y-1 text-sm text-base-content/70 mt-1'>{items}</ul>;
-}
-
-type Shortcut = { label: string; icon: IconName; color: string; href?: string; onClick?: () => void };
-
-// Shortcuts to the event's sections and to running it, with the old event cards' icons. The setup sections come
-// first, in the event menu's order, then a divider and the run's pages, as in the event's tabs. Each group's colors
-// are distinct hues at the same strength (600, stone 500), so no two icons in a group look alike.
-function Actions({ event }: { event: Snapshot<PBEEvent> }) {
-  const valt = useEventsValt();
-  const canManage = event.roleId === 'owner' || event.roleId === 'admin';
-  const button =
-    'btn btn-ghost btn-sm btn-square tooltip hover:bg-base-content/5 hover:border-transparent [&:hover>svg]:brightness-75';
-
-  const setup: Shortcut[] = [
-    { label: 'Languages', icon: 'language', color: 'text-cyan-600', href: eventUrl(event.id, 'languages') },
-    { label: 'Questions', icon: 'light-bulb', color: 'text-yellow-600', href: eventUrl(event.id, 'questions') },
-    { label: 'Teams', icon: 'user-group', color: 'text-purple-600', href: eventUrl(event.id, 'teams') },
-    { label: 'Permissions', icon: 'key', color: 'text-stone-500', href: eventUrl(event.id, 'permissions') },
-    {
-      label: 'Import event file',
-      icon: 'arrow-down-tray',
-      color: 'text-teal-600',
-      onClick: () => void importEventFile(() => valt.init(), { id: event.id, name: event.name })
-    },
-    {
-      label: 'Export event file',
-      icon: 'arrow-up-tray',
-      color: 'text-emerald-600',
-      onClick: () => void exportEventFile(event.id)
-    }
-  ];
-
-  const run: Shortcut[] = [
-    { label: 'Run', icon: 'play-circle', color: 'text-green-600', href: eventUrl(event.id, 'run') },
-    {
-      label: 'Present',
-      icon: 'presentation-chart-bar',
-      color: 'text-indigo-600',
-      onClick: () => openPresenter(event.id)
-    },
-    { label: 'Grade', icon: 'scale', color: 'text-orange-600', href: eventUrl(event.id, 'grade') },
-    { label: 'Live connections', icon: 'signal', color: 'text-fuchsia-600', href: eventUrl(event.id, 'connections') },
-    { label: 'Results', icon: 'chart-bar', color: 'text-sky-600', href: eventUrl(event.id, 'results') }
-  ];
-
-  const render = ({ label, icon, color, href, onClick }: Shortcut) => {
-    const props = { className: `${button} ${color}`, 'data-tip': label, 'aria-label': label };
-    const content = <Icon name={icon} className='size-5' />;
-
-    return href ? (
-      <a key={label} {...props} href={href}>
-        {content}
-      </a>
-    ) : (
-      <button key={label} {...props} onClick={onClick}>
-        {content}
-      </button>
-    );
-  };
-
-  // Judges can only grade: one labeled button rather than a lone icon.
-  if (!canManage) {
-    return (
-      <a
-        className='btn btn-sm btn-ghost text-orange-600 hover:bg-base-content/5 hover:border-transparent max-sm:-ml-3'
-        href={eventUrl(event.id, 'grade')}
-      >
-        <Icon name='scale' className='size-5' />
-        Grade
-      </a>
-    );
-  }
+// A button that opens a menu in the top layer, anchored under it.
+function Menu({
+  id,
+  label,
+  buttonClassName,
+  children,
+  items
+}: {
+  id: string;
+  label: string;
+  buttonClassName: string;
+  children: ReactNode;
+  items: MenuItem[];
+}) {
+  const menuRef = useRef<HTMLUListElement>(null);
+  const anchor = `--${id}`;
 
   return (
-    // Each group wraps as a whole on narrow screens.
-    <div className='flex flex-wrap items-center justify-end gap-y-1 max-sm:justify-start max-sm:-ml-2'>
-      <div className='flex'>{setup.map(render)}</div>
-      <div className='flex sm:border-l sm:border-base-300 sm:ml-1 sm:pl-1'>{run.map(render)}</div>
+    <div className='flex'>
+      <button
+        className={buttonClassName}
+        popoverTarget={id}
+        style={{ anchorName: anchor } as CSSProperties}
+        aria-label={label}
+      >
+        {children}
+      </button>
+      <ul
+        ref={menuRef}
+        id={id}
+        popover='auto'
+        className='dropdown dropdown-end menu bg-base-100 rounded-box border border-base-300 z-10 w-52 p-2 shadow-lg'
+        style={{ positionAnchor: anchor } as CSSProperties}
+      >
+        {items.map((item, i) => {
+          if (item === 'divider') {
+            return <li key={i} className='my-1 border-t border-base-300' role='separator' />;
+          }
+
+          const content = (
+            <>
+              {item.icon && <Icon name={item.icon} className='size-4' />}
+              {item.label}
+            </>
+          );
+          const className = item.danger ? 'text-red-700' : '';
+
+          return (
+            <li key={item.label}>
+              {item.href ? (
+                <a className={className} href={item.href} onClick={() => menuRef.current?.hidePopover()}>
+                  {content}
+                </a>
+              ) : (
+                <button
+                  className={className}
+                  onClick={() => {
+                    menuRef.current?.hidePopover();
+                    item.onClick?.();
+                  }}
+                >
+                  {content}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
 
-// One event in the list (#71): name (opens the event), status, role, shortcuts, creation date and, for owners and
-// admins, a menu.
+// One event in the list (#116): its name, status, tags and where it stands, then the user's role, its date, the one
+// thing to do next, its sections and, for owners and admins, a menu to manage it.
 export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
   const valt = useEventsValt();
-  const menuRef = useRef<HTMLUListElement>(null);
-  const canEdit = event.roleId === 'owner' || event.roleId === 'admin';
-  const canDelete = event.roleId === 'owner';
-  const menuId = `EventRow__menu-${event.id}`;
-  const anchor = `--event-menu-${event.id}`;
+  const { tags: selectedTags } = useSnapshot(valt.store);
+  const canManage = event.roleId === 'owner' || event.roleId === 'admin';
+  const status = eventStatus(event);
+  const action = eventAction(event);
+  const summary = event.archivedAt ? '' : eventSummary(event);
+  const selected = new Set(selectedTags.map((t) => t.toLocaleLowerCase()));
 
   const run = async (action: () => Promise<void>) => {
-    menuRef.current?.hidePopover();
-
     try {
       await action();
     } catch (error: unknown) {
@@ -238,8 +156,6 @@ export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
       }
     });
 
-  const handleArchive = () => run(() => valt.setArchived(event.id, !event.archivedAt));
-
   const handleDelete = () =>
     run(async () => {
       const confirmed = await confirmModal.open(
@@ -251,94 +167,116 @@ export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
       }
     });
 
+  const sections: MenuItem[] = [
+    { label: 'Languages', icon: 'language', href: eventUrl(event.id, 'languages') },
+    { label: 'Questions', icon: 'light-bulb', href: eventUrl(event.id, 'questions') },
+    { label: 'Teams', icon: 'user-group', href: eventUrl(event.id, 'teams') },
+    { label: 'Permissions', icon: 'key', href: eventUrl(event.id, 'permissions') },
+    'divider',
+    { label: 'Run', icon: 'play-circle', href: eventUrl(event.id, 'run') },
+    { label: 'Present', icon: 'presentation-chart-bar', onClick: () => openPresenter(event.id) },
+    { label: 'Grade', icon: 'scale', href: eventUrl(event.id, 'grade') },
+    { label: 'Live connections', icon: 'signal', href: eventUrl(event.id, 'connections') },
+    { label: 'Results', icon: 'chart-bar', href: eventUrl(event.id, 'results') }
+  ];
+
+  const manage: MenuItem[] = [
+    { label: 'Rename', icon: 'pencil-square', onClick: handleRename },
+    { label: 'Duplicate', icon: 'document-duplicate', onClick: handleDuplicate },
+    { label: 'Edit tags', icon: 'tag', onClick: handleTags },
+    'divider',
+    {
+      label: 'Import event file',
+      icon: 'arrow-down-tray',
+      onClick: () => void importEventFile(() => valt.init(), { id: event.id, name: event.name })
+    },
+    { label: 'Export event file', icon: 'arrow-up-tray', onClick: () => void exportEventFile(event.id) },
+    'divider',
+    {
+      label: event.archivedAt ? 'Unarchive' : 'Archive',
+      icon: 'archive-box',
+      onClick: () => run(() => valt.setArchived(event.id, !event.archivedAt))
+    },
+    ...(event.roleId === 'owner'
+      ? [{ label: 'Delete', icon: 'trash', onClick: handleDelete, danger: true } satisfies MenuItem]
+      : [])
+  ];
+
   return (
-    <li className='list-row items-center [&:not(:last-child)]:after:border-base-300'>
-      <div
-        className={`w-1.5 self-stretch rounded-full max-sm:row-span-2 ${roleGradients[event.roleId]}`}
-        aria-hidden='true'
-      />
-      <div className='min-w-0'>
-        <div className='flex items-center gap-2 min-w-0'>
-          <a
-            href={eventUrl(event.id)}
-            className={`font-semibold text-lg link link-hover truncate ${event.archivedAt ? 'text-base-content/60' : ''}`}
-          >
+    <li className='bg-base-100 rounded-box border border-base-300 p-5'>
+      <div className='flex items-start justify-between gap-3'>
+        <div className='flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0'>
+          <a href={eventUrl(event.id)} className='text-lg font-semibold link link-hover break-words min-w-0'>
             {event.name}
           </a>
-          {event.archivedAt && <span className='badge badge-sm badge-ghost flex-none'>Archived</span>}
+          {event.archivedAt && <span className='badge badge-sm border-0 bg-base-200 text-base-content'>Archived</span>}
         </div>
-        <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
-          <Status event={event} />
-          {event.tags.length > 0 && (
-            <ul className='flex flex-wrap gap-1' aria-label='Tags'>
-              {event.tags.map((tag) => (
-                <li key={tag}>
-                  <button
-                    className='badge badge-sm badge-outline cursor-pointer hover:badge-neutral'
-                    title={`Show only events tagged “${tag}”`}
-                    onClick={() => valt.setTagFilter(tag)}
-                  >
-                    {tag}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <Details event={event} />
+        {!event.archivedAt && (
+          <span
+            className={`flex-none inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-medium ${STATUS_COLORS[status.tone]}`}
+          >
+            {status.tone === 'live' && <span className='size-2 rounded-full bg-red-600 animate-pulse' />}
+            {status.label}
+          </span>
+        )}
       </div>
-      {/* Under the name on phones, so the name keeps the row's width. */}
-      <div className='flex flex-col items-end gap-1 max-sm:row-start-2 max-sm:col-start-2 max-sm:items-start'>
-        <Actions event={event} />
-        <div className='flex items-center gap-3'>
-          <span className={`badge badge-sm capitalize w-16 ${roleBadgeColors[event.roleId]}`}>{event.roleId}</span>
-          <span className='text-sm text-base-content/60 whitespace-nowrap hidden sm:inline'>
+
+      {event.tags.length > 0 && (
+        <ul className='flex flex-wrap gap-1.5 mt-2' aria-label='Tags'>
+          {event.tags.map((tag) => {
+            const isSelected = selected.has(tag.toLocaleLowerCase());
+
+            return (
+              <li key={tag}>
+                <TagPill
+                  tag={tag}
+                  selected={isSelected}
+                  title={isSelected ? `Stop filtering by “${tag}”` : `Show events tagged “${tag}”`}
+                  onClick={() => valt.toggleTag(tag)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {summary && <p className='mt-2 text-base-content/80'>{summary}</p>}
+
+      <div className='flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-base-300'>
+        <div className='flex items-center gap-2 flex-1 min-w-0'>
+          <span className={`badge badge-sm border-0 capitalize ${ROLE_COLORS[event.roleId]}`} title='Your role'>
+            {event.roleId}
+          </span>
+          <span className='text-sm text-base-content/70 whitespace-nowrap'>
             Created {dateFormat.format(new Date(event.createdAt))}
           </span>
         </div>
+        <a className='btn btn-primary btn-sm' href={eventUrl(event.id, action.page || undefined)}>
+          <Icon name={action.icon} className='size-4' />
+          {action.label}
+        </a>
+        {canManage && (
+          <>
+            <Menu
+              id={`event-sections-${event.id}`}
+              label={`Sections of ${event.name}`}
+              buttonClassName='btn btn-sm'
+              items={sections}
+            >
+              Sections
+              <Icon name='chevron-down' className='size-4' />
+            </Menu>
+            <Menu
+              id={`event-actions-${event.id}`}
+              label={`Actions for ${event.name}`}
+              buttonClassName='btn btn-ghost btn-sm btn-square'
+              items={manage}
+            >
+              <Icon name='ellipsis-horizontal' className='size-5' />
+            </Menu>
+          </>
+        )}
       </div>
-      {canEdit ? (
-        // One grid cell for the button and its menu (the menu shows in the top layer).
-        <div className='flex'>
-          <button
-            className='btn btn-ghost btn-sm btn-square'
-            popoverTarget={menuId}
-            style={{ anchorName: anchor } as CSSProperties}
-            aria-label={`Actions for ${event.name}`}
-          >
-            <Icon name='chevron-down' className='size-4' />
-          </button>
-          <ul
-            ref={menuRef}
-            id={menuId}
-            popover='auto'
-            className='dropdown dropdown-end menu bg-base-100 rounded-box z-10 w-40 p-2 shadow'
-            style={{ positionAnchor: anchor } as CSSProperties}
-          >
-            <li>
-              <button onClick={handleRename}>Rename</button>
-            </li>
-            <li>
-              <button onClick={handleDuplicate}>Duplicate</button>
-            </li>
-            <li>
-              <button onClick={handleTags}>Edit tags</button>
-            </li>
-            <li>
-              <button onClick={handleArchive}>{event.archivedAt ? 'Unarchive' : 'Archive'}</button>
-            </li>
-            {canDelete && (
-              <li>
-                <button className='text-error' onClick={handleDelete}>
-                  Delete
-                </button>
-              </li>
-            )}
-          </ul>
-        </div>
-      ) : (
-        <span className='w-8' />
-      )}
     </li>
   );
 });

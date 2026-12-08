@@ -1,4 +1,5 @@
 import { MAX_TAG_LENGTH, MAX_TAGS, normalizeTag, normalizeTags, tagsProblem } from '@/eventTags';
+import { tagColors } from '@/tagColors';
 import { Icon } from '@/frontend/components/Icon';
 import { modal } from '@/frontend/components/Modal';
 import { useState, type KeyboardEvent } from 'react';
@@ -37,6 +38,8 @@ function EventTagsModal(props: Props) {
     }
   };
 
+  const colorOf = tagColors([...props.suggestions, ...tags]);
+
   return (
     <div className='modal-box'>
       <h3 className='font-bold text-lg mb-1'>Tags</h3>
@@ -46,12 +49,12 @@ function EventTagsModal(props: Props) {
       </p>
 
       <div className='flex flex-wrap gap-2 mb-3 min-h-6'>
-        {tags.length === 0 && <span className='text-sm text-base-content/50'>No tags yet.</span>}
+        {tags.length === 0 && <span className='text-sm text-base-content/60'>No tags yet.</span>}
         {tags.map((tag) => (
-          <span key={tag} className='badge badge-neutral gap-1'>
+          <span key={tag} className={`badge border-0 gap-1 ${colorOf(tag).pill}`}>
             {tag}
             <button
-              className='cursor-pointer opacity-70 hover:opacity-100'
+              className='cursor-pointer rounded-full hover:bg-black/10'
               aria-label={`Remove tag ${tag}`}
               onClick={() => setTags(tags.filter((t) => t !== tag))}
             >

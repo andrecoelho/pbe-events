@@ -17,7 +17,7 @@ const events = [
 
 const filters = (over: Partial<EventListFilters> = {}): EventListFilters => ({
   query: '',
-  tag: null,
+  tags: [],
   sort: 'name',
   showArchived: false,
   ...over
@@ -32,7 +32,12 @@ describe('visibleEvents', () => {
   });
 
   test('filters by tag ignoring case', () => {
-    expect(names(filters({ tag: 'REGIONAL' }))).toEqual(['Fall Regional', 'Spring Regional']);
+    expect(names(filters({ tags: ['REGIONAL'] }))).toEqual(['Fall Regional', 'Spring Regional']);
+  });
+
+  test('shows events with any of the selected tags', () => {
+    expect(names(filters({ tags: ['2027', 'National'], showArchived: true }))).toEqual(['NUC 2026', 'Spring Regional']);
+    expect(names(filters({ tags: ['2027'], query: 'fall' }))).toEqual([]);
   });
 
   test('searches names and tags', () => {

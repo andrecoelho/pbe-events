@@ -1,3 +1,4 @@
+import { allTags } from '@/eventTags';
 import { api } from '@/frontend/utils/api';
 import { createContext, useContext } from 'react';
 import { proxy } from 'valtio';
@@ -12,19 +13,22 @@ export interface EventsStore extends EventListFilters {
   events: PBEEvent[];
 }
 
-// The sort and the Archived filter are kept between visits (#72); the search and tag filter aren't.
+// The sort, the selected tags and the Archived filter are kept between visits (#72, #116); the search isn't.
 const VIEW_KEY = 'pbe.events.view';
 
-function savedView(): Pick<EventListFilters, 'sort' | 'showArchived'> {
+type SavedView = Pick<EventListFilters, 'sort' | 'tags' | 'showArchived'>;
+
+function savedView(): SavedView {
   try {
     const view = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}');
 
     return {
       sort: ['name', 'newest', 'tag'].includes(view.sort) ? view.sort : 'name',
+      tags: Array.isArray(view.tags) ? view.tags.filter((t: unknown) => typeof t === 'string') : [],
       showArchived: view.showArchived === true
     };
   } catch {
-    return { sort: 'name', showArchived: false };
+    return { sort: 'name', tags: [], showArchived: false };
   }
 }
 
@@ -36,7 +40,6 @@ export class EventsValt {
       initialized: false,
       events: [],
       query: '',
-      tag: null,
       ...savedView()
     });
   }
@@ -51,6 +54,7 @@ export class EventsValt {
 
     this.store.events = result.data.events;
     this.store.initialized = true;
+    this.pruneTags();
 
     return { ok: true } as const;
   }
@@ -77,6 +81,7 @@ export class EventsValt {
     await this.request(`/api/events/${id}`, { method: 'DELETE' });
 
     this.store.events = this.store.events.filter((e) => e.id !== id);
+    this.pruneTags();
   }
 
   async duplicateEvent(id: string, name: string) {
@@ -88,8 +93,20 @@ export class EventsValt {
     this.store.query = query;
   }
 
-  setTagFilter(tag: string | null) {
-    this.store.tag = tag;
+  // Selects the tag, or unselects it if it is selected.
+  toggleTag(tag: string) {
+    const key = tag.toLocaleLowerCase();
+    const selected = this.store.tags.some((t) => t.toLocaleLowerCase() === key);
+
+    this.store.tags = selected
+      ? this.store.tags.filter((t) => t.toLocaleLowerCase() !== key)
+      : [...this.store.tags, tag];
+    this.saveView();
+  }
+
+  clearTags() {
+    this.store.tags = [];
+    this.saveView();
   }
 
   setSort(sort: EventSort) {
@@ -109,6 +126,8 @@ export class EventsValt {
     if (event) {
       event.tags = result.tags;
     }
+
+    this.pruneTags();
   }
 
   async setArchived(id: string, archived: boolean) {
@@ -123,9 +142,22 @@ export class EventsValt {
     }
   }
 
+  // A selected tag that no event has any more would hide every event: drop it.
+  private pruneTags() {
+    const existing = new Set(allTags(this.store.events).map((t) => t.toLocaleLowerCase()));
+    const tags = this.store.tags.filter((t) => existing.has(t.toLocaleLowerCase()));
+
+    if (tags.length !== this.store.tags.length) {
+      this.store.tags = tags;
+      this.saveView();
+    }
+  }
+
   private saveView() {
+    const { sort, tags, showArchived } = this.store;
+
     try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify({ sort: this.store.sort, showArchived: this.store.showArchived }));
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ sort, tags, showArchived } satisfies SavedView));
     } catch {
       // Private browsing can refuse storage; the choice then lasts until the page is left.
     }
