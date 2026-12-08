@@ -5,6 +5,8 @@ import { modal } from '../components/Modal';
 import { PasswordInput } from '../components/PasswordInput';
 import { suggestEmail } from './emailTypo';
 
+// Signing up: the form, then the code emailed to confirm the address (#20). The account is created, and signed in
+// (#73), only once the code is right.
 export function CreateAccountModal() {
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -16,6 +18,11 @@ export function CreateAccountModal() {
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // 'code' once the confirmation code is emailed.
+  const [step, setStep] = useState<'form' | 'code'>('form');
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const [codeResent, setCodeResent] = useState(false);
 
   // Validation error states
   const [avatarError, setAvatarError] = useState('');
@@ -124,8 +131,60 @@ export function CreateAccountModal() {
 
     if (hasError) return;
 
-    // Asks once about a likely typo before creating the account.
+    // Asks once about a likely typo before sending the code.
     if (checkEmail()) return;
+
+    setSaving(true);
+
+    const sent = await sendCode();
+
+    setSaving(false);
+
+    if (sent) {
+      setCode('');
+      setCodeError('');
+      setCodeResent(false);
+      setStep('code');
+    }
+  };
+
+  // Emails a confirmation code. Errors go next to the email field, or the code field once it's shown.
+  const sendCode = async () => {
+    const result = await api('/api/signup/code', { method: 'POST', json: { email: email.trim() } });
+
+    if (!result.ok) {
+      if (step === 'code' && !result.error.toLowerCase().includes('in use')) {
+        setCodeError(result.error);
+      } else {
+        setEmailError(result.error);
+        setStep('form');
+      }
+    }
+
+    return result.ok;
+  };
+
+  const handleResendCode = async () => {
+    setCodeError('');
+    setSaving(true);
+
+    if (await sendCode()) {
+      setCode('');
+      setCodeResent(true);
+    }
+
+    setSaving(false);
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    setCodeError('');
+
+    if (!/^\d{6}$/.test(code.replace(/\s/g, ''))) {
+      setCodeError('Enter the 6-digit code from the email.');
+      return;
+    }
 
     setSaving(true);
 
@@ -135,6 +194,7 @@ export function CreateAccountModal() {
       formData.append('firstName', firstName.trim());
       formData.append('lastName', lastName.trim());
       formData.append('password', password);
+      formData.append('code', code.replace(/\s/g, ''));
 
       if (avatarFile) {
         formData.append('avatar', avatarFile);
@@ -146,11 +206,17 @@ export function CreateAccountModal() {
         // Signup signed the new account in (#73).
         location.reload();
         return;
-      } else if (result.error.toLowerCase().includes('email')) {
-        // Server-side validation errors go next to the field they're about.
-        setEmailError(result.error);
+      } else if (result.error.toLowerCase().includes('code')) {
+        setCodeError(result.error);
       } else {
-        setPasswordError(result.error);
+        // Server-side validation errors go back to the form, next to the field they're about.
+        if (result.error.toLowerCase().includes('email')) {
+          setEmailError(result.error);
+        } else {
+          setPasswordError(result.error);
+        }
+
+        setStep('form');
       }
     } finally {
       setSaving(false);
@@ -158,6 +224,61 @@ export function CreateAccountModal() {
   };
 
   const initials = firstName && lastName ? `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() : '';
+
+  if (step === 'code') {
+    return (
+      <div className='modal-box max-w-md'>
+        <h3 className='font-bold text-lg mb-4'>Confirm your email</h3>
+
+        <form onSubmit={handleCreate} className='flex flex-col gap-4'>
+          <p>
+            We emailed a 6-digit code to <strong>{email.trim()}</strong>. Type it below to create your account. It works
+            for 15 minutes.
+          </p>
+
+          <fieldset className='form-control w-full'>
+            <label className='label' htmlFor='signup-code'>
+              <span className='label-text'>Code</span>
+            </label>
+            <input
+              id='signup-code'
+              type='text'
+              inputMode='numeric'
+              autoComplete='one-time-code'
+              maxLength={7}
+              className={`input input-bordered w-full text-xl tracking-widest ${codeError ? 'input-error' : ''}`}
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setCodeError('');
+              }}
+              disabled={saving}
+              autoFocus
+            />
+            {codeError && <p className='text-error text-sm mt-1'>{codeError}</p>}
+            {codeResent && !codeError && <p className='text-sm mt-1'>We sent a new code. Only the newest one works.</p>}
+          </fieldset>
+
+          <p className='text-sm'>
+            No email? Check your spam folder, or{' '}
+            <button type='button' className='link' onClick={handleResendCode} disabled={saving}>
+              send a new code
+            </button>
+            .
+          </p>
+
+          <div className='modal-action'>
+            <button type='button' className='btn' onClick={() => setStep('form')} disabled={saving}>
+              Back
+            </button>
+            <button type='submit' className='btn btn-primary' disabled={saving}>
+              {saving ? <span className='loading loading-spinner loading-sm' /> : 'Create Account'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className='modal-box max-w-md'>
@@ -309,7 +430,7 @@ export function CreateAccountModal() {
             Cancel
           </button>
           <button type='submit' className='btn btn-primary' disabled={saving}>
-            {saving ? <span className='loading loading-spinner loading-sm' /> : 'Create Account'}
+            {saving ? <span className='loading loading-spinner loading-sm' /> : 'Continue'}
           </button>
         </div>
       </form>

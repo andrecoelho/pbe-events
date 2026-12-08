@@ -82,6 +82,7 @@ Helpers, also for throwaway checks while building a ticket:
 - `.railway/railway.ts` describes the Railway project. It is not applied on deploy: preview with `railway config plan --environment <env>` and apply by hand. Anything removed from the file can be deleted on apply. Apply a change to production only once `main` has the code it depends on.
 - Secrets live in Railway variables and in the git-ignored `.env`; never commit them. The repo is public.
 - `GET /api/health` (checks the database) is Railway's deploy health check.
+- Email (#20, `src/server/email.ts`): Resend's HTTPS API (Railway blocks SMTP), from `no-reply@mail.runpbe.com` (DNS at Porkbun). Each environment's `RESEND_API_KEY` is a send-only key for that domain. Without the key (local dev) or under tests, emails are printed to the server log instead; tests read them from there.
 
 ## Docs
 

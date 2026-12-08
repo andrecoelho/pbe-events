@@ -74,15 +74,16 @@ export async function setUserDisabled(userId: string, disabled: boolean) {
   }
 }
 
-// A new one-time reset link token for the user; earlier unused ones stop working.
-export async function createResetToken(userId: string, createdBy: string) {
+// A new one-time reset link token for the user, working for `hours`; earlier unused ones stop working.
+// `createdBy` is the admin who made it, or the user themself for a link they asked for by email (#20).
+export async function createResetToken(userId: string, createdBy: string, hours = RESET_LINK_HOURS) {
   const token = newToken();
 
   await sql.begin(async (tx) => {
     await tx`DELETE FROM password_reset_tokens WHERE user_id = ${userId}`;
     await tx`
       INSERT INTO password_reset_tokens (token_hash, user_id, created_by, expires_at)
-      VALUES (${hashToken(token)}, ${userId}, ${createdBy}, CURRENT_TIMESTAMP + make_interval(hours => ${RESET_LINK_HOURS}))
+      VALUES (${hashToken(token)}, ${userId}, ${createdBy}, CURRENT_TIMESTAMP + make_interval(hours => ${hours}))
     `;
   });
 

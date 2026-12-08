@@ -10,7 +10,7 @@
     {
       "name": "dev-local-db-3001",
       "runtimeExecutable": "/bin/bash",
-      "runtimeArgs": ["-c", "PATH=$HOME/.local/bin:$PATH PORT=3001 exec mise exec -- bun run dev"],
+      "runtimeArgs": ["-c", "PATH=$HOME/.local/bin:$PATH PORT=${PORT:-3001} exec mise exec -- bun run dev"],
       "port": 3001
     },
     {

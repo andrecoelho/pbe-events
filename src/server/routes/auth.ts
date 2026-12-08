@@ -1,8 +1,18 @@
 import { json, limiter, rateLimit } from '@/server/http/middleware';
-import { badRequest, forbidden, route, unauthorized } from '@/server/http/route';
-import { resetPasswordWithToken } from '@/server/services/adminUsers';
+import { badRequest, forbidden, route, serviceUnavailable, unauthorized } from '@/server/http/route';
+import { passwordResetEmail, signupCodeEmail } from '@/server/accountEmails';
+import { appUrl, sendEmail } from '@/server/email';
+import { createResetToken, resetPasswordWithToken } from '@/server/services/adminUsers';
+import { createSignupCode, SIGNUP_CODE_MINUTES, useSignupCode } from '@/server/services/signupCodes';
 import { createSession, deleteSession, endUserSessions, sessionClient } from '@/server/session';
-import { checkAvatar, createUser, getLoginByEmail, isEmailTaken, saveAvatarFile } from '@/server/services/users';
+import {
+  checkAvatar,
+  createUser,
+  getEnabledUserByEmail,
+  getLoginByEmail,
+  isEmailTaken,
+  saveAvatarFile
+} from '@/server/services/users';
 import type { Routes } from '@/server/types';
 import { httpOnlyCookie } from '@/server/utils/cookies';
 import { apiData } from '@/server/utils/responses';
@@ -13,6 +23,13 @@ const PasswordReset = z.object({
   password: z.string().min(8, 'The new password must be at least 8 characters.')
 });
 
+const EmailBody = z.object({
+  email: z.string().trim().min(1, 'Enter your email.').pipe(z.email('Enter a valid email address.'))
+});
+
+// How long an emailed reset link works (an admin's works for RESET_LINK_HOURS).
+const EMAILED_RESET_LINK_HOURS = 1;
+
 function sessionCookie(value: string, extra = '') {
   return httpOnlyCookie('sessionId', value, extra);
 }
@@ -21,6 +38,10 @@ function sessionCookie(value: string, extra = '') {
 // over many addresses (#77). The per-address limit stays loose because organizers and judges at one venue often share
 // its Wi-Fi address.
 const loginAttemptsPerEmail = limiter({ limit: 10, windowMs: 15 * 60_000 });
+
+// Emails sent to one address, whoever asks, so the form can't be used to flood someone's inbox (#20).
+const resetEmailsPerEmail = limiter({ limit: 3, windowMs: 60 * 60_000 });
+const signupCodesPerEmail = limiter({ limit: 5, windowMs: 60 * 60_000 });
 
 export const authRoutes: Routes = {
   '/api/login': {
@@ -60,10 +81,33 @@ export const authRoutes: Routes = {
       const userId = await resetPasswordWithToken(body.token, body.password);
 
       if (!userId) {
-        throw badRequest('This reset link has expired or was already used. Ask an administrator for a new one.');
+        throw badRequest(
+          'This reset link has expired or was already used. Ask for a new one with “Forgot password?” on the login page.'
+        );
       }
 
       await endUserSessions(userId);
+
+      return {};
+    })
+  },
+
+  // Emails a reset link to the account using the email, if there is one (#20). Answers the same either way, and
+  // sends in the background so the timing doesn't tell either.
+  '/api/password-reset/request': {
+    POST: route(rateLimit({ limit: 10, windowMs: 60 * 60_000 }), json(EmailBody), async ({ req, body }) => {
+      resetEmailsPerEmail(body.email.toLowerCase());
+
+      const user = await getEnabledUserByEmail(body.email);
+
+      if (user) {
+        const token = await createResetToken(user.id, user.id, EMAILED_RESET_LINK_HOURS);
+        const link = `${appUrl(req)}/reset-password/${token}`;
+
+        sendEmail(passwordResetEmail(user.email, link, EMAILED_RESET_LINK_HOURS, token)).catch((error) =>
+          console.error('The password reset email could not be sent', error)
+        );
+      }
 
       return {};
     })
@@ -77,7 +121,30 @@ export const authRoutes: Routes = {
     })
   },
 
-  // Multipart form: email, firstName, lastName, password and an optional avatar. Signs the new account in (#73).
+  // Emails a code that confirms the address before the account is created (#20).
+  '/api/signup/code': {
+    POST: route(rateLimit({ limit: 10, windowMs: 60 * 60_000 }), json(EmailBody), async ({ body }) => {
+      signupCodesPerEmail(body.email.toLowerCase());
+
+      if (await isEmailTaken(body.email)) {
+        throw badRequest('Email is already in use');
+      }
+
+      const code = await createSignupCode(body.email);
+
+      try {
+        await sendEmail(signupCodeEmail(body.email, code, SIGNUP_CODE_MINUTES));
+      } catch (error) {
+        console.error('The signup code email could not be sent', error);
+        throw serviceUnavailable('The email with your code couldn’t be sent. Try again in a minute.');
+      }
+
+      return {};
+    })
+  },
+
+  // Multipart form: email, firstName, lastName, password, the emailed code (#20) and an optional avatar. Signs the new
+  // account in (#73).
   '/api/signup': {
     POST: route(rateLimit({ limit: 10, windowMs: 60 * 60_000 }), async ({ req, server }) => {
       const form = await req.formData();
@@ -89,6 +156,7 @@ export const authRoutes: Routes = {
       const firstName = text('firstName');
       const lastName = text('lastName');
       const password = text('password');
+      const code = text('code');
       const avatar = form.get('avatar');
 
       if (!email || !firstName || !lastName || !password) {
@@ -101,6 +169,24 @@ export const authRoutes: Routes = {
 
       if (await isEmailTaken(email)) {
         throw badRequest('Email is already in use');
+      }
+
+      if (!code) {
+        throw badRequest('Enter the code we emailed you.');
+      }
+
+      const check = await useSignupCode(email, code);
+
+      if (check === 'wrong') {
+        throw badRequest('That code isn’t right. Check the email we sent and try again.');
+      }
+
+      if (check === 'too-many') {
+        throw badRequest('Too many wrong codes. Send a new code and try again.');
+      }
+
+      if (check === 'expired') {
+        throw badRequest('This code has expired. Send a new code and try again.');
       }
 
       const id = Bun.randomUUIDv7();

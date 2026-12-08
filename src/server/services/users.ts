@@ -44,6 +44,18 @@ export async function getLoginByEmail(email: string) {
   return rows[0] ?? null;
 }
 
+// The enabled account using the email, ignoring case (an exact match first), for a reset link by email (#20).
+export async function getEnabledUserByEmail(email: string) {
+  const rows: { id: string; email: string }[] = await sql`
+    SELECT id, email FROM users
+    WHERE lower(email) = lower(${email.trim()}) AND disabled_at IS NULL
+    ORDER BY email = ${email.trim()} DESC
+    LIMIT 1
+  `;
+
+  return rows[0] ?? null;
+}
+
 // Whether someone other than `exceptUserId` already uses the email.
 export async function isEmailTaken(email: string, exceptUserId = '') {
   const rows = await sql`SELECT id FROM users WHERE email = ${email} AND id != ${exceptUserId}`;

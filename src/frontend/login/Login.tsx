@@ -16,8 +16,11 @@ export function Login() {
     modal.open(<CreateAccountModal />);
   };
 
+  // Starts from the email typed in the login form, if any.
   const handleForgotPassword = () => {
-    modal.open(<ForgotPasswordModal />);
+    const email = (document.getElementById('login-email') as HTMLInputElement | null)?.value.trim() ?? '';
+
+    modal.open(<ForgotPasswordModal email={email} />);
   };
 
   const handleSubmit = async (event: React.FormEvent) => {

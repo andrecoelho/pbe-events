@@ -50,6 +50,7 @@ export const unauthorized = (message = 'Please sign in again.') => new HttpError
 export const forbidden = (message = 'You do not have permission to do that.') => new HttpError(403, message);
 export const notFound = (message = 'Not Found') => new HttpError(404, message);
 export const conflict = (message: string, details?: Record<string, unknown>) => new HttpError(409, message, details);
+export const serviceUnavailable = (message: string) => new HttpError(503, message);
 export const locked = (message: string, details?: Record<string, unknown>) => new HttpError(423, message, details);
 export const tooManyRequests = (message: string, retryAfterSeconds: number) =>
   new HttpError(429, message, { retryAfterSeconds });

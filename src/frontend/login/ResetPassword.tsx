@@ -2,7 +2,8 @@ import logo from '@/assets/PBE-logo_600px.png';
 import { api } from '@/frontend/utils/api';
 import { useState, type FormEvent } from 'react';
 
-// Setting a new password with a one-time link from an administrator (#58): /reset-password/<token>.
+// Setting a new password with a one-time link from an administrator (#58) or emailed on request (#20):
+// /reset-password/<token>.
 export function ResetPassword({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
