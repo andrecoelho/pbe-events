@@ -101,7 +101,7 @@ const ReferenceControl = () => {
   };
 
   return (
-    <div className='flex flex-wrap items-center justify-center gap-3 text-sm'>
+    <div className='surface flex flex-wrap items-center justify-center gap-3 px-3 py-1.5 text-sm'>
       <label className='flex items-center gap-2'>
         <span className='font-medium'>100% is</span>
         <input
@@ -189,7 +189,7 @@ const ResultsContent = () => {
   if (snap.teams.length === 0) {
     return (
       <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
-        <div className='text-center mt-8'>
+        <div className='surface w-fit mx-auto text-center mt-8 px-6 py-4'>
           <p className='text-lg text-base-content/60'>No results available yet</p>
         </div>
       </div>
@@ -198,7 +198,7 @@ const ResultsContent = () => {
 
   return (
     <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
-      <div className='flex justify-center gap-6 mb-6 text-sm text-base-content/70'>
+      <div className='surface w-fit mx-auto flex justify-center gap-6 mb-4 px-4 py-2 text-sm text-base-content/80'>
         <span>
           Max points <span className='font-semibold text-base-content tabular-nums'>{snap.maxPoints}</span>
         </span>
@@ -208,16 +208,18 @@ const ResultsContent = () => {
         </span>
       </div>
 
-      <ResultsChart
-        teams={ranked}
-        ranks={ranks}
-        maxPoints={snap.maxPoints}
-        tiers={snap.tiers}
-        referencePoints={referencePoints}
-        onUseAsReference={(points) => valt.setReference(points)}
-        onTiersChange={(tiers, save) => valt.setTiers(tiers, save)}
-      />
-      <div className='mt-6 flex flex-wrap items-center justify-center gap-4'>
+      <div className='surface max-w-5xl mx-auto p-4'>
+        <ResultsChart
+          teams={ranked}
+          ranks={ranks}
+          maxPoints={snap.maxPoints}
+          tiers={snap.tiers}
+          referencePoints={referencePoints}
+          onUseAsReference={(points) => valt.setReference(points)}
+          onTiersChange={(tiers, save) => valt.setTiers(tiers, save)}
+        />
+      </div>
+      <div className='mt-4 flex flex-wrap items-center justify-center gap-4'>
         {snap.live && (
           <span className='badge badge-success badge-sm tooltip tooltip-bottom' data-tip='Updates as judges grade'>
             Live
@@ -234,7 +236,7 @@ const ResultsContent = () => {
       </div>
 
       {/* In the Questions and Grade tables' style; the Deduction cells are tinted beige as the ones to type into. */}
-      <div className='mt-8 overflow-x-auto max-w-5xl mx-auto'>
+      <div className='surface mt-4 overflow-x-auto max-w-5xl mx-auto'>
         <table className='QuestionsTable ResultsTable table table-sm' aria-label='Team results'>
           <thead>
             <tr>
@@ -331,7 +333,7 @@ export const Results = () => {
 
   return (
     <ResultsValtContext.Provider value={valt}>
-      <div className='Results bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+      <div className='Results flex-1 relative flex flex-col overflow-auto'>
         <ResultsContent />
         <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end gap-4 shadow-md-top'>
           <button className='btn btn-secondary' onClick={() => valt.downloadRawAnswersCSV()}>

@@ -153,24 +153,39 @@ export function Languages() {
     </td>
   );
 
+  const empty = snap.initialized && snap.languages.length === 0 && !snap.draft;
+
   return (
-    <div className='Languages bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+    <div className='Languages flex-1 relative flex flex-col overflow-auto'>
       <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-2xl mx-auto'>
         {snap.locked && <QuestionsLockedBanner eventId={snap.eventId} />}
 
-        {snap.initialized && (
+        {empty && (
+          <div className='flex justify-center pt-24'>
+            <div className='surface text-center px-8 py-6'>
+              <p className='text-base-content/80 text-lg mb-4'>
+                No languages yet. Add the languages this event’s questions will be written in.
+              </p>
+              <button className='btn btn-primary' disabled={snap.locked} onClick={handleAdd}>
+                <Icon name='plus' className='size-4' />
+                Add Language
+              </button>
+            </div>
+          </div>
+        )}
+
+        {snap.initialized && !empty && (
           <>
-            <div className='flex items-center gap-4 mb-3'>
-              <p className='text-sm text-base-content/60'>
+            <div className='flex items-center gap-4 mb-4'>
+              <p className='surface flex-1 px-3 py-1.5 text-sm text-base-content/80'>
                 {snap.locked
                   ? 'Only colors can change while the event is running.'
                   : 'Click a code, name or color to change it.'}
               </p>
-              <div className='flex-1' />
               <SaveState state={snap.saveState} />
             </div>
 
-            <div className='flex-1 min-h-0 overflow-auto'>
+            <div className='surface min-h-0 overflow-auto'>
               <table ref={tableRef} className='GridTable table table-sm table-pin-rows' onMouseUp={handleMouseUp}>
                 <colgroup>
                   <col className='w-32' />
@@ -207,12 +222,6 @@ export function Languages() {
               </table>
               <FloatingTip />
             </div>
-
-            {snap.languages.length === 0 && !snap.draft && (
-              <p className='text-center text-neutral py-8'>
-                No languages yet. Quick add one below, or click Add Language.
-              </p>
-            )}
           </>
         )}
       </div>

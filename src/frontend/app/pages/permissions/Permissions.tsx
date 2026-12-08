@@ -262,20 +262,19 @@ export function Permissions() {
   );
 
   return (
-    <div className='Permissions bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+    <div className='Permissions flex-1 relative flex flex-col overflow-auto'>
       <div className={`flex-1 min-h-0 flex flex-col p-8 w-full mx-auto ${gaps.length > 0 ? 'max-w-6xl' : 'max-w-4xl'}`}>
         {snap.initialized && (
           <>
-            <div className='flex items-center gap-4 mb-3'>
-              <p className='text-sm text-base-content/60'>
+            <div className='flex items-center gap-4 mb-4'>
+              <p className='surface flex-1 px-3 py-1.5 text-sm text-base-content/80'>
                 Click a role to change it: admins manage the event, judges grade. Assignments split the grading among
                 judges. Add User takes their email.
               </p>
-              <div className='flex-1' />
               <SaveState state={snap.saveState} />
             </div>
 
-            <div className='flex-1 min-h-0 flex gap-4'>
+            <div className='flex-1 min-h-0 flex items-start gap-4'>
               {gaps.length > 0 && (
                 // Beside the table, so however many gaps there are, the table stays in view (#113).
                 <aside
@@ -290,7 +289,7 @@ export function Permissions() {
                   <CoverageGapsStrip questions={snap.questions} gaps={gaps} />
                 </aside>
               )}
-              <div className='flex-1 min-w-0 min-h-0 overflow-auto'>
+              <div className='surface flex-1 min-w-0 max-h-full overflow-auto'>
                 <table ref={tableRef} className='GridTable table table-sm table-pin-rows' onMouseUp={handleMouseUp}>
                   <colgroup>
                     <col className='w-12' />

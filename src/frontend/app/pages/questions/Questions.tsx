@@ -104,14 +104,14 @@ export const Questions = memo(() => {
 
   return (
     <QuestionsValtContext.Provider value={valt}>
-      <div className='Questions bg-base-100/95 flex-1 relative flex flex-col overflow-hidden'>
+      <div className='Questions flex-1 relative flex flex-col overflow-hidden'>
         <div className='flex-1 overflow-hidden p-8 flex flex-col'>
           {frozen && <FrozenBanner eventId={snap.eventId} freeze={snap.freeze} />}
 
           {valt.store.initialized && Object.keys(snap.languages).length === 0 && (
-            <div className='flex-1 flex items-center justify-center'>
-              <div className='text-center'>
-                <p className='text-neutral-500 text-lg mb-4'>
+            <div className='flex justify-center pt-24'>
+              <div className='surface text-center px-8 py-6'>
+                <p className='text-base-content/80 text-lg mb-4'>
                   No languages configured for this event. Please add languages before creating questions.
                 </p>
                 <a href={eventUrl(snap.eventId, 'languages')} className='btn btn-primary'>
@@ -123,19 +123,17 @@ export const Questions = memo(() => {
           )}
 
           {Object.keys(snap.languages).length > 0 && !hasRows && (
-            <div className='text-center py-8'>
-              <p className='text-neutral mb-4'>
-                No questions yet.{!frozen && ' Add your first question to get started.'}
-              </p>
+            <div className='surface w-fit mx-auto mt-3 px-6 py-4 text-center text-base-content/80'>
+              <p>No questions yet.{!frozen && ' Add your first question to get started.'}</p>
             </div>
           )}
 
           {Object.keys(snap.languages).length > 0 && hasRows && (
             <>
-              <div className='flex items-center gap-4 mb-3'>
+              <div className='flex items-center gap-4 mb-4'>
                 <div className='flex-1' />
                 <SaveState state={snap.saveState} />
-                <button className='btn btn-sm btn-ghost' onClick={handleCopyAll}>
+                <button className='btn btn-sm' onClick={handleCopyAll}>
                   <Icon name='document-duplicate' className='size-4' />
                   Copy all
                 </button>
@@ -201,7 +199,7 @@ Questions.displayName = 'Questions';
 
 // The question freeze (#95): why the list can't change, what can, and how to reopen it.
 const FrozenBanner = ({ eventId, freeze }: { eventId: string; freeze: Freeze }) => (
-  <div role='alert' className='alert alert-warning mb-6'>
+  <div role='alert' className='alert alert-warning mb-4'>
     <Icon name='lock-closed' className='size-5 shrink-0' />
     <span>
       <strong>

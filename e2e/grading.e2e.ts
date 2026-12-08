@@ -343,8 +343,10 @@ test('a judge’s assignment narrows their Grade page; owners see each judge’s
 
   await expect(question3).toHaveAttribute('title', 'Partially graded: 1 of 2 teams graded');
 
-  // A short warning about the gaps; its button opens them as a question strip (#113).
-  const gapsNote = owner.getByRole('note', { name: 'Coverage gaps' });
+  // The grading bar: the judges picker starts it, and a short warning about the gaps ends it; the warning's button
+  // opens them as a question strip (#113).
+  const gradingBar = owner.getByRole('region', { name: 'Grading' });
+  const gapsNote = gradingBar.getByRole('note', { name: 'Coverage gaps' });
 
   await expect(gapsNote).toContainText('5 questions have teams no judge grades.');
   await gapsNote.getByRole('button', { name: 'Show gaps' }).click();
@@ -353,7 +355,7 @@ test('a judge’s assignment narrows their Grade page; owners see each judge’s
   await expect(gapsNote.getByRole('status')).toHaveText('Question 3: no judge for teams 1, 3');
   await gapsNote.getByRole('button', { name: 'Show gaps' }).click();
   await expect(gapsNote.getByRole('status')).toBeHidden();
-  await owner.getByRole('button', { name: 'All judges' }).click();
+  await gradingBar.getByRole('button', { name: 'All judges' }).click();
   await expect(owner.getByRole('button', { name: 'Test Judge: all done' })).toBeVisible();
   await owner.getByRole('button', { name: /^Test Judge:/ }).click();
   await expect(owner.getByRole('button', { name: 'Test Judge’s view' })).toBeVisible();

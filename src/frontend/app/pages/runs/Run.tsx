@@ -351,7 +351,7 @@ export const Run = () => {
   return (
     <RunValtContext.Provider value={valt}>
       {snap.connectionState === 'stopped' && <DisconnectedByOrganizer />}
-      <div className='Run bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+      <div className='Run flex-1 relative flex flex-col overflow-auto'>
         <div className='flex-1 overflow-auto p-8 pt-4 flex flex-wrap justify-center items-start gap-4'>
           {snap.initialized && hasQuestions && <RunNavigator alignTo={screenColumnRef} />}
 
@@ -480,25 +480,23 @@ export const Run = () => {
                     );
                   })}
                 </div>
+                {/* What the team badges do, under them. */}
+                <p className='mt-4 pt-3 border-t border-slate-300 flex items-center gap-2 text-xs text-base-content/80'>
+                  <Icon name='key' className='size-4' />
+                  Click a team for its join code, or to disconnect it.
+                </p>
               </div>
             </div>
-
-            {/* What the team badges do, under them: outside the column's height, so the outline (sized to the column)
-                still ends with the teams. */}
-            <p className='absolute top-full left-0 mt-2 flex items-center gap-2 text-xs text-base-content/70'>
-              <Icon name='key' className='size-4' />
-              Click a team for its join code, or to disconnect it.
-            </p>
           </div>
 
           {/* The run's settings (#23), with the team badges' legend under them: to the right of the slide and teams on a
               wide screen, above them on a narrower one. */}
-          <div className='flex flex-col gap-3 w-200 order-first min-[75rem]:order-none min-[75rem]:w-72'>
+          <div className='flex flex-col gap-4 w-200 order-first min-[75rem]:order-none min-[75rem]:w-72'>
             {snap.initialized && hasQuestions && <RunSettingsPanel readOnly={!canControl} />}
 
             {/* The team badges' legend (#110): the team's status, then the badges on its corners. */}
             <div
-              className={`px-1 text-xs text-base-content/70 flex flex-col gap-3 ${
+              className={`surface p-3 text-xs text-base-content/80 flex flex-col gap-3 ${
                 snap.connectionState !== 'connected' ? 'opacity-50' : ''
               }`}
             >

@@ -157,12 +157,12 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
 
   return (
     <>
-      <div className='flex flex-wrap items-center gap-3 mb-6'>
+      <div className='surface inline-flex flex-wrap items-center gap-3 px-4 py-2 mb-4'>
         <h1 className='text-3xl font-bold'>{event.name}</h1>
         <RunBadge runStatus={runStatus} teamsConnected={teamsConnected} />
       </div>
 
-      <div className='flex flex-wrap gap-2 mb-8'>
+      <div className='flex flex-wrap gap-2 mb-4'>
         <a className='btn btn-primary' href={eventUrl(event.id, 'run')}>
           <Icon name='play-circle' className='size-5' />
           Run
@@ -185,7 +185,7 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
         </button>
       </div>
 
-      <section aria-labelledby='EventHome__setup' className='card bg-base-100 shadow-sm max-w-2xl'>
+      <section aria-labelledby='EventHome__setup' className='card surface max-w-2xl'>
         <div className='card-body'>
           <h2 id='EventHome__setup' className='card-title'>
             {missing === 0 ? 'Ready to run' : `${plural(missing, 'thing')} to finish before running`}
@@ -240,7 +240,7 @@ const EventHomeContent = memo(() => {
   }
 
   return (
-    <div className='bg-base-100/95 flex-1 overflow-auto p-8'>
+    <div className='flex-1 overflow-auto p-8'>
       {MANAGERS.includes(event.roleId) ? <ManagerHome event={event} /> : <JudgeHome event={event} />}
     </div>
   );

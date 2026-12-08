@@ -539,7 +539,7 @@ export const QuestionsTable = memo(() => {
   };
 
   return (
-    <div className='QuestionsTableScroll flex-1 min-h-0 overflow-auto'>
+    <div className='QuestionsTableScroll surface flex-1 min-h-0 overflow-auto'>
       <FloatingTip />
       <table
         ref={tableRef}

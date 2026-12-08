@@ -188,12 +188,12 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
   const connectedTeams = teams.filter((team) => team.status === 'connected').length;
 
   return (
-    <div className='flex flex-col gap-6 max-w-6xl'>
+    <div className='flex flex-col gap-4 max-w-6xl'>
       {/* Tips kept inside the window: daisyUI's were cut off at the page's edge. */}
       <FloatingTip />
       <div className='flex flex-col gap-2'>
         {!inEvent && <BackLink />}
-        <div className='flex flex-wrap items-center gap-3'>
+        <div className='surface flex flex-wrap items-center gap-3 px-4 py-2'>
           {!inEvent && <h2 className='text-2xl font-bold'>{event.name}</h2>}
           {live ? (
             <span className={`badge ${RUN_STATUS[live.runStatus][1]}`}>{RUN_STATUS[live.runStatus][0]}</span>
@@ -230,7 +230,7 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
         </div>
       )}
 
-      <section className='flex flex-col gap-2'>
+      <section className='surface flex flex-col gap-2 p-4'>
         <h3 className='text-lg font-semibold'>Connected now</h3>
         {live && live.connections.length > 0 ? (
           <div className='overflow-x-auto'>
@@ -264,7 +264,7 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
         )}
       </section>
 
-      <section className='flex flex-col gap-2'>
+      <section className='surface flex flex-col gap-2 p-4'>
         <h3 className='text-lg font-semibold'>
           Teams{' '}
           <span className='text-base-content/60 font-normal'>

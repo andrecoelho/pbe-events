@@ -12,7 +12,7 @@ export const EventConnectionsPage = () => {
 
   return (
     <AdminValtContext.Provider value={valt}>
-      <div className='bg-base-100/95 flex-1 overflow-auto p-8'>
+      <div className='flex-1 overflow-auto p-8'>
         <EventConnections eventId={eventId} inEvent />
       </div>
     </AdminValtContext.Provider>

@@ -2,7 +2,7 @@ import { DisconnectedByOrganizer } from '@/frontend/components/DisconnectedByOrg
 import { autoGrade } from '@/autoGrade';
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { GradeValt, viewedPart, visibleQuestions } from '@/frontend/app/pages/grade/gradeValt';
-import { JudgeViews } from '@/frontend/app/pages/grade/JudgeViews';
+import { CoverageGapsNote, hasJudges, JudgePicker } from '@/frontend/app/pages/grade/JudgeViews';
 import type { GridQuestion } from '@/frontend/app/pages/questions/questionsGrid';
 import { QuestionRows, QuestionsTableColumns, ShortHeader } from '@/frontend/app/pages/questions/QuestionsTableParts';
 import type { RunQuestion } from '@/types';
@@ -292,7 +292,6 @@ export const Grade = () => {
   const questions = visibleQuestions(snap, snap.questions);
   // Each language's color, as set on the Languages page (#8).
   const languageColor = (code: string) => snap.parts.languages.find((language) => language.code === code)?.color;
-  const viewedJudge = snap.parts.judges?.find((judge) => judge.userId === snap.view);
   // The open question's teams in the part, answered or not.
   const rows = Object.values(selectedQuestion?.answers ?? {}).filter(
     (answer) => !teamIds || teamIds.has(answer.teamId)
@@ -323,20 +322,21 @@ export const Grade = () => {
   useEffect(() => gradeValt.cleanup, [gradeValt]);
 
   return (
-    <div className='Grade bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+    <div className='Grade flex-1 relative flex flex-col overflow-auto'>
       {snap.connectionState === 'stopped' && <DisconnectedByOrganizer />}
-      {snap.initialized && <JudgeViews store={snap} onView={gradeValt.setView} />}
       {snap.initialized && snap.questions.length > 0 && (
         <MyGrading
           questions={questions}
           teamIds={teamIds}
-          label={viewedJudge ? `${viewedJudge.name}’s grading` : snap.parts.judges ? 'Grading' : 'My grading'}
+          picker={hasJudges(snap) ? <JudgePicker store={snap} onView={gradeValt.setView} /> : undefined}
+          gaps={hasJudges(snap) ? <CoverageGapsNote store={snap} /> : undefined}
           onSelect={gradeValt.selectQuestion}
         />
       )}
       <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
         <div className='flex w-full h-[calc(100%-24px)]'>
-          <div className='flex-none flex flex-col flex-wrap gap-1 p-2'>
+          {/* The questions to pick from; none on an event without questions. */}
+          <div className={questions.length > 0 ? 'surface flex-none flex flex-col flex-wrap gap-1 p-2' : 'hidden'}>
             {questions.map((question) => {
               const isActive = snap.activeItem?.type === 'question' && snap.activeItem.id === question.id;
               const isSelected = snap.selectedQuestion?.id === question.id;
@@ -384,8 +384,8 @@ export const Grade = () => {
 
           {snap.initialized && snap.questions.length === 0 && (
             <div className='flex-1 flex items-center justify-center'>
-              <div className='text-center'>
-                <p className='text-neutral-500 text-lg mb-4'>
+              <div className='surface text-center p-6'>
+                <p className='text-base-content/80 text-lg mb-4'>
                   There are no questions in this event. Please add questions before grading.
                 </p>
                 <a href={eventUrl(snap.eventId, 'questions')} className='btn btn-primary'>
@@ -398,7 +398,7 @@ export const Grade = () => {
 
           {snap.initialized && selectedQuestion && (
             <div className='flex-2 pl-4'>
-              <div className='text-2xl font-bold flex justify-between'>
+              <div className='surface text-2xl font-bold flex justify-between px-4 py-2'>
                 <span>
                   Question #{selectedQuestion.number}
                   <span
@@ -410,7 +410,7 @@ export const Grade = () => {
                 </span>
               </div>
               {/* The question as the Questions page shows it, read-only (#28). */}
-              <table className='QuestionsTable table table-sm mt-2' aria-label='Question'>
+              <table className='QuestionsTable surface table table-sm mt-4' aria-label='Question'>
                 <QuestionsTableColumns />
                 <QuestionRows
                   question={gridQuestion(selectedQuestion)}
@@ -419,7 +419,7 @@ export const Grade = () => {
                   languageColor={languageColor}
                 />
               </table>
-              <div className={`mt-4 ${editDisabled ? 'opacity-50 pointer-events-none' : ''}`}>
+              <div className={`surface w-fit mt-4 p-4 ${editDisabled ? 'opacity-50 pointer-events-none' : ''}`}>
                 <h3 className='text-lg font-semibold mb-2'>Team Answers</h3>
                 {/* In the Questions table's style (#28); the Points cells are tinted as the ones to edit. */}
                 {/* As wide as its answers need, so the points sit next to them. */}

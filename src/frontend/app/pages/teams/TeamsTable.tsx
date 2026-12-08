@@ -251,7 +251,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
   };
 
   return (
-    <div className='flex-1 min-h-0 overflow-auto'>
+    <div className='surface min-h-0 overflow-auto'>
       <table
         ref={tableRef}
         className={`TeamsTable table table-sm table-pin-rows ${rect ? 'multi' : ''}`}

@@ -68,3 +68,11 @@
     content: none !important;
   }
 }
+
+/* A piece of a page laid over the background picture (a table, a panel, a toolbar): white enough to read text on,
+   with the picture faintly showing through. Each piece gets its own, as on the events list. */
+@utility surface {
+  background-color: color-mix(in oklab, var(--color-base-100) 92%, transparent);
+  border: 1px solid var(--color-slate-300);
+  border-radius: var(--radius-box);
+}

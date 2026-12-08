@@ -55,12 +55,12 @@ export function Teams() {
   }, [valt]);
 
   return (
-    <div className='Teams bg-base-100/95 flex-1 relative flex flex-col overflow-auto'>
+    <div className='Teams flex-1 relative flex flex-col overflow-auto'>
       <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-4xl mx-auto'>
         {snap.initialized && languageCount === 0 && (
-          <div className='flex-1 flex items-center justify-center mt-40'>
-            <div className='text-center'>
-              <p className='text-neutral-500 text-lg mb-4'>
+          <div className='flex justify-center pt-24'>
+            <div className='surface text-center px-8 py-6'>
+              <p className='text-base-content/80 text-lg mb-4'>
                 No languages configured for this event. Please add languages before adding teams.
               </p>
               <a href={eventUrl(snap.eventId, 'languages')} className='btn btn-primary'>
@@ -73,22 +73,18 @@ export function Teams() {
 
         {snap.initialized && languageCount > 0 && (
           <>
-            <div className='flex items-center gap-4 mb-3'>
-              <p className='text-sm text-base-content/60'>
+            <div className='flex items-center gap-4 mb-4'>
+              <p className='surface px-3 py-1.5 text-sm text-base-content/80'>
                 Paste team names, one per line, to add teams. Click a name or language to change it
                 {snap.numbersLocked ? '.' : ', or a number to move the team.'}
               </p>
               <div className='flex-1' />
               <SaveState state={snap.saveState} />
-              <button className='btn btn-sm btn-ghost' onClick={handleCopyAll} disabled={snap.teams.length === 0}>
+              <button className='btn btn-sm' onClick={handleCopyAll} disabled={snap.teams.length === 0}>
                 <Icon name='document-duplicate' className='size-4' />
                 Copy all
               </button>
-              <button
-                className='btn btn-sm btn-ghost'
-                onClick={() => window.print()}
-                disabled={snap.teams.length === 0}
-              >
+              <button className='btn btn-sm' onClick={() => window.print()} disabled={snap.teams.length === 0}>
                 <Icon name='printer' className='size-4' />
                 Print codes
               </button>
@@ -111,7 +107,7 @@ export function Teams() {
             <TeamsTable valt={valt} />
 
             {snap.teams.length === 0 && (
-              <p className='text-center text-neutral py-8'>
+              <p className='surface w-fit mx-auto mt-3 px-6 py-4 text-center text-base-content/80'>
                 No teams yet. Paste a column of team names here, or click Add Team.
               </p>
             )}

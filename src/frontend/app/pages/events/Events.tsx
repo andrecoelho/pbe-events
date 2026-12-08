@@ -54,7 +54,9 @@ function FilterControls() {
           Group your events with tags like “2027” or “Regional”: choose Edit tags in an event’s menu.
         </p>
       ) : (
-        <ul className='flex flex-wrap gap-2'>
+        // Scrolls on its own when there are many tags, the heading and Archived switch staying in view; the padding
+        // keeps a selected tag's ring from being cut off.
+        <ul className='flex flex-wrap gap-2 min-h-0 overflow-y-auto -m-1 p-1'>
           {tags.map((tag) => {
             const isSelected = selected.has(tag.toLocaleLowerCase());
 
@@ -151,16 +153,16 @@ export const Events = memo(() => {
             )}
 
             {snap.events.length > 0 && (
-              <div className='grid gap-6 lg:gap-8 lg:grid-cols-[260px_minmax(0,1fr)] items-start'>
+              <div className='grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] items-start'>
                 <aside
-                  className='hidden lg:flex flex-col gap-6 p-5 rounded-box bg-slate-100 border border-slate-300 lg:sticky lg:top-0'
+                  className='hidden lg:flex flex-col gap-6 p-5 rounded-box bg-slate-100 border border-slate-300 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-8rem)]'
                   aria-label='Event filters'
                 >
                   <FilterControls />
                 </aside>
 
-                <section className='flex flex-col gap-3 min-w-0' aria-label='Events'>
-                  <div className={`${panel} p-4 sm:p-5 flex flex-col gap-4`}>
+                <section className='flex flex-col gap-4 min-w-0' aria-label='Events'>
+                  <div className='rounded-box border border-slate-300 bg-slate-100 p-4 sm:p-5 flex flex-col gap-4'>
                     <div className='flex flex-wrap items-center justify-between gap-3'>
                       <div>
                         <h1 className='text-2xl font-bold'>Events</h1>
@@ -248,7 +250,7 @@ export const Events = memo(() => {
                   )}
 
                   {events.length > 0 && (
-                    <ul className='flex flex-col gap-3'>
+                    <ul className='flex flex-col gap-4'>
                       {events.map((event) => (
                         <EventRow key={event.id} event={event} />
                       ))}

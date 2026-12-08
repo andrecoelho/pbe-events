@@ -1,6 +1,6 @@
-// Owners' and admins' views of the Grade page (#28): All, or exactly what one judge sees. The judges popover lists
-// each judge with how far along they are; picking one switches to their view, All switches back. Questions × teams
-// no judge's assignment covers get a short warning beside it, whose button opens the gaps as a question strip (#113).
+// Owners' and admins' views of the Grade page (#28), shown in the grading bar. The judges picker lists each judge with
+// how far along they are; picking one switches to their view, All switches back. Questions × teams no judge's
+// assignment covers get a short warning, whose button opens the gaps as a question strip (#113).
 import type { GradeStore, Question } from '@/frontend/app/pages/grade/gradeValt';
 import { CoverageGapsStrip, gapsSummary } from '@/frontend/components/CoverageGaps';
 import { Icon } from '@/frontend/components/Icon';
@@ -29,26 +29,18 @@ function judgeLine(
   return progress.done === progress.total ? 'all done' : `${progress.done} of ${progress.total} questions done`;
 }
 
-export const JudgeViews = ({
+// Whether the event has judges, so an owner or admin gets the picker.
+export const hasJudges = (store: Snapshot<GradeStore>) => (store.parts.judges?.length ?? 0) > 0;
+
+export const JudgePicker = ({
   store,
   onView
 }: {
   store: Snapshot<GradeStore>;
   onView: (userId: string | null) => void;
 }) => {
-  const judges = store.parts.judges;
-
-  if (!judges || judges.length === 0) {
-    return null;
-  }
-
+  const judges = store.parts.judges ?? [];
   const viewed = judges.find((judge) => judge.userId === store.view);
-  const gaps = uncoveredQuestions(
-    judges.map((judge) => judge.part),
-    store.questions,
-    store.parts.teams,
-    store.parts.languages
-  );
 
   const pick = (userId: string | null) => {
     document.getElementById(POPOVER_ID)?.hidePopover();
@@ -56,9 +48,9 @@ export const JudgeViews = ({
   };
 
   return (
-    <section aria-label='Judges' className='flex-none px-8 pt-2 flex flex-wrap items-center gap-3 text-sm'>
+    <>
       <button
-        className='btn btn-sm btn-outline'
+        className='btn btn-sm shadow-none bg-base-100 border-slate-300 hover:bg-slate-100'
         popoverTarget={POPOVER_ID}
         style={{ anchorName: '--grade-judges' } as CSSProperties}
       >
@@ -93,30 +85,47 @@ export const JudgeViews = ({
           ))}
         </ul>
       </div>
-      {gaps.length > 0 && (
-        <div role='note' aria-label='Coverage gaps' className='alert alert-warning py-1 px-3 gap-2 text-sm'>
-          <Icon name='exclamation-triangle' className='size-4' />
-          <span>{gapsSummary(gaps)}</span>
-          <button
-            className='btn btn-xs shadow-none'
-            popoverTarget={GAPS_POPOVER_ID}
-            style={{ anchorName: '--grade-gaps' } as CSSProperties}
-          >
-            Show gaps
-          </button>
-          <div
-            id={GAPS_POPOVER_ID}
-            popover='auto'
-            aria-label='Coverage gaps'
-            className='dropdown bg-base-100 rounded-box z-20 mt-1 p-3 shadow-lg border border-base-300 w-min min-w-44'
-            style={{ positionAnchor: '--grade-gaps' } as CSSProperties}
-          >
-            <CoverageGapsStrip questions={store.questions} gaps={gaps} />
-          </div>
-        </div>
-      )}
-    </section>
+    </>
   );
 };
 
-JudgeViews.displayName = 'JudgeViews';
+JudgePicker.displayName = 'JudgePicker';
+
+// At the end of the grading bar.
+export const CoverageGapsNote = ({ store }: { store: Snapshot<GradeStore> }) => {
+  const gaps = uncoveredQuestions(
+    (store.parts.judges ?? []).map((judge) => judge.part),
+    store.questions,
+    store.parts.teams,
+    store.parts.languages
+  );
+
+  if (gaps.length === 0) {
+    return null;
+  }
+
+  return (
+    <div role='note' aria-label='Coverage gaps' className='alert alert-warning ml-auto py-1 px-3 gap-2 text-sm'>
+      <Icon name='exclamation-triangle' className='size-4' />
+      <span>{gapsSummary(gaps)}</span>
+      <button
+        className='btn btn-xs shadow-none'
+        popoverTarget={GAPS_POPOVER_ID}
+        style={{ anchorName: '--grade-gaps' } as CSSProperties}
+      >
+        Show gaps
+      </button>
+      <div
+        id={GAPS_POPOVER_ID}
+        popover='auto'
+        aria-label='Coverage gaps'
+        className='dropdown bg-base-100 rounded-box z-20 mt-1 p-3 shadow-lg border border-base-300 w-min min-w-44'
+        style={{ positionAnchor: '--grade-gaps' } as CSSProperties}
+      >
+        <CoverageGapsStrip questions={store.questions} gaps={gaps} />
+      </div>
+    </div>
+  );
+};
+
+CoverageGapsNote.displayName = 'CoverageGapsNote';
