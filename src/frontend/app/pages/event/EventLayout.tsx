@@ -1,5 +1,6 @@
 import { useAppValt, type EventRoleId } from '@/frontend/app/appValt';
 import { Icon } from '@/frontend/components/Icon';
+import { NavHideTab } from '@/frontend/app/NavPullTab';
 import { eventIdFromPath, eventUrl, type EventSection } from '@/eventUrls';
 import { memo, useEffect, type ElementType } from 'react';
 import { useSnapshot } from 'valtio';
@@ -84,7 +85,10 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
   return (
     <div className='flex-1 min-h-0 flex flex-col'>
       {/* The breadcrumbs (#70) are in the navbar. */}
-      <nav aria-label='Event' className='flex-none bg-base-200 px-8 border-b border-base-300 flex items-center gap-4'>
+      <nav
+        aria-label='Event'
+        className='relative flex-none bg-base-200 px-8 border-b border-base-300 flex items-center gap-4'
+      >
         <div role='tablist' className='tabs tabs-border flex-nowrap overflow-x-auto -ml-3 flex-1 min-w-0'>
           {sections.map((s) => (
             <a
@@ -104,6 +108,7 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
             Present
           </button>
         )}
+        <NavHideTab color='bg-base-200' />
       </nav>
       <div className='flex-1 min-h-0 flex flex-col'>
         <Page />

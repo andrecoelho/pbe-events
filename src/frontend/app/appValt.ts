@@ -29,7 +29,13 @@ interface AppStore {
   currentEvent: CurrentEvent | null;
   // Why an event couldn't be loaded (no access, or no connection).
   currentEventError: { eventId: string; message: string } | null;
+  // The navigation bar slides out of view until wanted (#104); remembered per browser.
+  navAutoHide: boolean;
+  // The tab that turns auto-hide on hangs from a bar on the page (the event's tabs) rather than from the navbar.
+  navHideTabInPage: boolean;
 }
+
+const NAV_AUTO_HIDE_KEY = 'pbe:navAutoHide';
 
 export class AppValt {
   store: AppStore;
@@ -37,7 +43,27 @@ export class AppValt {
   private requestedEventId: string | null = null;
 
   constructor() {
-    this.store = proxy({ init: false, currentEvent: null, currentEventError: null } as unknown as AppStore);
+    this.store = proxy({
+      init: false,
+      currentEvent: null,
+      currentEventError: null,
+      navAutoHide: localStorage.getItem(NAV_AUTO_HIDE_KEY) === 'true',
+      navHideTabInPage: false
+    } as unknown as AppStore);
+  }
+
+  setNavHideTabInPage(on: boolean) {
+    this.store.navHideTabInPage = on;
+  }
+
+  setNavAutoHide(on: boolean) {
+    this.store.navAutoHide = on;
+
+    if (on) {
+      localStorage.setItem(NAV_AUTO_HIDE_KEY, 'true');
+    } else {
+      localStorage.removeItem(NAV_AUTO_HIDE_KEY);
+    }
   }
 
   async init() {
