@@ -108,6 +108,60 @@ export const Questions = memo(() => {
         <div className='flex-1 overflow-hidden p-8 flex flex-col'>
           {frozen && <FrozenBanner eventId={snap.eventId} freeze={snap.freeze} />}
 
+          {snap.initialized && (
+            <div className='flex items-center gap-2 mb-4'>
+              <div className='flex-1' />
+              <div className='surface toolbar-panel'>
+                <SaveState state={snap.saveState} />
+                <button className='btn btn-sm' onClick={handleCopyAll} disabled={!hasRows}>
+                  <Icon name='document-duplicate' className='size-4' />
+                  Copy all
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type='file'
+                  accept='.csv,.tsv,.txt,text/csv,text/tab-separated-values'
+                  onChange={handleFileChange}
+                  className='hidden'
+                />
+                <button className='btn btn-secondary btn-sm' disabled={frozen} onClick={handleImportClick}>
+                  <Icon name='arrow-down-tray' className='size-4' />
+                  Import
+                </button>
+                <button className='btn btn-accent btn-sm' onClick={handleExport} disabled={!hasRows}>
+                  <Icon name='arrow-up-tray' className='size-4' />
+                  Export
+                </button>
+                {!frozen && (
+                  <>
+                    <button
+                      className='btn btn-outline btn-sm bg-base-100 border-sky-700 text-sky-800 hover:bg-sky-700 hover:border-sky-700 hover:text-white'
+                      onClick={() => handleAddSlide('slide')}
+                    >
+                      <Icon name='plus' className='size-4' />
+                      Add Slide
+                    </button>
+                    <button
+                      className='btn btn-outline btn-sm bg-base-100 border-amber-700 text-amber-800 hover:bg-amber-700 hover:border-amber-700 hover:text-white'
+                      onClick={() => handleAddSlide('pause')}
+                    >
+                      <Icon name='pause' className='size-4' />
+                      Add Pause Slide
+                    </button>
+                    <button
+                      className='btn btn-primary btn-sm'
+                      onClick={handleAddQuestion}
+                      disabled={Object.keys(snap.languages).length === 0}
+                    >
+                      <Icon name='plus' className='size-4' />
+                      Add Question
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {valt.store.initialized && Object.keys(snap.languages).length === 0 && (
             <div className='flex justify-center pt-24'>
               <div className='surface text-center px-8 py-6'>
@@ -128,68 +182,8 @@ export const Questions = memo(() => {
             </div>
           )}
 
-          {Object.keys(snap.languages).length > 0 && hasRows && (
-            <>
-              <div className='flex items-center gap-4 mb-4'>
-                <div className='flex-1' />
-                <SaveState state={snap.saveState} />
-                <button className='btn btn-sm' onClick={handleCopyAll}>
-                  <Icon name='document-duplicate' className='size-4' />
-                  Copy all
-                </button>
-              </div>
-
-              <QuestionsTable />
-            </>
-          )}
+          {Object.keys(snap.languages).length > 0 && hasRows && <QuestionsTable />}
         </div>
-
-        <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end gap-4 shadow-md-top'>
-          <input
-            ref={fileInputRef}
-            type='file'
-            accept='.csv,.tsv,.txt,text/csv,text/tab-separated-values'
-            onChange={handleFileChange}
-            className='hidden'
-          />
-          <button className='btn btn-secondary' disabled={!snap.initialized || frozen} onClick={handleImportClick}>
-            <Icon name='arrow-down-tray' className='size-4' />
-            Import
-          </button>
-          <button className='btn btn-accent' onClick={handleExport} disabled={!hasRows}>
-            <Icon name='arrow-up-tray' className='size-4' />
-            Export
-          </button>
-
-          {!frozen && (
-            <>
-              <button
-                className='btn btn-outline border-sky-700 text-sky-800 hover:bg-sky-700 hover:border-sky-700 hover:text-white'
-                onClick={() => handleAddSlide('slide')}
-                disabled={!snap.initialized}
-              >
-                <Icon name='plus' className='size-4' />
-                Add Slide
-              </button>
-              <button
-                className='btn btn-outline border-amber-700 text-amber-800 hover:bg-amber-700 hover:border-amber-700 hover:text-white'
-                onClick={() => handleAddSlide('pause')}
-                disabled={!snap.initialized}
-              >
-                <Icon name='pause' className='size-4' />
-                Add Pause Slide
-              </button>
-              <button
-                className='btn btn-primary'
-                onClick={handleAddQuestion}
-                disabled={!snap.initialized || Object.keys(snap.languages).length === 0}
-              >
-                <Icon name='plus' className='size-4' />
-                Add Question
-              </button>
-            </>
-          )}
-        </footer>
       </div>
     </QuestionsValtContext.Provider>
   );

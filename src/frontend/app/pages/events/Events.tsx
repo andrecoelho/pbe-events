@@ -26,7 +26,7 @@ const init = () => {
 };
 
 const panel = 'rounded-box border border-slate-300 bg-base-100';
-const plainButton = 'btn shadow-none bg-base-100 border-slate-300 hover:bg-slate-100';
+const plainButton = 'btn bg-base-100 border-slate-300 hover:bg-slate-100';
 
 // The tag filter and the Archived switch (#116): in the rail beside the list, and in the Filters drawer on narrower
 // screens. Several tags show the events that have any of them.
@@ -138,7 +138,7 @@ export const Events = memo(() => {
                   Create your first Bible Experience event, bring in an existing one, and get your teams ready to
                   compete.
                 </p>
-                <button className='btn btn-primary shadow-none' onClick={handleCreateEvent}>
+                <button className='btn btn-primary' onClick={handleCreateEvent}>
                   <Icon name='plus' className='size-5' />
                   Create your first event
                 </button>
@@ -175,7 +175,7 @@ export const Events = memo(() => {
                           <Icon name='arrow-down-tray' className='size-5' />
                           Import event
                         </button>
-                        <button className='btn btn-primary shadow-none' onClick={handleCreateEvent}>
+                        <button className='btn btn-primary' onClick={handleCreateEvent}>
                           <Icon name='plus' className='size-5' />
                           New event
                         </button>
@@ -278,7 +278,7 @@ export const Events = memo(() => {
             <div className='flex flex-col gap-6 flex-1 overflow-y-auto'>
               <FilterControls />
             </div>
-            <button className='btn btn-primary shadow-none' onClick={() => filtersRef.current?.close()}>
+            <button className='btn btn-primary' onClick={() => filtersRef.current?.close()}>
               Done
             </button>
           </div>

@@ -101,7 +101,7 @@ const ReferenceControl = () => {
   };
 
   return (
-    <div className='surface flex flex-wrap items-center justify-center gap-3 px-3 py-1.5 text-sm'>
+    <div className='surface toolbar-panel flex-wrap justify-center gap-3'>
       <label className='flex items-center gap-2'>
         <span className='font-medium'>100% is</span>
         <input
@@ -197,130 +197,145 @@ const ResultsContent = () => {
   }
 
   return (
-    <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
-      <div className='surface w-fit mx-auto flex justify-center gap-6 mb-4 px-4 py-2 text-sm text-base-content/80'>
-        <span>
-          Max points <span className='font-semibold text-base-content tabular-nums'>{snap.maxPoints}</span>
-        </span>
-        <span>
-          Highest score{' '}
-          <span className='font-semibold text-base-content tabular-nums'>{ranked[0]?.totalPoints ?? 0}</span>
-        </span>
-      </div>
-
-      <div className='surface max-w-5xl mx-auto p-4'>
-        <ResultsChart
-          teams={ranked}
-          ranks={ranks}
-          maxPoints={snap.maxPoints}
-          tiers={snap.tiers}
-          referencePoints={referencePoints}
-          onUseAsReference={(points) => valt.setReference(points)}
-          onTiersChange={(tiers, save) => valt.setTiers(tiers, save)}
-        />
-      </div>
-      <div className='mt-4 flex flex-wrap items-center justify-center gap-4'>
-        {snap.live && (
-          <span className='badge badge-success badge-sm tooltip tooltip-bottom' data-tip='Updates as judges grade'>
-            Live
+    <div className='flex-1 overflow-auto p-8 pt-4'>
+      {/* One column as wide as the results table: the chart and the rows above the table stretch to it, but with
+          w-0 min-w-full they never widen it. */}
+      <div className='grid w-fit max-w-full mx-auto'>
+        <div className='surface toolbar-panel w-fit mx-auto gap-6 mb-4 text-base-content/80'>
+          <span>
+            Max points <span className='font-semibold text-base-content tabular-nums'>{snap.maxPoints}</span>
           </span>
-        )}
-        <ReferenceControl />
-        {snap.questionsBeingGraded > 0 && (
-          <div role='status' className='alert alert-warning w-fit py-2'>
-            <Icon name='exclamation-triangle' className='size-5' />
-            Not final: {snap.questionsBeingGraded} {snap.questionsBeingGraded === 1 ? 'question' : 'questions'} still
-            being graded
-          </div>
-        )}
-      </div>
+          <span>
+            Highest score{' '}
+            <span className='font-semibold text-base-content tabular-nums'>{ranked[0]?.totalPoints ?? 0}</span>
+          </span>
+        </div>
 
-      {/* In the Questions and Grade tables' style; the Deduction cells are tinted beige as the ones to type into. */}
-      <div className='surface mt-4 overflow-x-auto max-w-5xl mx-auto'>
-        <table className='QuestionsTable ResultsTable table table-sm' aria-label='Team results'>
-          <thead>
-            <tr>
-              <SortHeader label='Rank' sortKey='rank' className='col-number' />
-              <SortHeader label='Team' sortKey='number' className='col-number' />
-              <SortHeader label='Name' sortKey='name' />
-              <SortHeader label='Language' sortKey='language' />
-              <th className='text-right'>Points</th>
-              {snap.showAway && (
-                <SortHeader
-                  label='Time Away'
-                  sortKey='awayMs'
-                  className='text-right'
-                  title='Time away from the team page, beyond the grace period'
-                />
-              )}
-              <th className='text-right' title='Points deducted by an organizer, e.g. for time away. Type to change.'>
-                Deduction
-              </th>
-              <SortHeader label='Final' sortKey='rank' className='text-right' title='Points minus the deduction' />
-              <th className='text-right'>Max Points</th>
-              <th className='text-right' title='Final points as a percentage of the max points'>
-                Max Percentage
-              </th>
-              <th className='text-right' title={`Place by percentage of ${referencePoints} points (100%)`}>
-                Placement
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((team) => {
-              const placement = placementOf(team.totalPoints, referencePoints, snap.tiers);
-              const isExpanded = expanded.has(team.id) && team.awayLog.length > 0;
+        <div className='surface w-0 min-w-full p-4'>
+          <ResultsChart
+            teams={ranked}
+            ranks={ranks}
+            maxPoints={snap.maxPoints}
+            tiers={snap.tiers}
+            referencePoints={referencePoints}
+            onUseAsReference={(points) => valt.setReference(points)}
+            onTiersChange={(tiers, save) => valt.setTiers(tiers, save)}
+          />
+        </div>
+        <div className='w-0 min-w-full mt-4 flex flex-wrap items-center justify-center gap-4'>
+          {snap.live && (
+            <span className='badge badge-success badge-sm tooltip tooltip-bottom' data-tip='Updates as judges grade'>
+              Live
+            </span>
+          )}
+          <ReferenceControl />
+          {snap.questionsBeingGraded > 0 && (
+            <div role='status' className='alert alert-warning w-fit py-2'>
+              <Icon name='exclamation-triangle' className='size-5' />
+              Not final: {snap.questionsBeingGraded} {snap.questionsBeingGraded === 1 ? 'question' : 'questions'} still
+              being graded
+            </div>
+          )}
+        </div>
 
-              return (
-                <Fragment key={team.id}>
-                  <tr>
-                    <td className='col-number font-semibold tabular-nums'>{ranks.get(team.id)}</td>
-                    <td className='col-number tabular-nums'>{team.number}</td>
-                    <td className='font-medium'>{team.name}</td>
-                    <td>
-                      <LanguageBadge code={team.languageCode} color={team.languageColor} label={team.languageName} />
-                    </td>
-                    <td className='text-right tabular-nums'>{team.points}</td>
-                    {snap.showAway && (
-                      <td className='text-right tabular-nums whitespace-nowrap'>
-                        {/* The time and an arrow's slot, the same on every row: times line up on the right and the
-                            arrows line up after them. */}
-                        {team.awayLog.length > 0 ? (
-                          <button
-                            type='button'
-                            className='inline-flex items-center gap-1.5 cursor-pointer hover:underline'
-                            aria-expanded={isExpanded}
-                            aria-label={`Time away for ${team.name}: ${formatAwaySeconds(team.awayMs)}. ${isExpanded ? 'Hide' : 'Show'} details`}
-                            onClick={() => toggleExpanded(team.id)}
-                          >
-                            {formatAwaySeconds(team.awayMs)}
-                            <Icon name='chevron-down' className={`size-3 ${isExpanded ? 'rotate-180' : ''}`} />
-                          </button>
-                        ) : (
-                          <span className='inline-flex items-center gap-1.5'>
-                            {formatAwaySeconds(team.awayMs)}
-                            <span className='size-3' aria-hidden />
-                          </span>
-                        )}
+        <div className='surface toolbar-panel w-fit justify-self-end mt-4'>
+          <button className='btn btn-secondary btn-sm' onClick={() => valt.downloadRawAnswersCSV()}>
+            <Icon name='arrow-down-tray' className='size-4' />
+            Download Raw Answers CSV
+          </button>
+          <button className='btn btn-primary btn-sm' onClick={() => valt.downloadResultsCSV()}>
+            <Icon name='arrow-down-tray' className='size-4' />
+            Download Results CSV
+          </button>
+        </div>
+
+        {/* In the Questions and Grade tables' style; the Deduction cells are tinted beige as the ones to type into. */}
+        <div className='surface mt-4 overflow-x-auto'>
+          <table className='QuestionsTable ResultsTable table table-sm' aria-label='Team results'>
+            <thead>
+              <tr>
+                <SortHeader label='Rank' sortKey='rank' className='col-number' />
+                <SortHeader label='Team' sortKey='number' className='col-number' />
+                <SortHeader label='Name' sortKey='name' />
+                <SortHeader label='Language' sortKey='language' />
+                <th className='text-right'>Points</th>
+                {snap.showAway && (
+                  <SortHeader
+                    label='Time Away'
+                    sortKey='awayMs'
+                    className='text-right'
+                    title='Time away from the team page, beyond the grace period'
+                  />
+                )}
+                <th className='text-right' title='Points deducted by an organizer, e.g. for time away. Type to change.'>
+                  Deduction
+                </th>
+                <SortHeader label='Final' sortKey='rank' className='text-right' title='Points minus the deduction' />
+                <th className='text-right'>Max Points</th>
+                <th className='text-right' title='Final points as a percentage of the max points'>
+                  Max Percentage
+                </th>
+                <th className='text-right' title={`Place by percentage of ${referencePoints} points (100%)`}>
+                  Placement
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((team) => {
+                const placement = placementOf(team.totalPoints, referencePoints, snap.tiers);
+                const isExpanded = expanded.has(team.id) && team.awayLog.length > 0;
+
+                return (
+                  <Fragment key={team.id}>
+                    <tr>
+                      <td className='col-number font-semibold tabular-nums'>{ranks.get(team.id)}</td>
+                      <td className='col-number tabular-nums'>{team.number}</td>
+                      <td className='font-medium'>{team.name}</td>
+                      <td>
+                        <LanguageBadge code={team.languageCode} color={team.languageColor} label={team.languageName} />
                       </td>
-                    )}
-                    <DeductionCell team={team} />
-                    <td className='text-right tabular-nums font-semibold'>{team.totalPoints}</td>
-                    <td className='text-right tabular-nums'>{snap.maxPoints}</td>
-                    <td className='text-right tabular-nums'>{team.absPercentage.toFixed(2)}%</td>
-                    <td className='text-right'>
-                      <span className={`badge border-0 tabular-nums whitespace-nowrap ${BAR_CLASS[placement]}`}>
-                        {PLACE_LABEL[placement]} · {percentOf(team.totalPoints, referencePoints).toFixed(2)}%
-                      </span>
-                    </td>
-                  </tr>
-                  {/* Rank, Team, Name, Language and Points before Time Away; five columns after it. */}
-                  {isExpanded && <AwayLogRows team={team} before={5} after={5} />}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
+                      <td className='text-right tabular-nums'>{team.points}</td>
+                      {snap.showAway && (
+                        <td className='text-right tabular-nums whitespace-nowrap'>
+                          {/* The time and an arrow's slot, the same on every row: times line up on the right and the
+                            arrows line up after them. */}
+                          {team.awayLog.length > 0 ? (
+                            <button
+                              type='button'
+                              className='inline-flex items-center gap-1.5 cursor-pointer hover:underline'
+                              aria-expanded={isExpanded}
+                              aria-label={`Time away for ${team.name}: ${formatAwaySeconds(team.awayMs)}. ${isExpanded ? 'Hide' : 'Show'} details`}
+                              onClick={() => toggleExpanded(team.id)}
+                            >
+                              {formatAwaySeconds(team.awayMs)}
+                              <Icon name='chevron-down' className={`size-3 ${isExpanded ? 'rotate-180' : ''}`} />
+                            </button>
+                          ) : (
+                            <span className='inline-flex items-center gap-1.5'>
+                              {formatAwaySeconds(team.awayMs)}
+                              <span className='size-3' aria-hidden />
+                            </span>
+                          )}
+                        </td>
+                      )}
+                      <DeductionCell team={team} />
+                      <td className='text-right tabular-nums font-semibold'>{team.totalPoints}</td>
+                      <td className='text-right tabular-nums'>{snap.maxPoints}</td>
+                      <td className='text-right tabular-nums'>{team.absPercentage.toFixed(2)}%</td>
+                      <td className='text-right'>
+                        <span className={`badge border-0 tabular-nums whitespace-nowrap ${BAR_CLASS[placement]}`}>
+                          {PLACE_LABEL[placement]} · {percentOf(team.totalPoints, referencePoints).toFixed(2)}%
+                        </span>
+                      </td>
+                    </tr>
+                    {/* Rank, Team, Name, Language and Points before Time Away; five columns after it. */}
+                    {isExpanded && <AwayLogRows team={team} before={5} after={5} />}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
@@ -335,14 +350,6 @@ export const Results = () => {
     <ResultsValtContext.Provider value={valt}>
       <div className='Results flex-1 relative flex flex-col overflow-auto'>
         <ResultsContent />
-        <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end gap-4 shadow-md-top'>
-          <button className='btn btn-secondary' onClick={() => valt.downloadRawAnswersCSV()}>
-            Download Raw Answers CSV
-          </button>
-          <button className='btn btn-primary' onClick={() => valt.downloadResultsCSV()}>
-            Download Results CSV
-          </button>
-        </footer>
       </div>
     </ResultsValtContext.Provider>
   );

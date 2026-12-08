@@ -10,7 +10,6 @@ import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { useMemo, useRef, useState } from 'react';
 import { useSnapshot } from 'valtio';
-import './Languages.css';
 import { LanguagesValt, type Language, type LanguageColumn } from './languagesValt';
 
 // The North American Division languages, offered as one-click additions (#68).
@@ -155,6 +154,28 @@ export function Languages() {
 
   const empty = snap.initialized && snap.languages.length === 0 && !snap.draft;
 
+  // One button per suggested language the event doesn't have yet.
+  const quickAdd = suggestions.length > 0 && (
+    <div className='flex flex-wrap items-center gap-2'>
+      <span className='text-sm text-base-content/60'>Quick add:</span>
+      {suggestions.map((language) => (
+        <button
+          key={language.code}
+          className='btn btn-soft btn-sm'
+          disabled={snap.locked || addingCode !== null}
+          onClick={() => addSuggested(language.code, language.name)}
+        >
+          {addingCode === language.code ? (
+            <span className='loading loading-spinner loading-xs' />
+          ) : (
+            <Icon name='plus' className='size-3' />
+          )}
+          {language.name}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className='Languages flex-1 relative flex flex-col overflow-auto'>
       <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-2xl mx-auto'>
@@ -170,19 +191,29 @@ export function Languages() {
                 <Icon name='plus' className='size-4' />
                 Add Language
               </button>
+              {quickAdd && <div className='flex justify-center mt-4'>{quickAdd}</div>}
             </div>
           </div>
         )}
 
         {snap.initialized && !empty && (
           <>
-            <div className='flex items-center gap-4 mb-4'>
-              <p className='surface flex-1 px-3 py-1.5 text-sm text-base-content/80'>
+            <div className='flex items-stretch gap-4 mb-4'>
+              <p className='surface toolbar-panel flex-1 text-base-content/80'>
                 {snap.locked
                   ? 'Only colors can change while the event is running.'
                   : 'Click a code, name or color to change it.'}
               </p>
+            </div>
+
+            <div className='surface toolbar-panel mb-4'>
+              {quickAdd}
+              <div className='flex-1' />
               <SaveState state={snap.saveState} />
+              <button className='btn btn-primary btn-sm' disabled={snap.locked || !!snap.draft} onClick={handleAdd}>
+                <Icon name='plus' className='size-4' />
+                Add Language
+              </button>
             </div>
 
             <div className='surface min-h-0 overflow-auto'>
@@ -225,37 +256,6 @@ export function Languages() {
           </>
         )}
       </div>
-      <footer className='bg-base-200 text-base-content p-4 flex flex-none items-center gap-2 shadow-md-top'>
-        {snap.initialized && suggestions.length > 0 && (
-          <>
-            <span className='text-sm text-base-content/60'>Quick add:</span>
-            {suggestions.map((language) => (
-              <button
-                key={language.code}
-                className='btn btn-soft btn-sm'
-                disabled={snap.locked || addingCode !== null}
-                onClick={() => addSuggested(language.code, language.name)}
-              >
-                {addingCode === language.code ? (
-                  <span className='loading loading-spinner loading-xs' />
-                ) : (
-                  <Icon name='plus' className='size-3' />
-                )}
-                {language.name}
-              </button>
-            ))}
-          </>
-        )}
-        <div className='flex-1' />
-        <button
-          className='btn btn-primary'
-          disabled={!snap.initialized || snap.locked || !!snap.draft}
-          onClick={handleAdd}
-        >
-          <Icon name='plus' className='size-4' />
-          Add Language
-        </button>
-      </footer>
     </div>
   );
 }

@@ -38,7 +38,7 @@ function ActionsMenu({ event, items }: { event: Snapshot<PBEEvent>; items: MenuI
   return (
     <div className='flex'>
       <button
-        className='btn btn-square shadow-none bg-base-100 border-slate-300 hover:bg-slate-100'
+        className='btn btn-square bg-base-100 border-slate-300 hover:bg-slate-100'
         popoverTarget={id}
         style={{ anchorName: anchor } as CSSProperties}
         aria-label={`More actions for ${event.name}`}
@@ -207,10 +207,7 @@ export const EventRow = memo(({ event }: { event: Snapshot<PBEEvent> }) => {
       </div>
 
       <div className='flex flex-wrap items-center gap-2 shrink-0'>
-        <a
-          className={`btn shadow-none ${ACTION_COLORS[action.tone]}`}
-          href={eventUrl(event.id, action.page || undefined)}
-        >
+        <a className={`btn ${ACTION_COLORS[action.tone]}`} href={eventUrl(event.id, action.page || undefined)}>
           <Icon name={action.icon} className='size-5' />
           {action.label}
         </a>

@@ -73,21 +73,26 @@ export function Teams() {
 
         {snap.initialized && languageCount > 0 && (
           <>
-            <div className='flex items-center gap-4 mb-4'>
-              <p className='surface px-3 py-1.5 text-sm text-base-content/80'>
+            <div className='flex items-stretch gap-4 mb-4'>
+              <p className='surface toolbar-panel flex-1 text-base-content/80'>
                 Paste team names, one per line, to add teams. Click a name or language to change it
                 {snap.numbersLocked ? '.' : ', or a number to move the team.'}
               </p>
-              <div className='flex-1' />
-              <SaveState state={snap.saveState} />
-              <button className='btn btn-sm' onClick={handleCopyAll} disabled={snap.teams.length === 0}>
-                <Icon name='document-duplicate' className='size-4' />
-                Copy all
-              </button>
-              <button className='btn btn-sm' onClick={() => window.print()} disabled={snap.teams.length === 0}>
-                <Icon name='printer' className='size-4' />
-                Print codes
-              </button>
+              <div className='surface toolbar-panel flex-none'>
+                <SaveState state={snap.saveState} />
+                <button className='btn btn-sm' onClick={handleCopyAll} disabled={snap.teams.length === 0}>
+                  <Icon name='document-duplicate' className='size-4' />
+                  Copy all
+                </button>
+                <button className='btn btn-sm' onClick={() => window.print()} disabled={snap.teams.length === 0}>
+                  <Icon name='printer' className='size-4' />
+                  Print codes
+                </button>
+                <button className='btn btn-primary btn-sm' onClick={handleAddTeam}>
+                  <Icon name='plus' className='size-4' />
+                  Add Team
+                </button>
+              </div>
             </div>
 
             {snap.numbersLocked && (
@@ -114,14 +119,6 @@ export function Teams() {
           </>
         )}
       </div>
-      {snap.initialized && languageCount > 0 && (
-        <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end shadow-md-top'>
-          <button className='btn btn-primary' onClick={handleAddTeam}>
-            <Icon name='plus' className='size-4' />
-            Add Team
-          </button>
-        </footer>
-      )}
       {createPortal(
         <div className='TeamsPrint'>
           <h1>{snap.eventName}</h1>

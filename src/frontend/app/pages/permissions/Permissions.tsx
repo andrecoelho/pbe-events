@@ -266,12 +266,18 @@ export function Permissions() {
       <div className={`flex-1 min-h-0 flex flex-col p-8 w-full mx-auto ${gaps.length > 0 ? 'max-w-6xl' : 'max-w-4xl'}`}>
         {snap.initialized && (
           <>
-            <div className='flex items-center gap-4 mb-4'>
-              <p className='surface flex-1 px-3 py-1.5 text-sm text-base-content/80'>
+            <div className='flex items-stretch gap-4 mb-4'>
+              <p className='surface toolbar-panel flex-1 text-base-content/80'>
                 Click a role to change it: admins manage the event, judges grade. Assignments split the grading among
                 judges. Add User takes their email.
               </p>
-              <SaveState state={snap.saveState} />
+              <div className='surface toolbar-panel flex-none'>
+                <SaveState state={snap.saveState} />
+                <button className='btn btn-primary btn-sm' disabled={!!snap.draft} onClick={handleAdd}>
+                  <Icon name='plus' className='size-4' />
+                  Add User
+                </button>
+              </div>
             </div>
 
             <div className='flex-1 min-h-0 flex items-start gap-4'>
@@ -375,12 +381,6 @@ export function Permissions() {
         )}
       </div>
       <FloatingTip />
-      <footer className='bg-base-200 text-base-content p-4 flex flex-none justify-end shadow-md-top'>
-        <button className='btn btn-primary' disabled={!snap.initialized || !!snap.draft} onClick={handleAdd}>
-          <Icon name='plus' className='size-4' />
-          Add User
-        </button>
-      </footer>
     </div>
   );
 }

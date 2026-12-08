@@ -50,7 +50,7 @@ export const JudgePicker = ({
   return (
     <>
       <button
-        className='btn btn-sm shadow-none bg-base-100 border-slate-300 hover:bg-slate-100'
+        className='btn btn-sm bg-base-100 border-slate-300 hover:bg-slate-100'
         popoverTarget={POPOVER_ID}
         style={{ anchorName: '--grade-judges' } as CSSProperties}
       >
@@ -109,7 +109,7 @@ export const CoverageGapsNote = ({ store }: { store: Snapshot<GradeStore> }) => 
       <Icon name='exclamation-triangle' className='size-4' />
       <span>{gapsSummary(gaps)}</span>
       <button
-        className='btn btn-xs shadow-none'
+        className='btn btn-xs'
         popoverTarget={GAPS_POPOVER_ID}
         style={{ anchorName: '--grade-gaps' } as CSSProperties}
       >

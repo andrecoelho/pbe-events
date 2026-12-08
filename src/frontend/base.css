@@ -69,6 +69,24 @@
   }
 }
 
+/* Flat buttons: daisyUI draws a shadow under each button (from the theme's --depth). Unlayered, so it wins over the
+   variants' and states' own shadows. */
+.btn {
+  box-shadow: none;
+}
+
+/* A panel in a row above a table, with `surface`: the instructions, the buttons and the save state. One height (a
+   small button and its padding), so panels side by side line up. */
+@utility toolbar-panel {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  min-height: calc(var(--spacing) * 10.5);
+  padding: var(--spacing) calc(var(--spacing) * 3);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+
 /* A piece of a page laid over the background picture (a table, a panel, a toolbar): white enough to read text on,
    with the picture faintly showing through. Each piece gets its own, as on the events list. */
 @utility surface {
