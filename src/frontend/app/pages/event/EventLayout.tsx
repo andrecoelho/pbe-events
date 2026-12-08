@@ -89,7 +89,7 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
         aria-label='Event'
         className='relative flex-none bg-base-200 px-8 border-b border-base-300 flex items-center gap-4'
       >
-        <div role='tablist' className='tabs tabs-border flex-nowrap overflow-x-auto -ml-3 flex-1 min-w-0'>
+        <div role='tablist' className='tabs tabs-border flex-nowrap overflow-x-auto -ml-3 min-w-0'>
           {sections.map((s) => (
             <a
               key={s.id}
