@@ -40,9 +40,11 @@ uses is in all the targets. CSS anchor positioning (the menus) needs Safari 26 a
 
 ## Testing
 
-- **CI:** one browser-test job per browser, in parallel. Chromium runs every test; WebKit and Firefox the smoke subset,
-  the team-page tests (`@team`) and the Grade page (`@grade`). Locally: `bun run test:e2e:smoke` (first time:
-  `bunx playwright install webkit firefox`).
+- **CI:** Chromium only, every test, to keep CI at about 2 minutes.
+- **Before each release to production:** `bun run test:e2e:smoke` on the Mac (first time:
+  `bunx playwright install webkit firefox`): WebKit and Firefox run the smoke subset, the team-page tests (`@team`) and
+  the Grade page (`@grade`), about 3–4 minutes. Not in CI: on GitHub's Linux runners WebKit is a different build from
+  Safari and failed 15 of the 17 tests that pass on the Mac (and took 4½ minutes), and Firefox took 3 (Dec 7).
 - The save-indicator test runs in Chromium only: Playwright's offline mode doesn't close open WebSockets in WebKit and
   Firefox.
 - WebKit runs without traces: recording one makes the run tests fail there.

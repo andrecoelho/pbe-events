@@ -1,8 +1,8 @@
 // Browser tests for running an event (#78): e2e/*.e2e.ts, run with `bun run test:e2e`. Playwright runs them in
 // Node and starts the server below on its own port, against POSTGRES_URL (a local database; each test makes its
 // own event). Chromium runs every test (`bun run test:e2e`). WebKit (Safari, and every browser on an iPad) and Firefox
-// run a smoke subset (#22): the team-page tests (@team) and the Grade page (@grade), `bun run test:e2e:smoke`. CI runs
-// each browser in its own job, in parallel.
+// run a smoke subset (#22): the team-page tests (@team) and the Grade page (@grade), `bun run test:e2e:smoke`, on the Mac
+// before each release. CI runs Chromium only (docs/BROWSER_SUPPORT.md).
 import { defineConfig, devices } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

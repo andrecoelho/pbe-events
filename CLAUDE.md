@@ -12,14 +12,14 @@ bun run lint           # oxlint; must have 0 errors (warnings are known issues)
 bun run format         # oxfmt; `format:check` is what CI runs
 bun test               # bun:test, files named *.test.ts next to the code
 bun run test:e2e       # browser tests for running an event (Playwright; see Testing a live run)
-bun run test:e2e:smoke # their smoke subset in WebKit and Firefox
+bun run test:e2e:smoke # their smoke subset in WebKit and Firefox; before each release
 bun run smoke [ref]    # local only: API write-path smoke test here vs. a git ref (default origin/staging), diffed
 bun run migrate        # apply pending migrations to POSTGRES_URL
 bun run db:reset       # local only: rebuild the database from migrations (asks first)
 bun run db:seed        # local only: demo@example.com / demo-password owning "Demo Event"
 ```
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests in one job and the browser tests in parallel jobs, one per browser. Run them before pushing.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests in one job and the browser tests (Chromium) in a parallel one. Run them before pushing.
 
 Tests: running an event, answering and grading must not break, so a change to them updates the WebSocket protocol tests and the browser tests for running an event (#78). Other changes (the CRUD pages) add or update unit and database tests (`*.db.test.ts`: they need a local Postgres, `src/server/testing/localDatabase.ts`, and CI runs them on an empty, freshly migrated one, so each builds its own data); no browser tests for them.
 
@@ -28,7 +28,7 @@ Tests: running an event, answering and grading must not break, so a change to th
 Running an event, answering and grading are covered on two levels (#78); a change to them updates both:
 
 - **WebSocket protocol tests** (`src/server/liveRun.db.test.ts`, `liveRunTeams.db.test.ts`, `liveRunGrading.db.test.ts`; part of `bun test`): most of the coverage. Each file starts the real server in its own process (`testing/testServer.ts`) and each test drives a fresh demo event as host, presenter, judge and teams. Run one with `bun test src/server/liveRun`.
-- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium runs every test; WebKit (iPads) and Firefox run the tests tagged `@team` and `@grade` (`bun run test:e2e:smoke`, `docs/BROWSER_SUPPORT.md`). One test: `bun run test:e2e -g "offline"`; watch it: `--headed`. First time: `bunx playwright install chromium webkit firefox`. A failure leaves screenshots and a trace in `test-results/` (`bunx playwright show-trace <trace.zip>`).
+- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium runs every test; WebKit (iPads) and Firefox run the tests tagged `@team` and `@grade` (`bun run test:e2e:smoke`, on the Mac before each release, not in CI: `docs/BROWSER_SUPPORT.md`). One test: `bun run test:e2e -g "offline"`; watch it: `--headed`. First time: `bunx playwright install chromium webkit firefox`. A failure leaves screenshots and a trace in `test-results/` (`bunx playwright show-trace <trace.zip>`).
 
 Helpers, also for throwaway checks while building a ticket:
 
