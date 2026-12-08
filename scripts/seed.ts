@@ -48,8 +48,8 @@ await sql.begin(async (tx) => {
   await tx`DELETE FROM users WHERE id = ${userId} OR email = ${DEMO_EMAIL}`;
 
   await tx`
-    INSERT INTO users (id, email, password, first_name, last_name, is_super_admin)
-    VALUES (${userId}, ${DEMO_EMAIL}, ${passwordHash}, 'Demo', 'Organizer', true)
+    INSERT INTO users (id, email, password, first_name, last_name, is_super_admin, email_verified_at)
+    VALUES (${userId}, ${DEMO_EMAIL}, ${passwordHash}, 'Demo', 'Organizer', true, CURRENT_TIMESTAMP)
   `;
   await insertDemoEvent(tx, {
     eventId,

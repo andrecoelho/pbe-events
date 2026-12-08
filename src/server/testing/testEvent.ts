@@ -68,8 +68,8 @@ export async function createTestEvent(options: TestEventOptions = {}): Promise<T
   await sql.begin(async (tx) => {
     for (const user of users) {
       await tx`
-        INSERT INTO users (id, email, password, first_name, last_name)
-        VALUES (${user.id}, ${user.email}, ${hash}, 'Test', ${user.role[0]!.toUpperCase() + user.role.slice(1)})
+        INSERT INTO users (id, email, password, first_name, last_name, email_verified_at)
+        VALUES (${user.id}, ${user.email}, ${hash}, 'Test', ${user.role[0]!.toUpperCase() + user.role.slice(1)}, CURRENT_TIMESTAMP)
       `;
     }
 

@@ -13,6 +13,7 @@ export interface AdminUserRow {
   is_super_admin: boolean;
   disabled_at: Date | null;
   created_at: Date;
+  email_verified_at: Date | null;
   event_count: number;
   session_count: number;
   // The last use of any of their sessions, to within a day (sessions record it at most once a day). Null when
@@ -21,7 +22,7 @@ export interface AdminUserRow {
 }
 
 const USER_COLUMNS = sql`
-  u.id, u.email, u.first_name, u.last_name, u.is_super_admin, u.disabled_at, u.created_at,
+  u.id, u.email, u.first_name, u.last_name, u.is_super_admin, u.disabled_at, u.created_at, u.email_verified_at,
   (SELECT count(*)::int FROM permissions p WHERE p.user_id = u.id) AS event_count,
   (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.expires_at > CURRENT_TIMESTAMP) AS session_count,
   (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_active_at
@@ -61,7 +62,9 @@ export async function updateUserDetails(
   details: { email: string; firstName: string; lastName: string }
 ) {
   await sql`
-    UPDATE users SET email = ${details.email}, first_name = ${details.firstName}, last_name = ${details.lastName}
+    UPDATE users SET email = ${details.email}, first_name = ${details.firstName}, last_name = ${details.lastName},
+      -- An email the admin typed isn't proved to reach the person (#20).
+      email_verified_at = CASE WHEN email = ${details.email} THEN email_verified_at END
     WHERE id = ${userId}
   `;
 }
@@ -91,19 +94,23 @@ export async function createResetToken(userId: string, createdBy: string, hours 
 }
 
 // Sets the password of the token's user and uses the token up. The user id, or null when the token is unknown,
-// used or expired.
+// used or expired. A link the user asked for by email (#20) also confirms their email: it reached them.
 export async function resetPasswordWithToken(token: string, password: string): Promise<string | null> {
   const passwordHash = await Bun.password.hash(password);
 
   const rows: { user_id: string }[] = await sql.begin(async (tx) => {
-    const used: { user_id: string }[] = await tx`
+    const used: { user_id: string; created_by: string }[] = await tx`
       UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP
       WHERE token_hash = ${hashToken(token)} AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP
-      RETURNING user_id
+      RETURNING user_id, created_by
     `;
 
     if (used[0]) {
-      await tx`UPDATE users SET password = ${passwordHash} WHERE id = ${used[0].user_id}`;
+      await tx`
+        UPDATE users SET password = ${passwordHash},
+          email_verified_at = CASE WHEN ${used[0].created_by === used[0].user_id} THEN CURRENT_TIMESTAMP ELSE email_verified_at END
+        WHERE id = ${used[0].user_id}
+      `;
     }
 
     return used;

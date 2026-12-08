@@ -12,6 +12,8 @@ interface User {
   isSuperAdmin: boolean;
   // Owner or admin of an event (or a super admin): the admin page shows their events' live connections (#89).
   isEventAdmin: boolean;
+  // False until the email is confirmed with a code (#20): the app shows a banner asking for it.
+  emailVerified: boolean;
 }
 
 export type EventRoleId = 'owner' | 'admin' | 'judge';

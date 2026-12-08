@@ -1,9 +1,9 @@
 import { json, limiter, rateLimit } from '@/server/http/middleware';
-import { badRequest, forbidden, route, serviceUnavailable, unauthorized } from '@/server/http/route';
-import { passwordResetEmail, signupCodeEmail } from '@/server/accountEmails';
+import { badRequest, forbidden, route, unauthorized } from '@/server/http/route';
+import { passwordResetEmail } from '@/server/accountEmails';
 import { appUrl, sendEmail } from '@/server/email';
 import { createResetToken, resetPasswordWithToken } from '@/server/services/adminUsers';
-import { createSignupCode, SIGNUP_CODE_MINUTES, useSignupCode } from '@/server/services/signupCodes';
+import { checkEmailCode, EmailBody, EmailCodeRequest, sendEmailCode } from '@/server/emailCodeFlow';
 import { createSession, deleteSession, endUserSessions, sessionClient } from '@/server/session';
 import {
   checkAvatar,
@@ -23,10 +23,6 @@ const PasswordReset = z.object({
   password: z.string().min(8, 'The new password must be at least 8 characters.')
 });
 
-const EmailBody = z.object({
-  email: z.string().trim().min(1, 'Enter your email.').pipe(z.email('Enter a valid email address.'))
-});
-
 // How long an emailed reset link works (an admin's works for RESET_LINK_HOURS).
 const EMAILED_RESET_LINK_HOURS = 1;
 
@@ -41,7 +37,6 @@ const loginAttemptsPerEmail = limiter({ limit: 10, windowMs: 15 * 60_000 });
 
 // Emails sent to one address, whoever asks, so the form can't be used to flood someone's inbox (#20).
 const resetEmailsPerEmail = limiter({ limit: 3, windowMs: 60 * 60_000 });
-const signupCodesPerEmail = limiter({ limit: 5, windowMs: 60 * 60_000 });
 
 export const authRoutes: Routes = {
   '/api/login': {
@@ -123,23 +118,12 @@ export const authRoutes: Routes = {
 
   // Emails a code that confirms the address before the account is created (#20).
   '/api/signup/code': {
-    POST: route(rateLimit({ limit: 10, windowMs: 60 * 60_000 }), json(EmailBody), async ({ body }) => {
-      signupCodesPerEmail(body.email.toLowerCase());
-
+    POST: route(rateLimit({ limit: 10, windowMs: 60 * 60_000 }), json(EmailCodeRequest), async ({ body }) => {
       if (await isEmailTaken(body.email)) {
         throw badRequest('Email is already in use');
       }
 
-      const code = await createSignupCode(body.email);
-
-      try {
-        await sendEmail(signupCodeEmail(body.email, code, SIGNUP_CODE_MINUTES));
-      } catch (error) {
-        console.error('The signup code email could not be sent', error);
-        throw serviceUnavailable('The email with your code couldn’t be sent. Try again in a minute.');
-      }
-
-      return {};
+      return await sendEmailCode(body.email, 'signup', body.resend ?? false);
     })
   },
 
@@ -171,23 +155,7 @@ export const authRoutes: Routes = {
         throw badRequest('Email is already in use');
       }
 
-      if (!code) {
-        throw badRequest('Enter the code we emailed you.');
-      }
-
-      const check = await useSignupCode(email, code);
-
-      if (check === 'wrong') {
-        throw badRequest('That code isn’t right. Check the email we sent and try again.');
-      }
-
-      if (check === 'too-many') {
-        throw badRequest('Too many wrong codes. Send a new code and try again.');
-      }
-
-      if (check === 'expired') {
-        throw badRequest('This code has expired. Send a new code and try again.');
-      }
+      await checkEmailCode(email, code);
 
       const id = Bun.randomUUIDv7();
       let avatarUrl: string | null = null;

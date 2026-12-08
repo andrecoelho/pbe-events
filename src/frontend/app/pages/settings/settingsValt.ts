@@ -43,7 +43,7 @@ export class SettingsValt {
     return { ok: true } as const;
   }
 
-  async updateProfile(data: { email: string; firstName: string; lastName: string }) {
+  async updateProfile(data: { firstName: string; lastName: string }) {
     this.store.saving = true;
 
     try {
@@ -54,7 +54,6 @@ export class SettingsValt {
       }
 
       if (this.store.user) {
-        this.store.user.email = data.email;
         this.store.user.firstName = data.firstName;
         this.store.user.lastName = data.lastName;
       }

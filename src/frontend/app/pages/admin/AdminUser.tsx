@@ -45,7 +45,7 @@ function UserPage() {
     );
   }
 
-  const { user, events, sessions } = snap.data;
+  const { user, events, sessions, emailCanReceiveMail } = snap.data;
   const isMe = user.id === me.id;
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
@@ -140,12 +140,14 @@ function UserPage() {
         <div className='flex flex-wrap items-center gap-3'>
           <h2 className='text-2xl font-bold'>{`${user.firstName} ${user.lastName}`.trim() || user.email}</h2>
           <UserBadges user={user} />
+          {!emailCanReceiveMail && <span className='badge badge-sm badge-error'>Email can’t receive mail</span>}
         </div>
         <p className='text-sm text-base-content/70'>
           Joined {formatDate(user.createdAt)} · last active{' '}
           {user.lastActiveAt ? formatDate(user.lastActiveAt) : 'unknown'} · signed in on{' '}
           {user.sessionCount === 1 ? '1 device' : `${user.sessionCount} devices`}
           {user.disabledAt && ` · disabled ${formatDate(user.disabledAt)}`}
+          {user.emailVerifiedAt && ` · email confirmed ${formatDate(user.emailVerifiedAt)}`}
         </p>
       </div>
 

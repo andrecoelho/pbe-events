@@ -13,6 +13,7 @@ import {
 } from '@/server/services/adminUsers';
 import { logAdminAction } from '@/server/services/audit';
 import { isEmailTaken } from '@/server/services/users';
+import { canReceiveMail } from '@/server/mailDomain';
 import { endSession, endUserSessions, listUserSessions, type UserSessionRow } from '@/server/session';
 import type { Routes } from '@/server/types';
 import { describeDevice } from '@/server/utils/device';
@@ -31,6 +32,7 @@ const toAdminUser = (row: AdminUserRow): AdminUser => ({
   isSuperAdmin: row.is_super_admin,
   disabledAt: iso(row.disabled_at),
   createdAt: iso(row.created_at)!,
+  emailVerifiedAt: iso(row.email_verified_at),
   eventCount: row.event_count,
   sessionCount: row.session_count,
   lastActiveAt: iso(row.last_active_at)
@@ -87,6 +89,7 @@ export const adminUserRoutes: Routes = {
 
       return {
         user: toAdminUser(user),
+        emailCanReceiveMail: await canReceiveMail(user.email),
         events: events.map((event) => ({ id: event.id, name: event.name, role: event.role_id })),
         sessions: sessions.map((row) => toAdminSession(row, session.id))
       };

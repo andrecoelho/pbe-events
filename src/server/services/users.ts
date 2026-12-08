@@ -112,20 +112,28 @@ export async function createUser(user: {
   const hash = await Bun.password.hash(user.password);
 
   await sql`
-    INSERT INTO users (id, email, password, first_name, last_name, avatar_url)
-    VALUES (${user.id}, ${user.email}, ${hash}, ${user.firstName}, ${user.lastName}, ${user.avatarUrl})
+    INSERT INTO users (id, email, password, first_name, last_name, avatar_url, email_verified_at)
+    VALUES (${user.id}, ${user.email}, ${hash}, ${user.firstName}, ${user.lastName}, ${user.avatarUrl}, CURRENT_TIMESTAMP)
   `;
 }
 
+// Sets the account's email, proved with a code (#20), and records it as confirmed. The previous email.
+export async function setVerifiedEmail(userId: string, email: string): Promise<string | null> {
+  const rows: { previous: string }[] = await sql`
+    UPDATE users SET email = ${email}, email_verified_at = CURRENT_TIMESTAMP
+    FROM (SELECT email AS previous FROM users WHERE id = ${userId}) AS before
+    WHERE id = ${userId}
+    RETURNING before.previous
+  `;
+
+  return rows[0]?.previous ?? null;
+}
+
 // Changes only the fields given.
-export async function updateProfile(
-  userId: string,
-  profile: { email?: string; firstName?: string; lastName?: string }
-) {
+export async function updateProfile(userId: string, profile: { firstName?: string; lastName?: string }) {
   await sql`
     UPDATE users
-    SET email = COALESCE(${profile.email ?? null}, email),
-        first_name = COALESCE(${profile.firstName ?? null}, first_name),
+    SET first_name = COALESCE(${profile.firstName ?? null}, first_name),
         last_name = COALESCE(${profile.lastName ?? null}, last_name)
     WHERE id = ${userId}
   `;

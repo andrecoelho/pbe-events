@@ -2,6 +2,7 @@ import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { useAppValt } from '@/frontend/app/appValt';
+import { openEmailConfirm } from '@/frontend/app/EmailConfirm';
 import { memo, useMemo, useRef, useState } from 'react';
 import { useSnapshot } from 'valtio';
 import { SettingsValt, SettingsValtContext } from './settingsValt';
@@ -23,8 +24,8 @@ export const Settings = memo(() => {
   const valt = useMemo(init, []);
   const snap = useSnapshot(valt.store);
   const appValt = useAppValt();
+  const appSnap = useSnapshot(appValt.store);
 
-  const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -39,7 +40,6 @@ export const Settings = memo(() => {
 
   if (!profileFilled && snap.user) {
     setProfileFilled(true);
-    setEmail(snap.user.email);
     setFirstName(snap.user.firstName);
     setLastName(snap.user.lastName);
   }
@@ -47,18 +47,17 @@ export const Settings = memo(() => {
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!email.trim() || !firstName.trim() || !lastName.trim()) {
+    if (!firstName.trim() || !lastName.trim()) {
       toast.show({ message: 'All fields are required', type: 'error' });
       return;
     }
 
-    const result = await valt.updateProfile({ email, firstName, lastName });
+    const result = await valt.updateProfile({ firstName, lastName });
 
     if (result.ok) {
       toast.show({ message: 'Profile updated successfully', type: 'success' });
       // Update app valt user data
       if (appValt.store.user) {
-        appValt.store.user.email = email;
         appValt.store.user.firstName = firstName;
         appValt.store.user.lastName = lastName;
       }
@@ -230,18 +229,30 @@ export const Settings = memo(() => {
           <div className='Settings__section'>
             <h2 className='Settings__section-title'>Profile Information</h2>
             <form onSubmit={handleProfileSubmit} className='Settings__form'>
-              <label className='form-control w-full'>
+              {/* The email changes only with a code sent to the new address (#20). */}
+              <div className='form-control w-full'>
                 <div className='label'>
                   <span className='label-text'>Email</span>
                 </div>
-                <input
-                  type='email'
-                  className='input input-bordered w-full'
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </label>
+                <div className='flex flex-wrap items-center gap-2'>
+                  <span className='font-medium break-all'>{appSnap.user.email}</span>
+                  {appSnap.user.emailVerified ? (
+                    <span className='badge badge-sm badge-success'>Confirmed</span>
+                  ) : (
+                    <span className='badge badge-sm badge-warning'>Not confirmed</span>
+                  )}
+                  <div className='flex gap-2 ms-auto'>
+                    {!appSnap.user.emailVerified && (
+                      <button type='button' className='btn btn-sm' onClick={() => openEmailConfirm(appValt, 'confirm')}>
+                        Confirm email
+                      </button>
+                    )}
+                    <button type='button' className='btn btn-sm' onClick={() => openEmailConfirm(appValt, 'change')}>
+                      Change email
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               <div className='Settings__form-row'>
                 <label className='form-control flex-1'>

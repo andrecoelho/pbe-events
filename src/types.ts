@@ -408,6 +408,8 @@ export type AdminUser = {
   isSuperAdmin: boolean;
   disabledAt: string | null;
   createdAt: string;
+  // When the email was last confirmed (#20); null when it never was, or an admin changed it since.
+  emailVerifiedAt: string | null;
   eventCount: number;
   sessionCount: number;
   // To within a day (sessions are renewed daily); null when they've never signed in or it's long ago.
@@ -432,6 +434,8 @@ export type AdminUserSession = {
 
 export type AdminUserResponse = {
   user: AdminUser;
+  // False when the email's domain can't receive mail at all (#20), such as "gmail.con".
+  emailCanReceiveMail: boolean;
   events: { id: string; name: string; role: string }[];
   sessions: AdminUserSession[];
 };

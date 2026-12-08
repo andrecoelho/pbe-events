@@ -16,12 +16,17 @@ const openUser = (userId: string) => {
   }
 };
 
-// Badges after a user's name: super admin, disabled.
-export function UserBadges({ user }: { user: { isSuperAdmin: boolean; disabledAt: string | null } }) {
+// Badges after a user's name: super admin, disabled, email not confirmed (#20).
+export function UserBadges({
+  user
+}: {
+  user: { isSuperAdmin: boolean; disabledAt: string | null; emailVerifiedAt: string | null };
+}) {
   return (
     <>
       {user.isSuperAdmin && <span className='badge badge-sm badge-primary'>Super admin</span>}
       {user.disabledAt && <span className='badge badge-sm badge-error'>Disabled</span>}
+      {!user.emailVerifiedAt && <span className='badge badge-sm badge-warning'>Email not confirmed</span>}
     </>
   );
 }

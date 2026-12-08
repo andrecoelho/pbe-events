@@ -9,6 +9,7 @@ import { Health } from '@/frontend/app/pages/admin/Health';
 import { Users } from '@/frontend/app/pages/admin/Users';
 import { LiveConnections } from '@/frontend/app/pages/admin/LiveConnections';
 import { AppValt, AppValtContext } from '@/frontend/app/appValt';
+import { EmailConfirmBanner } from '@/frontend/app/EmailConfirm';
 import { NavBar } from '@/frontend/app/NavBar';
 import { EventConnectionsPage } from '@/frontend/app/pages/event/EventConnections';
 import { EventHome } from '@/frontend/app/pages/event/EventHome';
@@ -73,6 +74,7 @@ export function App() {
       <div className='absolute inset-0 flex flex-col'>
         <NavBar pathname={window.location.pathname} />
         <AnnouncementBanner />
+        <EmailConfirmBanner pathname={window.location.pathname} />
         <Page />
       </div>
     </AppValtContext.Provider>

@@ -41,7 +41,8 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
       .at(-1)
       ?.match(/: (\d{6}) is your Run PBE code/)?.[1];
 
-  const requestCode = (address: string, ip = nextIp()) => post('/api/signup/code', { email: address }, ip);
+  const requestCode = (address: string, ip = nextIp(), resend = false) =>
+    post('/api/signup/code', { email: address, resend }, ip);
 
   const submitSignup = (address: string, code: string | undefined, ip = nextIp()) => {
     const form = new FormData();
@@ -79,7 +80,7 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
   afterAll(async () => {
     await server?.stop();
     await sql`DELETE FROM users WHERE email IN ${sql(emails)}`;
-    await sql`DELETE FROM signup_codes WHERE email LIKE ${`%-${key}@example.com`}`;
+    await sql`DELETE FROM email_codes WHERE email LIKE ${`%-${key}@example.com`}`;
   });
 
   test('signing up signs the new account in', async () => {
@@ -92,7 +93,11 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
     const session = await fetch(`${server.url}/api/session`, { headers: { Cookie: cookie } });
 
     expect(session.status).toBe(200);
-    expect(((await session.json()) as { user: { email: string } }).user.email).toBe(address);
+    const { user } = (await session.json()) as { user: { email: string; emailVerified: boolean } };
+
+    expect(user.email).toBe(address);
+    // The code proved the address.
+    expect(user.emailVerified).toBe(true);
   });
 
   test('signing up needs the code emailed to the address', async () => {
@@ -119,7 +124,7 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
 
     await requestCode(address);
     const first = lastCode(address)!;
-    await requestCode(address);
+    await requestCode(address, nextIp(), true);
     const second = lastCode(address)!;
 
     if (first !== second) {
@@ -142,10 +147,31 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
     const address = email('flooded');
 
     for (let i = 0; i < 5; i++) {
-      expect((await requestCode(address)).status).toBe(200);
+      expect((await requestCode(address, nextIp(), true)).status).toBe(200);
     }
 
-    expect((await requestCode(address)).status).toBe(429);
+    expect((await requestCode(address, nextIp(), true)).status).toBe(429);
+  });
+
+  test('asking again reopens the code that still works instead of sending another', async () => {
+    const address = email('again');
+    const first = (await (await requestCode(address)).json()) as { sentAt: string; sent: boolean };
+    const again = (await (await requestCode(address)).json()) as { sentAt: string; sent: boolean };
+
+    expect(first.sent).toBe(true);
+    expect(again).toEqual({ sentAt: first.sentAt, sent: false });
+    expect(emailsTo(address)).toHaveLength(1);
+
+    // Asking for a new code does send one.
+    expect(((await (await requestCode(address, nextIp(), true)).json()) as { sent: boolean }).sent).toBe(true);
+    expect(emailsTo(address)).toHaveLength(2);
+  });
+
+  test('no code goes to an address that can’t receive mail', async () => {
+    const res = await requestCode(`typo-${key}@gmail.invalid`);
+
+    expect(res.status).toBe(400);
+    expect(await errorOf(res)).toMatch(/can’t receive email/);
   });
 
   test('a forgotten password is reset with an emailed link', async () => {
@@ -193,6 +219,127 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
     }
 
     expect((await post('/api/password-reset/request', { email: address })).status).toBe(429);
+  });
+
+  // Signed in: the session's cookie, and the account made unconfirmed like the accounts from before #20.
+  const unconfirmedAccount = async (name: string) => {
+    const address = email(name);
+    const res = await signUp(address);
+    const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+
+    await sql`UPDATE users SET email_verified_at = NULL WHERE email = ${address}`;
+
+    return { address, cookie };
+  };
+
+  const asUser = (cookie: string, path: string, body: unknown, method = 'POST') =>
+    fetch(`${server.url}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-Real-IP': nextIp() },
+      body: JSON.stringify(body)
+    });
+
+  const sessionUser = async (cookie: string) =>
+    (
+      (await (await fetch(`${server.url}/api/session`, { headers: { Cookie: cookie } })).json()) as {
+        user: { email: string; emailVerified: boolean };
+      }
+    ).user;
+
+  test('a signed-in account confirms its email with a code', async () => {
+    const { address, cookie } = await unconfirmedAccount('later');
+
+    expect((await sessionUser(cookie)).emailVerified).toBe(false);
+    expect((await asUser(cookie, '/api/users/me/email/code', { email: address })).status).toBe(200);
+
+    const wrong = lastCode(address) === '000000' ? '111111' : '000000';
+
+    expect((await asUser(cookie, '/api/users/me/email', { email: address, code: wrong })).status).toBe(400);
+    expect((await sessionUser(cookie)).emailVerified).toBe(false);
+
+    const res = await asUser(cookie, '/api/users/me/email', { email: address, code: lastCode(address) });
+
+    expect(res.status).toBe(200);
+    expect(await sessionUser(cookie)).toMatchObject({ email: address, emailVerified: true });
+  });
+
+  test('changing the email takes a code sent to the new one, and tells the old one', async () => {
+    const { address, cookie } = await unconfirmedAccount('mover');
+    const newAddress = email('moved');
+
+    // Settings can no longer change it directly.
+    await asUser(cookie, '/api/users/me', { email: newAddress, firstName: 'Moved' }, 'PATCH');
+    expect((await sessionUser(cookie)).email).toBe(address);
+
+    expect((await asUser(cookie, '/api/users/me/email/code', { email: newAddress })).status).toBe(200);
+    expect(emailsTo(address)).toHaveLength(1); // only the signup code
+
+    const res = await asUser(cookie, '/api/users/me/email', { email: newAddress, code: lastCode(newAddress) });
+
+    expect(res.status).toBe(200);
+    expect(await sessionUser(cookie)).toMatchObject({ email: newAddress, emailVerified: true });
+
+    let notice: string | undefined;
+
+    for (let i = 0; i < 100 && !notice; i++) {
+      notice = emailsTo(address).find((block) => block.includes('Your Run PBE email was changed'));
+      if (!notice) await Bun.sleep(20);
+    }
+
+    expect(notice).toContain(newAddress);
+  });
+
+  test('the email can’t change to one another account uses', async () => {
+    const { cookie } = await unconfirmedAccount('taker');
+    const taken = email('taken');
+
+    await signUp(taken);
+
+    const res = await asUser(cookie, '/api/users/me/email/code', { email: taken });
+
+    expect(res.status).toBe(400);
+    expect(await errorOf(res)).toBe('Email is already in use');
+  });
+
+  test('an emailed reset link confirms the email; an admin changing it unconfirms it', async () => {
+    const { address } = await unconfirmedAccount('resetter');
+
+    await post('/api/password-reset/request', { email: address });
+
+    let token: string | undefined;
+
+    for (let i = 0; i < 100 && !token; i++) {
+      token = emailsTo(address)
+        .find((block) => block.includes('Reset your Run PBE password'))
+        ?.match(/\/reset-password\/(\S+)/)?.[1];
+      if (!token) await Bun.sleep(20);
+    }
+
+    expect((await post('/api/password-reset', { token, password: 'reset-password' })).status).toBe(200);
+
+    const verified = async () =>
+      (
+        (await sql`SELECT email_verified_at FROM users WHERE email = ${address}`)[0] as {
+          email_verified_at: Date | null;
+        }
+      ).email_verified_at;
+
+    expect(await verified()).not.toBeNull();
+
+    const { id } = ((await sql`SELECT id FROM users WHERE email = ${address}`) as { id: string }[])[0]!;
+    const { updateUserDetails } = await import('@/server/services/adminUsers');
+
+    // The same email keeps it; a different one clears it.
+    await updateUserDetails(id, { email: address, firstName: 'Re', lastName: 'Named' });
+    expect(await verified()).not.toBeNull();
+
+    const typed = email('admin-typed');
+
+    await updateUserDetails(id, { email: typed, firstName: 'Re', lastName: 'Named' });
+    expect(
+      ((await sql`SELECT email_verified_at FROM users WHERE id = ${id}`)[0] as { email_verified_at: Date | null })
+        .email_verified_at
+    ).toBeNull();
   });
 
   test('an account takes 10 sign-in attempts in 15 minutes, from any address', async () => {

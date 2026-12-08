@@ -23,6 +23,7 @@ export function CreateAccountModal() {
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
   const [codeResent, setCodeResent] = useState(false);
+  const [sentAt, setSentAt] = useState('');
 
   // Validation error states
   const [avatarError, setAvatarError] = useState('');
@@ -136,7 +137,8 @@ export function CreateAccountModal() {
 
     setSaving(true);
 
-    const sent = await sendCode();
+    // A code that still works for this email is reopened rather than sent again.
+    const sent = await sendCode(false);
 
     setSaving(false);
 
@@ -148,9 +150,17 @@ export function CreateAccountModal() {
     }
   };
 
-  // Emails a confirmation code. Errors go next to the email field, or the code field once it's shown.
-  const sendCode = async () => {
-    const result = await api('/api/signup/code', { method: 'POST', json: { email: email.trim() } });
+  // Emails a confirmation code (a new one when `resend`). Errors go next to the email field, or the code field once
+  // it's shown.
+  const sendCode = async (resend: boolean) => {
+    const result = await api<{ sentAt: string; sent: boolean }>('/api/signup/code', {
+      method: 'POST',
+      json: { email: email.trim(), resend }
+    });
+
+    if (result.ok) {
+      setSentAt(result.data.sentAt);
+    }
 
     if (!result.ok) {
       if (step === 'code' && !result.error.toLowerCase().includes('in use')) {
@@ -168,7 +178,7 @@ export function CreateAccountModal() {
     setCodeError('');
     setSaving(true);
 
-    if (await sendCode()) {
+    if (await sendCode(true)) {
       setCode('');
       setCodeResent(true);
     }
@@ -232,8 +242,9 @@ export function CreateAccountModal() {
 
         <form onSubmit={handleCreate} className='flex flex-col gap-4'>
           <p>
-            We emailed a 6-digit code to <strong>{email.trim()}</strong>. Type it below to create your account. It works
-            for 15 minutes.
+            We emailed a 6-digit code to <strong>{email.trim()}</strong>
+            {sentAt && ` at ${new Date(sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}. Type
+            it below to create your account. It works for 15 minutes.
           </p>
 
           <fieldset className='form-control w-full'>

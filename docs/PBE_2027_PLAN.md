@@ -236,7 +236,7 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 - [ ] Clearer login errors and a "Forgot password?" link that explains who to contact.
 - [ ] #18 30-day expiry renewed with use; log out everywhere.
 - [ ] Rate-limit login, signup and password reset.
-- [ ] #20 Email reset and verification: "Forgot password?" emails a one-hour reset link, and signup confirms the email with a 6-digit code before creating the account. Sent through Resend (free tier, HTTPS API since Railway blocks SMTP) from `mail.runpbe.com`; without `RESEND_API_KEY` emails are printed to the server log.
+- [ ] #20 Email reset and verification: "Forgot password?" emails a one-hour reset link, and signup confirms the email with a 6-digit code before creating the account. Sent through Resend (free tier, HTTPS API since Railway blocks SMTP) from `mail.runpbe.com`; without `RESEND_API_KEY` emails are printed to the server log. Accounts record when their email was confirmed (`email_verified_at`); unconfirmed ones see a banner to confirm or correct it with a code, the email changes only with a code (the old address is told), and a domain that can't receive mail is refused.
 - [x] #22 Support Chrome (and so Edge) and Firefox, last 3 versions each, and Safari on macOS/iOS/iPadOS, current and previous major; fallbacks where needed (CSS anchor positioning); an out-of-date notice below Tailwind 4's minimum. No extra work for rare browsers until a real user needs one. _(Done Dec 7: no fallbacks needed, the targets all have anchor positioning; WebKit and Firefox smoke tests on the Mac before each release (not in CI, to keep it at about 2 minutes); `docs/BROWSER_SUPPORT.md`.)_
 - [ ] ~~Playwright smoke tests~~: now #78 in Phase 4, covering running an event.
 

@@ -82,7 +82,7 @@ Helpers, also for throwaway checks while building a ticket:
 - `.railway/railway.ts` describes the Railway project. It is not applied on deploy: preview with `railway config plan --environment <env>` and apply by hand. Anything removed from the file can be deleted on apply. Apply a change to production only once `main` has the code it depends on.
 - Secrets live in Railway variables and in the git-ignored `.env`; never commit them. The repo is public.
 - `GET /api/health` (checks the database) is Railway's deploy health check.
-- Email (#20, `src/server/email.ts`): Resend's HTTPS API (Railway blocks SMTP), from `no-reply@mail.runpbe.com` (DNS at Porkbun). Each environment's `RESEND_API_KEY` is a send-only key for that domain. Without the key (local dev) or under tests, emails are printed to the server log instead; tests read them from there.
+- Email (#20, `src/server/email.ts`): Resend's HTTPS API (Railway blocks SMTP), from `no-reply@mail.runpbe.com` (DNS at Porkbun). Each environment's `RESEND_API_KEY` is a send-only key for that domain. Without the key (local dev) or under tests, emails are printed to the server log instead; tests read them from there. `users.email_verified_at` records when an email was proved (signup code, a code in the app's confirm/change pop-up, or an emailed reset link used); NULL accounts get a banner outside Run and Grade, and an admin's email edit clears it. The email changes only with a code (`/api/users/me/email`). `bun scripts/check-emails.ts` lists unconfirmed emails that are almost certainly wrong.
 
 ## Docs
 

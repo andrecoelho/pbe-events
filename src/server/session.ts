@@ -15,6 +15,8 @@ export interface SessionUser {
   last_name: string;
   avatar_url: string | null;
   is_super_admin: boolean;
+  // Null until the email is confirmed (#20).
+  email_verified_at: Date | null;
 }
 
 export function getSessionIdFromCookies(req: Request) {
@@ -104,7 +106,8 @@ export async function getSessionUser(
   const rows: (SessionUser & { session_id: string; created_at: Date; expires_at: Date; ip: string | null })[] =
     await sql`
     SELECT sessions.id AS session_id, sessions.created_at, sessions.expires_at, sessions.ip,
-      users.id, users.email, users.first_name, users.last_name, users.avatar_url, users.is_super_admin
+      users.id, users.email, users.first_name, users.last_name, users.avatar_url, users.is_super_admin,
+      users.email_verified_at
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.id = ${sessionId} AND sessions.expires_at > CURRENT_TIMESTAMP AND users.disabled_at IS NULL
