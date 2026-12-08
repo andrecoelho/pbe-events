@@ -104,8 +104,11 @@ export class EventsValt {
     this.saveView();
   }
 
-  clearTags() {
+  // Clear all: the search, the tags and the Archived filter.
+  clearFilters() {
+    this.store.query = '';
     this.store.tags = [];
+    this.store.showArchived = false;
     this.saveView();
   }
 

@@ -37,7 +37,8 @@ const NavTitle = ({ pathname }: { pathname: string }) => {
         </li>
         {event && (
           <li className='min-w-0'>
-            {section ? (
+            {/* Judges have no event home page (only Grade). */}
+            {section && event.roleId !== 'judge' ? (
               <a href={eventUrl(eventId)} className='truncate max-w-64 inline-block' title={event.name}>
                 {event.name}
               </a>

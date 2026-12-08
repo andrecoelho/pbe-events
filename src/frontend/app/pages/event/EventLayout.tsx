@@ -40,6 +40,16 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
     appValt.loadEvent(eventId);
   }, [appValt, eventId]);
 
+  // Judges only grade: the event's home page sends them to Grade.
+  const judgeOnHome = event?.roleId === 'judge' && section === null;
+
+  useEffect(() => {
+    if (judgeOnHome) {
+      window.history.replaceState({}, '', eventUrl(eventId, 'grade'));
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, [judgeOnHome, eventId]);
+
   const error = snap.currentEventError?.eventId === eventId ? snap.currentEventError.message : null;
 
   if (error) {
@@ -55,12 +65,21 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
     );
   }
 
-  if (!event) {
+  if (!event || judgeOnHome) {
     return <div className='flex-1' />;
   }
 
   const sections = sectionsFor(event.roleId);
   const canPresent = MANAGERS.includes(event.roleId);
+
+  // Judges have one page, so no menu.
+  if (event.roleId === 'judge') {
+    return (
+      <div className='flex-1 min-h-0 flex flex-col'>
+        <Page />
+      </div>
+    );
+  }
 
   return (
     <div className='flex-1 min-h-0 flex flex-col'>

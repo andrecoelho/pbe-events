@@ -1,5 +1,5 @@
-// What an event's card in the list says (#116): a status label, one line about where it stands, and the one thing
-// the user most likely wants to do next.
+// What an event's card in the list says (#116): one line about where it stands (its status, then the details), and
+// the one thing the user most likely wants to do next.
 import { plural, setupProblems } from '@/eventReadiness';
 import type { IconName } from '@/frontend/components/Icon';
 import type { EventListEntry } from '@/types';
@@ -18,6 +18,8 @@ export interface EventAction {
   label: string;
   icon: IconName;
   page: '' | 'run' | 'grade' | 'results';
+  // primary: the usual next step; plain: nothing pressing.
+  tone: 'primary' | 'plain';
 }
 
 const allGraded = ({ progress }: Entry) => progress.questions > 0 && progress.questionsGraded === progress.questions;
@@ -32,11 +34,11 @@ const sentence = (parts: string[]) => {
 export function eventStatus(event: Entry): EventStatus {
   switch (event.runStatus) {
     case 'in_progress':
-      return { label: 'Live now', tone: 'live' };
+      return { label: 'Live', tone: 'live' };
     case 'paused':
       return { label: 'Paused', tone: 'paused' };
     case 'completed':
-      return allGraded(event) ? { label: 'Completed', tone: 'done' } : { label: 'Grading', tone: 'grading' };
+      return allGraded(event) ? { label: 'Finished', tone: 'done' } : { label: 'Finished', tone: 'grading' };
   }
 
   // Judges don't see what the event still needs.
@@ -46,7 +48,15 @@ export function eventStatus(event: Entry): EventStatus {
 
   return setupProblems(event.counts).length === 0
     ? { label: 'Ready to run', tone: 'ready' }
-    : { label: 'Needs setup', tone: 'setup' };
+    : { label: 'Not started', tone: 'setup' };
+}
+
+// 'Live · Question 18 of 90 · 12 of 14 teams joined'.
+export function eventStatusLine(event: Entry): string {
+  const summary = eventSummary(event);
+  const label = event.archivedAt ? 'Archived' : eventStatus(event).label;
+
+  return summary ? `${label} · ${summary}` : label;
 }
 
 export function eventSummary(event: Entry): string {
@@ -94,21 +104,21 @@ export function eventAction(event: Entry): EventAction {
 
   if (event.roleId === 'judge') {
     return event.progress.questionsGraded > 0 && !graded
-      ? { label: 'Continue grading', icon: 'scale', page: 'grade' }
-      : { label: 'Grade', icon: 'scale', page: 'grade' };
+      ? { label: 'Continue grading', icon: 'scale', page: 'grade', tone: 'primary' }
+      : { label: 'Grade', icon: 'scale', page: 'grade', tone: 'primary' };
   }
 
   switch (event.runStatus) {
     case 'in_progress':
     case 'paused':
-      return { label: 'Open live event', icon: 'signal', page: 'run' };
+      return { label: 'Open live event', icon: 'signal', page: 'run', tone: 'primary' };
     case 'completed':
       return graded
-        ? { label: 'Results', icon: 'chart-bar', page: 'results' }
-        : { label: 'Continue grading', icon: 'scale', page: 'grade' };
+        ? { label: 'Results', icon: 'chart-bar', page: 'results', tone: 'plain' }
+        : { label: 'Continue grading', icon: 'scale', page: 'grade', tone: 'primary' };
   }
 
   return event.counts && setupProblems(event.counts).length === 0
-    ? { label: 'Run event', icon: 'play-circle', page: 'run' }
-    : { label: 'Finish setup', icon: 'pencil-square', page: '' };
+    ? { label: 'Run event', icon: 'play-circle', page: 'run', tone: 'primary' }
+    : { label: 'Finish setup', icon: 'pencil-square', page: '', tone: 'plain' };
 }

@@ -1,27 +1,26 @@
 // Tag colors (#116): each tag gets a color from a fixed palette, picked from its name (ignoring case), so a tag looks
 // the same everywhere without storing anything. Among a set of tags (a user's events), a tag whose color an earlier
 // tag (alphabetically) already has moves to the next free one, so tags seen together stay apart while the palette
-// lasts. Each entry is a pale fill with a dark text on it (WCAG AA) and a stronger border for a selected tag, written
-// out in full so Tailwind sees the classes.
+// lasts. Written out in full so Tailwind sees the classes.
 
 export interface TagColor {
   // Fill and text, for the pill.
   pill: string;
-  // The border that marks a selected pill.
-  ring: string;
 }
 
-// Hues far apart from each other, in an order where neighbours differ too (a collision moves to the next one).
+// The theme's colors (src/frontend/base.css: primary navy, accent gold, success green, secondary red, info blue,
+// neutral slate) and three hues between them (plum, teal, rust), solid, with white text (dark on gold) at WCAG AA.
+// Ordered so neighbours differ (a collision moves to the next one).
 export const TAG_COLORS: readonly TagColor[] = [
-  { pill: 'bg-sky-100 text-sky-900', ring: 'border-sky-700' },
-  { pill: 'bg-amber-100 text-amber-900', ring: 'border-amber-700' },
-  { pill: 'bg-violet-100 text-violet-900', ring: 'border-violet-700' },
-  { pill: 'bg-emerald-100 text-emerald-900', ring: 'border-emerald-700' },
-  { pill: 'bg-rose-100 text-rose-900', ring: 'border-rose-700' },
-  { pill: 'bg-cyan-100 text-cyan-900', ring: 'border-cyan-700' },
-  { pill: 'bg-fuchsia-100 text-fuchsia-900', ring: 'border-fuchsia-700' },
-  { pill: 'bg-lime-100 text-lime-900', ring: 'border-lime-700' },
-  { pill: 'bg-stone-200 text-stone-900', ring: 'border-stone-700' }
+  { pill: 'bg-primary text-white' }, // navy (primary)
+  { pill: 'bg-accent text-[#1c1300]' }, // gold (accent)
+  { pill: 'bg-[oklch(45%_0.1_140)] text-white' }, // green (success)
+  { pill: 'bg-[#b40c08] text-white' }, // red (secondary, darker for white text)
+  { pill: 'bg-[oklch(45%_0.11_235)] text-white' }, // blue (info)
+  { pill: 'bg-[oklch(42%_0.12_330)] text-white' }, // plum
+  { pill: 'bg-[oklch(43%_0.07_195)] text-white' }, // teal
+  { pill: 'bg-[oklch(47%_0.12_45)] text-white' }, // rust
+  { pill: 'bg-[oklch(40%_0.02_258)] text-white' } // slate (neutral)
 ];
 
 const key = (tag: string) => tag.trim().toLocaleLowerCase();
