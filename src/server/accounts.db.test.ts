@@ -39,7 +39,7 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
   const lastCode = (address: string) =>
     emailsTo(address)
       .at(-1)
-      ?.match(/: (\d{6}) is your PBE Events code/)?.[1];
+      ?.match(/: (\d{6}) is your Run PBE code/)?.[1];
 
   const requestCode = (address: string, ip = nextIp()) => post('/api/signup/code', { email: address }, ip);
 
@@ -160,7 +160,7 @@ describe.skipIf(!hasLocalDatabase)('accounts', () => {
 
     for (let i = 0; i < 100 && !link; i++) {
       link = emailsTo(address)
-        .find((block) => block.includes('Reset your PBE Events password'))
+        .find((block) => block.includes('Reset your Run PBE password'))
         ?.match(/http:\/\/\S+\/reset-password\/(\S+)/)?.[0];
 
       if (!link) await Bun.sleep(20);

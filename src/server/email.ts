@@ -2,7 +2,7 @@
 // verified in Resend. Without RESEND_API_KEY (local dev) or under tests, the email is printed to the server log
 // instead of sent, so the flows still work and tests can read it.
 
-const FROM = 'PBE Events <no-reply@mail.runpbe.com>';
+const FROM = 'Run PBE <no-reply@mail.runpbe.com>';
 const RESEND_URL = 'https://api.resend.com/emails';
 const ATTEMPTS = 3;
 
