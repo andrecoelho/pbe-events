@@ -237,7 +237,7 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 - [ ] #18 30-day expiry renewed with use; log out everywhere.
 - [ ] Rate-limit login, signup and password reset.
 - [ ] #20 Email reset and verification. **Open:** add Resend (free tier, one API key) once the fixes above ship, if failures continue.
-- [ ] #22 Support Chrome (and so Edge) and Firefox, last 3 versions each, and Safari on macOS/iOS/iPadOS, current and previous major; fallbacks where needed (CSS anchor positioning); an out-of-date notice below Tailwind 4's minimum. No extra work for rare browsers until a real user needs one.
+- [x] #22 Support Chrome (and so Edge) and Firefox, last 3 versions each, and Safari on macOS/iOS/iPadOS, current and previous major; fallbacks where needed (CSS anchor positioning); an out-of-date notice below Tailwind 4's minimum. No extra work for rare browsers until a real user needs one. _(Done Dec 7: no fallbacks needed, the targets all have anchor positioning; WebKit and Firefox smoke tests in CI; `docs/BROWSER_SUPPORT.md`.)_
 - [ ] ~~Playwright smoke tests~~: now #78 in Phase 4, covering running an event.
 
 ## Phase 8 — Landing page, docs & in-app help

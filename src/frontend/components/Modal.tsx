@@ -1,3 +1,4 @@
+import { withResolvers } from '@/frontend/utils/withResolvers';
 import { mountReactComponent } from '@/frontend/utils/mountReactComponent';
 
 class Modal {
@@ -35,7 +36,7 @@ class Modal {
   async open<T>(content: React.ReactElement) {
     await this.promise;
 
-    const { promise, resolve } = Promise.withResolvers<T>();
+    const { promise, resolve } = withResolvers<T>();
 
     this.promise = promise;
     this.resolve = resolve;

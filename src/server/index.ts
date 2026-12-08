@@ -40,6 +40,19 @@ const presenterNounce = Bun.randomUUIDv7();
 const teamNounce = Bun.randomUUIDv7();
 
 const wsServer = new WebSocketServer();
+
+// The out-of-date notice (#22, src/frontend/browserCheck.ts), built on first use. The HTML routes load it as its own
+// classic script, not as part of their bundles, so it still runs on a browser too old for the app.
+let browserCheck: Promise<string> | undefined;
+
+function buildBrowserCheck() {
+  return Bun.build({
+    entrypoints: [join(import.meta.dir, '../frontend/browserCheck.ts')],
+    target: 'browser',
+    format: 'iife',
+    minify: true
+  }).then((result) => result.outputs[0]!.text());
+}
 const isDevelopment = process.env.NODE_ENV !== 'production';
 
 const server = Bun.serve({
@@ -48,6 +61,15 @@ const server = Bun.serve({
     [`/${appNounce}`]: app,
     [`/${teamNounce}`]: team,
     [`/${presenterNounce}`]: presenter,
+    '/browser-check.js': {
+      GET: async () => {
+        browserCheck ??= buildBrowserCheck();
+
+        return new Response(await browserCheck, {
+          headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }
+        });
+      }
+    },
     // Railway's deploy health check: the server is up and can reach the database.
     '/api/health': {
       GET: async () => {

@@ -1,3 +1,4 @@
+import { withResolvers } from '@/frontend/utils/withResolvers';
 import { setServerClock, type ClockSample } from '@/frontend/utils/serverClock';
 import {
   EVENT_DISCONNECTED_CLOSE_CODE,
@@ -345,7 +346,7 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
       return (await this.request(message)).result;
     }
 
-    const { promise, resolve } = Promise.withResolvers<MessageResult>();
+    const { promise, resolve } = withResolvers<MessageResult>();
     const queued = this.outbox.get(key);
 
     if (queued) {
@@ -397,7 +398,7 @@ export class WebSocketManager<TSend extends OutgoingMessage> {
   };
 
   private request = (message: OutgoingMessage) => {
-    const { promise, resolve } = Promise.withResolvers<Ack>();
+    const { promise, resolve } = withResolvers<Ack>();
 
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       const ackId = String(++this.ackCounter);

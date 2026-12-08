@@ -12,13 +12,14 @@ bun run lint           # oxlint; must have 0 errors (warnings are known issues)
 bun run format         # oxfmt; `format:check` is what CI runs
 bun test               # bun:test, files named *.test.ts next to the code
 bun run test:e2e       # browser tests for running an event (Playwright; see Testing a live run)
+bun run test:e2e:smoke # their smoke subset in WebKit and Firefox
 bun run smoke [ref]    # local only: API write-path smoke test here vs. a git ref (default origin/staging), diffed
 bun run migrate        # apply pending migrations to POSTGRES_URL
 bun run db:reset       # local only: rebuild the database from migrations (asks first)
 bun run db:seed        # local only: demo@example.com / demo-password owning "Demo Event"
 ```
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests in one job and the browser tests in a parallel one. Run them before pushing.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, format check and tests in one job and the browser tests in parallel jobs, one per browser. Run them before pushing.
 
 Tests: running an event, answering and grading must not break, so a change to them updates the WebSocket protocol tests and the browser tests for running an event (#78). Other changes (the CRUD pages) add or update unit and database tests (`*.db.test.ts`: they need a local Postgres, `src/server/testing/localDatabase.ts`, and CI runs them on an empty, freshly migrated one, so each builds its own data); no browser tests for them.
 
@@ -27,7 +28,7 @@ Tests: running an event, answering and grading must not break, so a change to th
 Running an event, answering and grading are covered on two levels (#78); a change to them updates both:
 
 - **WebSocket protocol tests** (`src/server/liveRun.db.test.ts`, `liveRunTeams.db.test.ts`, `liveRunGrading.db.test.ts`; part of `bun test`): most of the coverage. Each file starts the real server in its own process (`testing/testServer.ts`) and each test drives a fresh demo event as host, presenter, judge and teams. Run one with `bun test src/server/liveRun`.
-- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium runs every test. WebKit (iPads) is left out until the project is complete, to save time; the team-page tests are tagged `@team` for when it comes back. One test: `bun run test:e2e -g "offline"`; watch it: `--headed`. First time: `bunx playwright install chromium`. A failure leaves screenshots and a trace in `test-results/` (`bunx playwright show-trace <trace.zip>`).
+- **Browser tests** (`e2e/*.e2e.ts`, `bun run test:e2e`): proof the pages are wired up. Playwright starts the server on port 4510 (`E2E_PORT`) against `POSTGRES_URL`; Chromium runs every test; WebKit (iPads) and Firefox run the tests tagged `@team` and `@grade` (`bun run test:e2e:smoke`, `docs/BROWSER_SUPPORT.md`). One test: `bun run test:e2e -g "offline"`; watch it: `--headed`. First time: `bunx playwright install chromium webkit firefox`. A failure leaves screenshots and a trace in `test-results/` (`bunx playwright show-trace <trace.zip>`).
 
 Helpers, also for throwaway checks while building a ticket:
 
@@ -64,6 +65,7 @@ Helpers, also for throwaway checks while building a ticket:
 - IDs are `Bun.randomUUIDv7()` strings. Passwords use `Bun.password.hash` / `Bun.password.verify`.
 - Frontend state: each feature has a Valt class holding a Valtio `proxy` store, created with `useMemo(init, [])`, provided through a React context (`useFooValt()`), and read with `useSnapshot(valt.store)`. Methods mutate the store directly.
 - UI is daisyUI 5 components on Tailwind 4. Before writing or changing UI, read `docs/daisyui.md` (the daisyUI reference for agents).
+- Browsers (#22, `docs/BROWSER_SUPPORT.md`): use web features that are Baseline "widely available"; if one isn't, ask before using it whether to add a fallback.
 - Contrast: all text, icons and controls stay readable (WCAG AA, 4.5:1 for text). Muted text goes no fainter than `text-base-content/60` (or `opacity-60`); never fade something that's still meant to be read or clicked. A `*-content` colour belongs on its own background (`text-warning-content` on `bg-warning`), never on the page; for a warning use a daisyUI `alert-warning` or `badge-warning`, not yellow text. Check new UI's contrast in the browser (computed colours) before calling it done.
 - Question types: `P` points (judge-graded; the event file still reads the old `PG`/`PS` as `P`), `TF` true/false (one answer for every language, in `questions.true_false_answer`; its translations carry none), `FB` fill in the blank (1 point per blank, set by the server; blanks are 2+ underscores in the prompt; one answer part per blank, joined with `' | '`, and every language has the same number of blanks: `src/fillInTheBlank.ts`).
 - Grading: `src/autoGrade.ts` grades TF and FB answers as they're saved (`answers.auto_points_awarded`; case, accents, punctuation and spaces ignored) and regrades when the key changes. A judge's `points_awarded` always wins; results use `COALESCE(points_awarded, auto_points_awarded, 0)`.
@@ -86,4 +88,5 @@ Helpers, also for throwaway checks while building a ticket:
 - `docs/PBE_2027_PLAN.md`: the modernization plan; each item is a GitHub issue on the "PBE 2027" project.
 - `docs/QUESTIONS_IMPORT_API.md` and `docs/event-example.csv`: the event file format and its import/export API.
 - `docs/WEBSOCKET_ARCHITECTURE.md`: the live event protocol.
+- `docs/BROWSER_SUPPORT.md`: supported browsers, the out-of-date notice, and the iPad check before an event season (#22).
 - `docs/TEAM_CONNECTION_ARCHITECTURE.md`: team devices online/offline, taking a team over, and what teams and hosts see when the connection is slow or gone (#110).

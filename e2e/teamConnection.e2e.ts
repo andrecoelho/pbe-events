@@ -50,7 +50,10 @@ test(
 test(
   'the save indicator: Saved once the server has the answer; Not saved when the question closes without it',
   { tag: '@team' },
-  async ({ browser, event }) => {
+  async ({ browser, event, browserName }) => {
+    // Playwright's offline mode closes open WebSockets only in Chromium; in WebKit and Firefox the answer still saves.
+    test.skip(browserName !== 'chromium', 'offline mode keeps the WebSocket open');
+
     const host = new RunHost(await openRunPage(browser, event));
     const eagles = await joinAsTeam(browser, event, 1);
     const answer = eagles.getByPlaceholder('Type your answer here...');

@@ -15,7 +15,7 @@ import {
 } from './helpers';
 import type { Locator, Page, WebSocketRoute } from '@playwright/test';
 
-test('auto-grades show on the Grade page; a judge grades; Results show the right totals', async ({
+test('auto-grades show on the Grade page; a judge grades; Results show the right totals @grade', async ({
   browser,
   event
 }) => {
@@ -284,7 +284,7 @@ test(
   }
 );
 
-test('a judge’s assignment narrows their Grade page; owners see each judge’s view (#28)', async ({
+test('a judge’s assignment narrows their Grade page; owners see each judge’s view (#28) @grade', async ({
   browser,
   event
 }) => {

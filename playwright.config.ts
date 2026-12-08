@@ -1,7 +1,8 @@
 // Browser tests for running an event (#78): e2e/*.e2e.ts, run with `bun run test:e2e`. Playwright runs them in
 // Node and starts the server below on its own port, against POSTGRES_URL (a local database; each test makes its
-// own event). Chromium runs every test (`bun run test:e2e`, also in CI). WebKit (teams use iPads) is left out until
-// the project is complete, to save time; the team-page tests are tagged @team for when it comes back.
+// own event). Chromium runs every test (`bun run test:e2e`). WebKit (Safari, and every browser on an iPad) and Firefox
+// run a smoke subset (#22): the team-page tests (@team) and the Grade page (@grade), `bun run test:e2e:smoke`. CI runs
+// each browser in its own job, in parallel.
 import { defineConfig, devices } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +23,12 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     screenshot: 'only-on-failure'
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' } },
+    // No trace: recording one in WebKit makes the run tests fail (the host's Start never shows the first slide).
+    { name: 'webkit', grep: /@team|@grade/, use: { ...devices['Desktop Safari'] } },
+    { name: 'firefox', grep: /@team|@grade/, use: { ...devices['Desktop Firefox'], trace: 'retain-on-failure' } }
+  ],
   webServer: {
     command: 'bun src/server/index.ts',
     url: `http://localhost:${port}/api/health`,

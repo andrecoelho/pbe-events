@@ -61,11 +61,18 @@ jobs:
         env:
           POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
 
-  # The browser tests for running an event (e2e/, Playwright): their own job, in parallel, so the checks above
-  # still report in about half a minute.
+  # The browser tests for running an event (e2e/, Playwright): their own jobs, in parallel, so the checks above
+  # still report in about half a minute. One job per browser (#22): Chromium runs every test, WebKit and Firefox the
+  # smoke subset (playwright.config.ts).
   browser:
+    name: browser (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
 
     services:
       postgres:
@@ -96,26 +103,26 @@ jobs:
         id: browsers
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('bun.lock') }}
 
       - name: Install browsers
         if: steps.browsers.outputs.cache-hit != 'true'
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Install browser system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: bunx playwright install-deps chromium
+        run: bunx playwright install-deps ${{ matrix.browser }}
 
       - name: Migrate
         run: bun run migrate
 
       - name: Browser tests
-        run: bun run test:e2e
+        run: bunx playwright test --project ${{ matrix.browser }}
 
       # Screenshots and traces of failed tests (npx playwright show-trace <trace.zip>).
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.browser }}
           path: test-results/
           retention-days: 7
