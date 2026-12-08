@@ -336,7 +336,7 @@ export const Grade = () => {
       <div className='flex-1 overflow-auto p-8 pt-4 place-items-center'>
         <div className='flex w-full h-[calc(100%-24px)]'>
           {/* The questions to pick from; none on an event without questions. */}
-          <div className={questions.length > 0 ? 'surface flex-none flex flex-col flex-wrap gap-1 p-2' : 'hidden'}>
+          <div className={questions.length > 0 ? 'question-list surface flex-none flex flex-wrap gap-1 p-2' : 'hidden'}>
             {questions.map((question) => {
               const isActive = snap.activeItem?.type === 'question' && snap.activeItem.id === question.id;
               const isSelected = snap.selectedQuestion?.id === question.id;
