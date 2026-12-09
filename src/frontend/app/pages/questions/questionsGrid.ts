@@ -189,6 +189,9 @@ export function parsePositive(value: string): number | null {
   return value.trim() !== '' && Number.isFinite(number) && number > 0 ? number : null;
 }
 
+// "s3" (or "S3") typed in a question's or slide's #: take the place of slide 3.
+export const isSlideReference = (value: string) => /^s\s*\d+$/i.test(value.trim());
+
 // A pasted block is spread out when it has more than one cell; one value is an ordinary paste into the cell.
 export const isBlock = (text: string) => /[\t\n]/.test(text.replace(/\r?\n$/, ''));
 

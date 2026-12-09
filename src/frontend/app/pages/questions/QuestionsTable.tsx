@@ -353,7 +353,11 @@ export const QuestionsTable = memo(() => {
                     : undefined
                 }
                 className={classes}
-                title={column === 'number' && editable ? 'Type the number of the question it comes before' : undefined}
+                title={
+                  column === 'number' && editable
+                    ? 'Type the number of the question it comes before, or s3 to take slide 3’s place'
+                    : undefined
+                }
               >
                 {column === 'number' && editing?.key !== key && <span className='number'>{text}</span>}
                 {editing?.key === key && column === 'type' ? (

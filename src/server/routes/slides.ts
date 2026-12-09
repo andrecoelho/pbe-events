@@ -5,7 +5,15 @@ import { badRequest, locked, middleware, notFound, route } from '@/server/http/r
 import { NextToSlide } from '@/server/routes/questions';
 import { MANAGER_ROLES } from '@/server/services/permissions';
 import { structureLock, structureRefusal } from '@/server/services/questionFreeze';
-import { addSlide, addSlideNextTo, deleteSlide, getSlide, updateSlide, type SlideRow } from '@/server/services/slides';
+import {
+  addSlide,
+  addSlideNextTo,
+  deleteSlide,
+  getSlide,
+  moveToSlide,
+  updateSlide,
+  type SlideRow
+} from '@/server/services/slides';
 import type { Routes } from '@/server/types';
 import { MAX_PAUSE_SECONDS } from '@/types';
 import type { WebSocketServer } from '@/server/webSocket';
@@ -35,7 +43,9 @@ const SlideChange = z.object({
   type: type.optional(),
   content: content.optional(),
   seconds: seconds.optional(),
-  beforeQuestion: beforeQuestion.optional()
+  beforeQuestion: beforeQuestion.optional(),
+  // Into the place of another slide (typing "s3" in its #), instead of beforeQuestion.
+  toSlide: z.string({ error: 'toSlide must be a slide id' }).optional()
 });
 
 async function checkStructure(eventId: string) {
@@ -82,11 +92,17 @@ export function createSlidesRoutes(wsServer: WebSocketServer): Routes {
 
     '/api/slides/:slideId': {
       PATCH: route(slideManagers(), json(SlideChange), async ({ slide, body }) => {
-        if (body.beforeQuestion !== undefined) {
+        const { toSlide, ...changes } = body;
+
+        if (changes.beforeQuestion !== undefined || toSlide !== undefined) {
           await checkStructure(slide.event_id);
         }
 
-        await updateSlide(slide, body);
+        if (toSlide !== undefined && !(await moveToSlide(slide.event_id, { kind: 'slide', id: slide.id }, toSlide))) {
+          throw badRequest('There’s no such slide');
+        }
+
+        await updateSlide(slide, changes);
 
         wsServer.slidesChanged(slide.event_id);
 

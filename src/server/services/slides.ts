@@ -175,6 +175,104 @@ export async function updateSlide(
   });
 }
 
+// Moves a question or a slide into the place of another slide (typing "s3" in its #): it ends up where that slide
+// was, and that slide moves over one toward where the item came from (after it when the item came from above,
+// before it when from below), as typing a question number does for questions. Only the item moves: a question's
+// own slides stay where they were. Questions are renumbered in the new order, and each slide comes before the next
+// question after it. False when either isn't the event's.
+export async function moveToSlide(
+  eventId: string,
+  item: { kind: 'question' | 'slide'; id: string },
+  targetSlideId: string
+): Promise<boolean> {
+  return await sql.begin(async (tx) => {
+    const questions: { id: string; number: number }[] = await tx`
+      SELECT id, number FROM questions WHERE event_id = ${eventId} ORDER BY number
+    `;
+    const slides: { id: string; number: number; before_question_id: string | null }[] = await tx`
+      SELECT id, number, before_question_id FROM slides WHERE event_id = ${eventId} ORDER BY number
+    `;
+
+    // The table's rows in order: each question's slides, then it; the slides after the last question at the end.
+    type Row = { kind: 'question' | 'slide'; id: string };
+    const order: Row[] = [];
+
+    for (const question of questions) {
+      for (const slide of slides.filter((s) => s.before_question_id === question.id)) {
+        order.push({ kind: 'slide', id: slide.id });
+      }
+
+      order.push({ kind: 'question', id: question.id });
+    }
+
+    for (const slide of slides.filter((s) => s.before_question_id === null)) {
+      order.push({ kind: 'slide', id: slide.id });
+    }
+
+    const from = order.findIndex((row) => row.kind === item.kind && row.id === item.id);
+    const to = order.findIndex((row) => row.kind === 'slide' && row.id === targetSlideId);
+
+    if (from === -1 || to === -1) {
+      return false;
+    }
+
+    if (from === to) {
+      return true;
+    }
+
+    const [moved] = order.splice(from, 1);
+    order.splice(to, 0, moved!);
+
+    // Numbers, anchors and slide numbers in the new order, written through negative numbers (unique per event).
+    let questionNumber = 0;
+    let slideNumber = 0;
+    const pending: string[] = [];
+    const anchors = new Map<string, string | null>();
+    const slideNumbers = new Map<string, number>();
+    const questionNumbers = new Map<string, number>();
+
+    for (const row of order) {
+      if (row.kind === 'slide') {
+        slideNumbers.set(row.id, ++slideNumber);
+        pending.push(row.id);
+      } else {
+        questionNumbers.set(row.id, ++questionNumber);
+
+        for (const id of pending.splice(0)) {
+          anchors.set(id, row.id);
+        }
+      }
+    }
+
+    for (const id of pending) {
+      anchors.set(id, null);
+    }
+
+    for (const question of questions) {
+      const number = questionNumbers.get(question.id)!;
+
+      if (number !== question.number) {
+        await tx`UPDATE questions SET number = ${-number} WHERE id = ${question.id}`;
+      }
+    }
+
+    await tx`UPDATE questions SET number = -number WHERE event_id = ${eventId} AND number < 0`;
+
+    for (const slide of slides) {
+      const number = slideNumbers.get(slide.id)!;
+      const anchor = anchors.get(slide.id) ?? null;
+
+      if (number !== slide.number || anchor !== slide.before_question_id) {
+        await tx`UPDATE slides SET number = ${-number}, before_question_id = ${anchor} WHERE id = ${slide.id}`;
+      }
+    }
+
+    await tx`UPDATE slides SET number = -number WHERE event_id = ${eventId} AND number < 0`;
+
+    return true;
+  });
+}
+
 export async function deleteSlide(slide: Pick<SlideRow, 'id' | 'event_id'>) {
   await sql.begin(async (tx) => {
     await tx`DELETE FROM slides WHERE id = ${slide.id}`;

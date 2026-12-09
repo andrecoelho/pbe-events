@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  isSlideReference,
   copyAllRows,
   copyRows,
   encodeTsv,
@@ -258,5 +259,17 @@ describe('slides among the questions (#25)', () => {
   test('a countdown is m:ss, either part optional, or seconds', () => {
     expect(['5:00', '5:', ':30', '90', '', '1:5'].map(parseDuration)).toEqual([300, 300, 30, 90, 0, 65]);
     expect(['soon', '-1', '1:2:3'].map(parseDuration)).toEqual([null, null, null]);
+  });
+});
+
+describe('isSlideReference', () => {
+  test('s and a slide number, either case, spaces allowed', () => {
+    for (const value of ['s3', 'S12', ' s 3 ']) {
+      expect(isSlideReference(value)).toBe(true);
+    }
+
+    for (const value of ['3', 's', 'slide 3', 's3a', '']) {
+      expect(isSlideReference(value)).toBe(false);
+    }
   });
 });

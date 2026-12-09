@@ -38,6 +38,8 @@ To bring in a whole event at once, or to have an AI assistant write the question
 
 Slides are shown between questions: a welcome, the rules, a word from the director. **Add Slide** adds one; its **#** is the number of the question it comes before, and its text goes on every screen.
 
+To move a question or slide into a slide's place, type `s` and that slide's number in its **#**: `s3` puts it where slide S3 is, and S3 moves over one. This is how to put slides in order when several come before the same question.
+
 ### Pause slides
 
 A pause slide is a break built into the event. **Add Pause Slide** adds one with the text "Break. We'll be back soon." Showing it pauses the event, and its **Seconds** set a countdown that starts when it is shown. Resuming the event moves on to the item after it.

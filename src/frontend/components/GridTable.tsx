@@ -160,13 +160,12 @@ export const CellSelect = <T extends string>({
   const [typed, setTyped] = useState<string | null>(null);
   const shown = typed === null ? [...options] : filterOptions(options, typed);
   const [active, setActive] = useState(() => options.findIndex((option) => option.value === value));
+  usePopoverUnderCell(ref, listRef, shown.length);
 
   useLayoutEffect(() => {
     const element = ref.current;
-    const list = listRef.current;
-    const td = element?.closest('td');
 
-    if (!element || !list || !td) {
+    if (!element) {
       return;
     }
 
@@ -175,23 +174,6 @@ export const CellSelect = <T extends string>({
     element.focus();
     placeCaret(element, 'all');
 
-    const place = () => {
-      const rect = td.getBoundingClientRect();
-
-      list.style.top = `${rect.bottom}px`;
-      list.style.left = `${rect.left}px`;
-      list.style.minWidth = `${rect.width}px`;
-    };
-
-    place();
-    list.showPopover?.();
-    addEventListener('scroll', place, true);
-    addEventListener('resize', place);
-
-    return () => {
-      removeEventListener('scroll', place, true);
-      removeEventListener('resize', place);
-    };
     // Mounted once per edit: later renders must not touch the text being typed.
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
@@ -444,8 +426,21 @@ export function useGridEditing(
   return { editing, setEditing, handleMouseUp, move, close };
 }
 
-// Keeps a popover list right under the cell being edited, as the page scrolls or resizes.
-function usePopoverUnderCell(ref: RefObject<HTMLElement | null>, listRef: RefObject<HTMLElement | null>) {
+// Keeps a popover list right under the cell being edited (above it near the bottom of the window), as the page
+// scrolls or resizes, and when `size` (how many options it shows) changes.
+function usePopoverUnderCell(
+  ref: RefObject<HTMLElement | null>,
+  listRef: RefObject<HTMLElement | null>,
+  size?: number
+) {
+  const placeList = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    placeList.current?.();
+    // The list's size changes its height, so where it fits.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [size]);
+
   useLayoutEffect(() => {
     const td = ref.current?.closest('td');
     const list = listRef.current;
@@ -454,20 +449,35 @@ function usePopoverUnderCell(ref: RefObject<HTMLElement | null>, listRef: RefObj
       return;
     }
 
+    // Under the cell, or above it when it doesn't fit below and there's more room above (the last rows); scrolling
+    // when it fits neither way.
     const place = () => {
       const rect = td.getBoundingClientRect();
+      const gap = 2;
+      const edge = 8;
+      const below = innerHeight - rect.bottom - gap - edge;
+      const above = rect.top - gap - edge;
 
-      list.style.top = `${rect.bottom}px`;
+      list.style.maxHeight = 'none';
+
+      const height = list.offsetHeight;
+      const up = height > below && above > below;
+      const room = Math.max(0, up ? above : below);
+
+      list.style.maxHeight = `${room}px`;
+      list.style.top = `${up ? rect.top - gap - Math.min(height, room) : rect.bottom + gap}px`;
       list.style.left = `${rect.left}px`;
       list.style.minWidth = `${rect.width}px`;
     };
 
-    place();
+    placeList.current = place;
     list.showPopover?.();
+    place();
     addEventListener('scroll', place, true);
     addEventListener('resize', place);
 
     return () => {
+      placeList.current = null;
       removeEventListener('scroll', place, true);
       removeEventListener('resize', place);
     };

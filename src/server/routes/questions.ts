@@ -25,7 +25,7 @@ import {
   updateTranslation,
   type Question
 } from '@/server/services/questions';
-import { listSlides } from '@/server/services/slides';
+import { listSlides, moveToSlide } from '@/server/services/slides';
 import type { Routes } from '@/server/types';
 import type { WebSocketServer } from '@/server/webSocket';
 import { z } from 'zod';
@@ -59,7 +59,9 @@ const QuestionChange = z.object({
   type: z.enum(TYPES, { error: invalidType }).optional(),
   maxPoints: positive('maxPoints must be a positive number').optional(),
   seconds: positive('seconds must be a positive number').optional(),
-  trueFalseAnswer: z.boolean({ error: 'trueFalseAnswer must be true or false' }).optional()
+  trueFalseAnswer: z.boolean({ error: 'trueFalseAnswer must be true or false' }).optional(),
+  // Into the place of a slide (typing "s3" in its #), instead of number.
+  toSlide: z.string({ error: 'toSlide must be a slide id' }).optional()
 });
 const missingTranslation = 'Missing required fields: languageCode, prompt, and answer';
 const NewTranslation = z.object({
@@ -184,6 +186,22 @@ export function createQuestionsRoutes(wsServer: WebSocketServer): Routes {
 
     '/api/questions/:questionId': {
       PATCH: route(questionManagers(), json(QuestionChange), async ({ question, body }) => {
+        if (body.toSlide !== undefined) {
+          if (Object.keys(body).length > 1) {
+            throw badRequest('Send toSlide on its own');
+          }
+
+          await checkStructure(question.event_id);
+
+          if (!(await moveToSlide(question.event_id, { kind: 'question', id: question.id }, body.toSlide))) {
+            throw badRequest('There’s no such slide');
+          }
+
+          wsServer.questionChanged(question.event_id, question.id);
+
+          return {};
+        }
+
         if (differs(body.number, question.number)) {
           await checkStructure(question.event_id);
         }

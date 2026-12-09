@@ -4,7 +4,7 @@ import { HttpError } from '@/server/http/route';
 import type { LanguageDefinition, QuestionImport } from '@/server/eventFile';
 import { getEventFileData, importEventFile } from '@/server/services/eventFile';
 import { deleteLanguage } from '@/server/services/languages';
-import { addSlide, addSlideNextTo, listSlides } from '@/server/services/slides';
+import { addSlide, addSlideNextTo, listSlides, moveToSlide } from '@/server/services/slides';
 import {
   addTranslation,
   createQuestion,
@@ -378,6 +378,58 @@ describe.skipIf(!hasLocalDatabase)('Inserting next to a slide (#102)', () => {
     expect(await newSlide(eventId, other.ids.A!, 'below')).toBeNull();
     expect(await sequence(eventId)).toEqual(['Q1', 'A', 'B', 'Q2', 'Q3', 'E']);
   });
+
+  // Typing "s3" in a # (moveToSlide): the item ends up where that slide was.
+  const slideTo = (eventId: string, slideId: string, targetId: string) =>
+    moveToSlide(eventId, { kind: 'slide', id: slideId }, targetId);
+
+  test('a slide into another slide’s place, up or down, before the same question', async () => {
+    const up = await event();
+    expect(await slideTo(up.eventId, up.ids.B!, up.ids.A!)).toBe(true);
+    expect(await sequence(up.eventId)).toEqual(['Q1', 'B', 'A', 'Q2', 'Q3', 'E']);
+
+    const down = await event();
+    expect(await slideTo(down.eventId, down.ids.A!, down.ids.B!)).toBe(true);
+    expect(await sequence(down.eventId)).toEqual(['Q1', 'B', 'A', 'Q2', 'Q3', 'E']);
+    expect((await listSlides(down.eventId)).map((slide) => slide.number)).toEqual([1, 2, 3]);
+  });
+
+  test('a slide into the place of a slide before another question, or at the end', async () => {
+    const up = await event();
+    await slideTo(up.eventId, up.ids.E!, up.ids.A!);
+    expect(await sequence(up.eventId)).toEqual(['Q1', 'E', 'A', 'B', 'Q2', 'Q3']);
+
+    const down = await event();
+    await slideTo(down.eventId, down.ids.A!, down.ids.E!);
+    expect(await sequence(down.eventId)).toEqual(['Q1', 'B', 'Q2', 'Q3', 'E', 'A']);
+  });
+
+  test('a question into a slide’s place: renumbered, its neighbours’ slides staying put', async () => {
+    const up = await event();
+    expect(await moveToSlide(up.eventId, { kind: 'question', id: await questionId(up.eventId, 3) }, up.ids.A!)).toBe(
+      true
+    );
+    expect(await sequence(up.eventId)).toEqual(['Q1', 'Q3', 'A', 'B', 'Q2', 'E']);
+
+    const down = await event();
+    await moveToSlide(down.eventId, { kind: 'question', id: await questionId(down.eventId, 1) }, down.ids.B!);
+    expect(await sequence(down.eventId)).toEqual(['A', 'B', 'Q1', 'Q2', 'Q3', 'E']);
+  });
+
+  test('into the place of another event’s slide: nothing changes', async () => {
+    const { eventId, ids } = await event();
+    const other = await event();
+
+    expect(await slideTo(eventId, ids.A!, other.ids.A!)).toBe(false);
+    expect(await sequence(eventId)).toEqual(['Q1', 'A', 'B', 'Q2', 'Q3', 'E']);
+  });
+
+  async function questionId(eventId: string, number: number) {
+    const [row]: { id: string }[] =
+      await sql`SELECT id FROM questions WHERE event_id = ${eventId} AND number = ${number}`;
+
+    return row!.id;
+  }
 });
 
 describe.skipIf(!hasLocalDatabase)('getEventFileData', () => {

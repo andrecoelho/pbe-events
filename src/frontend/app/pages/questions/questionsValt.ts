@@ -3,6 +3,7 @@ import { api, download, type ApiResult, type Outcome } from '@/frontend/utils/ap
 import { interleave } from '@/activeItems';
 import {
   HEADERS,
+  isSlideReference,
   parseDuration,
   parsePositive,
   parseSlideType,
@@ -255,10 +256,13 @@ export class QuestionsValt {
 
   // Reads again which questions are answered or graded and whether the list is frozen, and the slides (#25: the
   // server numbers them), keeping everything else.
-  async refreshFreeze() {
-    const result = await api<{ freeze: Freeze; questions: Record<string, GradingState>; slides: RunSlide[] }>(
-      `/api/events/${this.store.eventId}/questions`
-    );
+  // With `numbers`, the questions' numbers too (after a move the server made).
+  async refreshFreeze({ numbers = false } = {}) {
+    const result = await api<{
+      freeze: Freeze;
+      questions: Record<string, GradingState & { number: number }>;
+      slides: RunSlide[];
+    }>(`/api/events/${this.store.eventId}/questions`);
 
     if (!result.ok) {
       return;
@@ -277,6 +281,10 @@ export class QuestionsValt {
         inStore.fullyGraded = question.fullyGraded;
         inStore.graders = question.graders;
         inStore.lastGradedAt = question.lastGradedAt;
+
+        if (numbers) {
+          inStore.number = question.number;
+        }
       }
     }
   }
@@ -612,10 +620,18 @@ export class QuestionsValt {
 
     if (column === 'number') {
       const count = Object.keys(this.store.questions).length;
+
+      if (isSlideReference(value)) {
+        return await this.moveToSlide({ kind: 'question', id: question.id }, value);
+      }
+
       const number = Number(value);
 
       if (!Number.isInteger(number) || number < 1 || number > count) {
-        return { ok: false, error: `The question number must be a whole number from 1 to ${count}.` };
+        return {
+          ok: false,
+          error: `Type a question number from 1 to ${count}, or s and a slide number (s3) to take that slide’s place.`
+        };
       }
 
       return number === question.number ? { ok: true } : await this.updateQuestion(question, { number });
@@ -711,6 +727,37 @@ export class QuestionsValt {
     return result.ok ? { ok: true } : { ok: false, error: result.error };
   }
 
+  // Moves a question or slide into the place of slide "s3" (typed in its #): where that slide was, that slide moving
+  // over one toward where it came from. The server renumbers; the questions' numbers and the slides are read again.
+  async moveToSlide(item: { kind: 'question' | 'slide'; id: string }, reference: string): Promise<Outcome> {
+    const slides = this.items().filter((row): row is Slide => row.kind === 'slide');
+    const number = Number(reference.trim().slice(1).trim());
+    const target = slides.find((slide) => slide.number === number);
+
+    if (!target) {
+      return {
+        ok: false,
+        error:
+          slides.length === 0
+            ? 'There are no slides to move to.'
+            : `There’s no slide ${number}. Type s and a slide number from 1 to ${slides.length}.`
+      };
+    }
+
+    if (target.id === item.id) {
+      return { ok: true };
+    }
+
+    const result = await this.api(`/api/${item.kind === 'slide' ? 'slides' : 'questions'}/${item.id}`, {
+      method: 'PATCH',
+      json: { toSlide: target.id }
+    });
+
+    await this.refreshFreeze({ numbers: true });
+
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  }
+
   async deleteSlide(slide: Snapshot<Slide>): Promise<Outcome> {
     const result = await this.api(`/api/slides/${slide.id}`, { method: 'DELETE' });
 
@@ -734,12 +781,19 @@ export class QuestionsValt {
 
     if (column === 'number') {
       const count = Object.keys(this.store.questions).length;
+
+      if (isSlideReference(value)) {
+        return await this.moveToSlide({ kind: 'slide', id: slide.id }, value);
+      }
+
       const number = Number(value);
 
       if (!Number.isInteger(number) || number < 1 || number > count + 1) {
         return {
           ok: false,
-          error: `Type the number of the question the slide comes before, from 1 to ${count + 1} (${count + 1}: the end).`
+          error:
+            `Type the number of the question the slide comes before, from 1 to ${count + 1} (${count + 1}: the end), ` +
+            'or s and a slide number (s3) to take that slide’s place.'
         };
       }
 
