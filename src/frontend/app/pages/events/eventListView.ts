@@ -6,7 +6,7 @@ export type EventSort = 'name' | 'newest' | 'tag';
 export interface EventListFilters {
   // Matches the name or a tag.
   query: string;
-  // Only events with at least one of these tags (ignoring case); empty for all.
+  // Only events with every one of these tags (ignoring case); empty for all.
   tags: readonly string[];
   sort: EventSort;
   // Archived events are hidden unless this is on.
@@ -40,11 +40,15 @@ const SORTS: Record<EventSort, (a: Entry, b: Entry) => number> = {
 
 export function visibleEvents<E extends Entry>(events: readonly E[], filters: EventListFilters): E[] {
   const query = filters.query.trim().toLocaleLowerCase();
-  const tags = new Set(filters.tags.map((t) => t.toLocaleLowerCase()));
+  const tags = filters.tags.map((t) => t.toLocaleLowerCase());
 
   return events
     .filter((e) => filters.showArchived || !e.archivedAt)
-    .filter((e) => tags.size === 0 || e.tags.some((t) => tags.has(t.toLocaleLowerCase())))
+    .filter((e) => {
+      const own = new Set(e.tags.map((t) => t.toLocaleLowerCase()));
+
+      return tags.every((t) => own.has(t));
+    })
     .filter(
       (e) =>
         !query ||

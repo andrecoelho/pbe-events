@@ -5,8 +5,8 @@ import { createContext, useContext } from 'react';
 // The colors of the user's tags, provided by the events page so tags seen together get different colors.
 export const TagColorsContext = createContext(tagColors([]));
 
-// A tag in its color (#116). With onClick it is a toggle: a selected one shows a check and a navy ring set off by a
-// white gap, so it shows around a navy tag too.
+// A tag in its color (#116). With onClick it is a toggle: a selected one shows a navy ring set off by a white gap, so
+// it shows around a navy tag too, and a check in a badge on its corner, so selecting it doesn't change its size.
 export function TagPill({
   tag,
   selected = false,
@@ -32,12 +32,16 @@ export function TagPill({
   return (
     <button
       type='button'
-      className={`${className} cursor-pointer transition-colors ${selected ? '' : 'hover:brightness-110'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+      className={`${className} relative cursor-pointer transition-colors ${selected ? '' : 'hover:brightness-110'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
       aria-pressed={selected}
       title={title}
       onClick={onClick}
     >
-      {selected && <Icon name='check' className='size-4' />}
+      {selected && (
+        <span className='absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-primary text-primary-content'>
+          <Icon name='check' className='size-3' />
+        </span>
+      )}
       {tag}
     </button>
   );

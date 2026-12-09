@@ -29,7 +29,7 @@ const panel = 'rounded-box border border-slate-300 bg-base-100';
 const plainButton = 'btn bg-base-100 border-slate-300 hover:bg-slate-100';
 
 // The tag filter and the Archived switch (#116): in the rail beside the list, and in the Filters drawer on narrower
-// screens. Several tags show the events that have any of them.
+// screens. Several tags show the events that have all of them.
 function FilterControls() {
   const valt = useEventsValt();
   const snap = useSnapshot(valt.store);
@@ -247,8 +247,9 @@ export const Events = memo(() => {
                       </div>
                       <h2 className='text-lg font-semibold'>No matching events</h2>
                       <p className='text-sm text-base-content/70 max-w-md'>
-                        No events match your search or selected tags. Try clearing a filter or including archived
-                        events.
+                        {snap.tags.length > 1
+                          ? 'No event has all of the selected tags. Try unselecting a tag, clearing your search or including archived events.'
+                          : 'No events match your search or selected tag. Try clearing a filter or including archived events.'}
                       </p>
                       <button className={`${plainButton} mt-2`} onClick={() => valt.clearFilters()}>
                         Reset filters

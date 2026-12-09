@@ -35,8 +35,9 @@ describe('visibleEvents', () => {
     expect(names(filters({ tags: ['REGIONAL'] }))).toEqual(['Fall Regional', 'Spring Regional']);
   });
 
-  test('shows events with any of the selected tags', () => {
-    expect(names(filters({ tags: ['2027', 'National'], showArchived: true }))).toEqual(['NUC 2026', 'Spring Regional']);
+  test('shows only events with all of the selected tags', () => {
+    expect(names(filters({ tags: ['regional', '2027'] }))).toEqual(['Spring Regional']);
+    expect(names(filters({ tags: ['2027', 'National'], showArchived: true }))).toEqual([]);
     expect(names(filters({ tags: ['2027'], query: 'fall' }))).toEqual([]);
   });
 
