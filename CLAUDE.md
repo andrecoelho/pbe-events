@@ -45,7 +45,7 @@ Helpers, also for throwaway checks while building a ticket:
 
 ## Layout
 
-- `src/server/index.ts`: the server. Spreads each `src/server/routes/*.ts` object into `Bun.serve({ routes })`; `fetch` handles the WebSocket upgrade, `/user-image/*`, and sends pages to the login, app, team or presenter bundle.
+- `src/server/index.ts`: the server. Spreads each `src/server/routes/*.ts` object into `Bun.serve({ routes })`; `fetch` handles the WebSocket upgrade, `/user-image/*`, and sends pages to the login, app, team or presenter bundle. The organizer app lives under `/app` (#80, `src/eventUrls.ts`); `/` and the old app URLs redirect there.
 - `src/server/routes/*.ts`: API routes, `export const fooRoutes: Routes = { '/api/foo/:id': { GET, POST, ... } }`. Type params with `BunRequest<'/api/foo/:id'>`.
 - `src/server/webSocket.ts`: running an event live (host, presenter, team and judge connections). See `docs/WEBSOCKET_ARCHITECTURE.md`.
 - `src/server/http/`: `route()` and its middlewares (`auth()`, `superAdmin()`, `eventRole(...)`, `json(schema)`, `rateLimit()`). Every API route uses it.

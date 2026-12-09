@@ -262,7 +262,7 @@ test(
     // Question 1 locks when the host moves on; the owner grades it on the Grade page, a judge watches.
     await host.goTo(2, 'reading');
     const judge = await openGradePage(browser, event);
-    const owner = await signedInPage(browser, event.owner, `/events/${event.id}/grade`);
+    const owner = await signedInPage(browser, event.owner, `/app/events/${event.id}/grade`);
     const gradedBy = (page: Page) => page.getByLabel('Graded by', { exact: true });
     await owner.getByRole('button', { name: 'Mark Answer as Correct' }).click();
     await expect(gradedBy(judge)).toHaveText(/^Graded by Test/);
@@ -338,7 +338,7 @@ test('a judge’s assignment narrows their Grade page; owners see each judge’s
   await expect(myGrading.getByRole('status')).toHaveText('All your questions are graded');
 
   // The owner: question 3 is partly graded in All, done in the judge's view.
-  const owner = await signedInPage(browser, event.owner, `/events/${event.id}/grade`);
+  const owner = await signedInPage(browser, event.owner, `/app/events/${event.id}/grade`);
   const question3 = owner.getByRole('button', { name: 'Question 3', exact: true });
 
   await expect(question3).toHaveAttribute('title', 'Partially graded: 1 of 2 teams graded');

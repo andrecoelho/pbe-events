@@ -44,7 +44,7 @@ export function ResetPassword({ token }: { token: string }) {
           {done ? (
             <>
               <p>Your password is changed, and you’ve been signed out everywhere.</p>
-              <a className='btn btn-primary mt-4' href='/'>
+              <a className='btn btn-primary mt-4' href='/app'>
                 Sign in
               </a>
             </>

@@ -58,7 +58,7 @@ export const EventLayout = memo(({ section, Page }: { section: EventSection | nu
       <div className='flex-1 p-8'>
         <div role='alert' className='alert alert-error max-w-xl'>
           {error}
-          <a className='link' href='/'>
+          <a className='link' href='/app'>
             Back to events
           </a>
         </div>

@@ -83,7 +83,7 @@ export async function signedInPage(browser: Browser, user: { email: string; pass
 
 // The owner on the Run page, connected. The first Run page of an event controls the run; later ones observe (#93).
 export async function openRunPage(browser: Browser, event: TestEvent) {
-  const page = await signedInPage(browser, event.owner, `/events/${event.id}/run`);
+  const page = await signedInPage(browser, event.owner, `/app/events/${event.id}/run`);
 
   // Connected once it says whether it's in control.
   await expect(runControl(page)).toHaveText(/In control|Observing/);
@@ -101,7 +101,7 @@ export async function openPresenter(browser: Browser, event: TestEvent) {
 
 // The judge on the Grade page, connected.
 export async function openGradePage(browser: Browser, event: TestEvent) {
-  const page = await signedInPage(browser, event.judge, `/events/${event.id}/grade`);
+  const page = await signedInPage(browser, event.judge, `/app/events/${event.id}/grade`);
 
   await expect(page.getByRole('region', { name: 'My grading' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
@@ -111,7 +111,7 @@ export async function openGradePage(browser: Browser, event: TestEvent) {
 
 // The owner on another page of the event: 'results', 'questions', ….
 export async function openEventPage(browser: Browser, event: TestEvent, section: string) {
-  return signedInPage(browser, event.owner, `/events/${event.id}/${section}`);
+  return signedInPage(browser, event.owner, `/app/events/${event.id}/${section}`);
 }
 
 // Team `number` (1-based) joins with its code's link (/join/CODE) on a new device and lands on the team page.

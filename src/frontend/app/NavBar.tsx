@@ -26,11 +26,11 @@ const NavTitle = ({ pathname }: { pathname: string }) => {
 
   if (!eventId) {
     const page =
-      pathname === '/'
+      pathname.replace(/\/$/, '') === '/app'
         ? 'Events'
-        : pathname.startsWith('/admin')
+        : pathname.startsWith('/app/admin')
           ? 'Admin'
-          : pathname.startsWith('/settings')
+          : pathname.startsWith('/app/settings')
             ? 'Settings'
             : null;
 
@@ -45,7 +45,7 @@ const NavTitle = ({ pathname }: { pathname: string }) => {
     <nav aria-label='Breadcrumbs' className='breadcrumbs text-lg ml-4 py-0 min-w-0'>
       <ul>
         <li>
-          <a href='/'>Events</a>
+          <a href='/app'>Events</a>
         </li>
         {event && (
           <li className='min-w-0'>
@@ -258,7 +258,7 @@ export const NavBar = memo(({ pathname }: { pathname: string }) => {
             onClick={handleToggleAutoHide}
           />
         )}
-        <a href='/' className='flex-none'>
+        <a href='/app' className='flex-none'>
           <img src={logo} className='h-8' />
         </a>
         <NavTitle pathname={pathname} />
@@ -280,13 +280,13 @@ export const NavBar = memo(({ pathname }: { pathname: string }) => {
             onToggle={handleMenuToggle}
           >
             <li>
-              <a href='/settings' onClick={closeMenu}>
+              <a href='/app/settings' onClick={closeMenu}>
                 Settings
               </a>
             </li>
             {snap.user.isEventAdmin && (
               <li>
-                <a href='/admin' onClick={closeMenu}>
+                <a href='/app/admin' onClick={closeMenu}>
                   Admin
                 </a>
               </li>

@@ -107,7 +107,7 @@ export class AppValt {
     const result = await api('/api/logout', { method: 'POST' });
 
     if (result.ok) {
-      window.location.href = '/';
+      window.location.href = '/app';
       window.location.reload();
     }
 

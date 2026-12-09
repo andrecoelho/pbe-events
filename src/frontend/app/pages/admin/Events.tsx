@@ -6,7 +6,7 @@ import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
 
 const openEvent = (eventId: string) => {
-  const href = `/admin/events/${eventId}`;
+  const href = `/app/admin/events/${eventId}`;
 
   if (window.navigation) {
     window.navigation.navigate(href);
@@ -73,7 +73,7 @@ function EventList() {
                     <span className='flex flex-wrap items-center gap-2'>
                       <a
                         className='link link-hover font-semibold'
-                        href={`/admin/events/${event.id}`}
+                        href={`/app/admin/events/${event.id}`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         {event.name}

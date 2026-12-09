@@ -134,7 +134,7 @@ export const route = (...stack: [...Middleware[], Handler]) => (req: BunRequest)
 
 ## Phase 3 — Admin page
 
-Same app, at `/app/admin` (`/admin` until the app moves under `/app` in Phase 8). Needs `users.is_super_admin` and `admin_audit_log`.
+Same app, at `/app/admin`. Needs `users.is_super_admin` and `admin_audit_log`.
 
 - [ ] Live connections per event: a summary row per open event, and a page per event with everyone connected and every team.
 - [ ] Reset an event in memory; force-release a team device.
@@ -244,7 +244,7 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 
 In order (reordered Dec 8: the site and URLs first, then content):
 
-- [ ] #80 Move the app to `/app`, with redirects; `/` redirects to `/app` until the landing page exists.
+- [x] #80 Move the app to `/app`, with redirects; `/` redirects to `/app` until the landing page exists.
 - [ ] #79 Set up Astro + Starlight in `site/` for the landing page and docs. The Railway build runs `astro build`, and Bun serves the static output at `/` and `/docs`. Docs are Markdown, and in-app "Learn more" links point at their headings.
 - [ ] #85 Playwright-generated screenshots, starting with the landing page hero.
 - [ ] #81 Landing page at `/`.

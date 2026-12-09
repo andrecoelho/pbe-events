@@ -10,7 +10,7 @@ import { useSnapshot } from 'valtio';
 type CodeSent = { sentAt: string; sent: boolean };
 
 // Pages where nothing should come up in front of a live event.
-const LIVE_PAGES = /^\/events\/[^/]+\/(run|grade)\/?$/;
+const LIVE_PAGES = /^\/app\/events\/[^/]+\/(run|grade)\/?$/;
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 

@@ -12,7 +12,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useSnapshot } from 'valtio';
 
 // /admin/users/:id
-const userIdFromUrl = () => window.location.pathname.match(/^\/admin\/users\/([^/]+)/)?.[1] ?? '';
+const userIdFromUrl = () => window.location.pathname.match(/^\/app\/admin\/users\/([^/]+)/)?.[1] ?? '';
 
 const ROLE_LABELS: Record<string, string> = { owner: 'Owner', admin: 'Admin', judge: 'Judge' };
 
@@ -35,7 +35,7 @@ function UserPage() {
   if (!snap.data) {
     return (
       <div className='flex flex-col gap-4 max-w-4xl'>
-        <a className='link link-hover text-sm' href='/admin/users'>
+        <a className='link link-hover text-sm' href='/app/admin/users'>
           ← Users
         </a>
         <div role='alert' className='alert alert-error'>
@@ -134,7 +134,7 @@ function UserPage() {
   return (
     <div className='flex flex-col gap-6 max-w-4xl'>
       <div className='flex flex-col gap-2'>
-        <a className='link link-hover text-sm' href='/admin/users'>
+        <a className='link link-hover text-sm' href='/app/admin/users'>
           ← Users
         </a>
         <div className='flex flex-wrap items-center gap-3'>
@@ -316,7 +316,7 @@ function UserPage() {
                 {events.map((event) => (
                   <tr key={event.id}>
                     <td>
-                      <a className='link link-hover' href={`/admin/events/${event.id}`}>
+                      <a className='link link-hover' href={`/app/admin/events/${event.id}`}>
                         {event.name}
                       </a>
                     </td>

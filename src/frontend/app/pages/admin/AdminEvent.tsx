@@ -20,14 +20,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useSnapshot } from 'valtio';
 
 // /admin/events/:id
-const eventIdFromUrl = () => window.location.pathname.match(/^\/admin\/events\/([^/]+)/)?.[1] ?? '';
+const eventIdFromUrl = () => window.location.pathname.match(/^\/app\/admin\/events\/([^/]+)/)?.[1] ?? '';
 
 // Super admins reach event pages from the Events tab; event admins from Live connections.
 function BackLink() {
   const { isSuperAdmin } = useSnapshot(useAppValt().store).user;
 
   return (
-    <a className='link link-hover text-sm' href={isSuperAdmin ? '/admin/events' : '/admin'}>
+    <a className='link link-hover text-sm' href={isSuperAdmin ? '/app/admin/events' : '/app/admin'}>
       ← {isSuperAdmin ? 'Events' : 'Live connections'}
     </a>
   );

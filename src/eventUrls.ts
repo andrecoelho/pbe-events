@@ -1,5 +1,12 @@
-// The event workspace's URLs (#15): every page of an event lives under /events/:id/<section>.
-// Shared by the server (redirecting the old URLs) and the organizer app (routes and the event menu).
+// The organizer app's URLs. The app lives under /app (#80); every page of an event under /app/events/:id/<section> (#15).
+// Shared by the server (redirecting the old URLs) and the organizer app (routes, links and the event menu).
+
+export const APP_PATH = '/app';
+
+// An app page's URL: appUrl('/settings') is /app/settings, appUrl() the events list.
+export function appUrl(path = '') {
+  return `${APP_PATH}${path}`;
+}
 
 export const EVENT_SECTIONS = [
   'languages',
@@ -14,21 +21,29 @@ export const EVENT_SECTIONS = [
 
 export type EventSection = (typeof EVENT_SECTIONS)[number];
 
-// /events/:id, or one of its sections.
+// /app/events/:id, or one of its sections.
 export function eventUrl(eventId: string, section?: EventSection) {
-  return section ? `/events/${eventId}/${section}` : `/events/${eventId}`;
+  return appUrl(section ? `/events/${eventId}/${section}` : `/events/${eventId}`);
 }
 
-// The event id in /events/:id and /events/:id/<section>, or undefined.
+// The event id in /app/events/:id and /app/events/:id/<section>, or undefined.
 export function eventIdFromPath(pathname: string) {
-  return pathname.match(/^\/events\/([^/]+)(?:\/[^/]*)?\/?$/)?.[1];
+  return pathname.match(/^\/app\/events\/([^/]+)(?:\/[^/]*)?\/?$/)?.[1];
 }
 
-const LEGACY_PATH = new RegExp(`^/(${EVENT_SECTIONS.join('|')})/([^/]+)/?$`);
+// Event pages from before the workspace (/questions/:id, #15).
+const LEGACY_EVENT_PATH = new RegExp(`^/(${EVENT_SECTIONS.join('|')})/([^/]+)/?$`);
 
-// Where an event page's URL from before the workspace (/questions/:id) moved to, or null for any other path.
-export function movedEventUrl(pathname: string) {
-  const match = pathname.match(LEGACY_PATH);
+// App pages from before the app moved under /app (#80).
+const PRE_APP_PATH = /^\/(events|settings|admin)(\/|$)/;
 
-  return match ? eventUrl(match[2]!, match[1] as EventSection) : null;
+// Where an app page's old URL moved to, or null for any other path. Old links and bookmarks keep working.
+export function movedAppUrl(pathname: string) {
+  const legacy = pathname.match(LEGACY_EVENT_PATH);
+
+  if (legacy) {
+    return eventUrl(legacy[2]!, legacy[1] as EventSection);
+  }
+
+  return PRE_APP_PATH.test(pathname) ? appUrl(pathname) : null;
 }

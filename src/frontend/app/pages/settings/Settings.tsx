@@ -146,7 +146,7 @@ export const Settings = memo(() => {
     if (result.ok) {
       toast.show({ message: 'Account deleted successfully', type: 'success' });
       // Redirect to login page
-      window.location.href = '/';
+      window.location.href = '/app';
       window.location.reload();
     } else {
       toast.show({ message: result.error, type: 'error' });

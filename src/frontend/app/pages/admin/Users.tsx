@@ -6,7 +6,7 @@ import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
 
 const openUser = (userId: string) => {
-  const href = `/admin/users/${userId}`;
+  const href = `/app/admin/users/${userId}`;
 
   if (window.navigation) {
     window.navigation.navigate(href);
@@ -85,7 +85,7 @@ function UserList() {
                     <span className='flex flex-wrap items-center gap-2'>
                       <a
                         className='link link-hover font-semibold'
-                        href={`/admin/users/${user.id}`}
+                        href={`/app/admin/users/${user.id}`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         {`${user.firstName} ${user.lastName}`.trim() || '—'}

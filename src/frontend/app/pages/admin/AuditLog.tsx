@@ -163,7 +163,7 @@ function AuditLogList() {
                   <td>{ACTION_LABELS[entry.action] ?? entry.action}</td>
                   <td>
                     {entry.eventId ? (
-                      <a className='link link-hover' href={`/admin/events/${entry.eventId}`}>
+                      <a className='link link-hover' href={`/app/admin/events/${entry.eventId}`}>
                         {entry.eventName ?? entry.eventId}
                       </a>
                     ) : (

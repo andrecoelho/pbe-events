@@ -31,25 +31,25 @@ import { useSnapshot } from 'valtio';
 
 const routes: Routes = new Map([
   // The event workspace (#15): each section has its own route, so moving between them re-renders.
-  [/^\/events\/[^/]+\/languages\/?$/, inEventLayout('languages', Languages)],
-  [/^\/events\/[^/]+\/questions\/?$/, inEventLayout('questions', Questions)],
-  [/^\/events\/[^/]+\/teams\/?$/, inEventLayout('teams', Teams)],
-  [/^\/events\/[^/]+\/permissions\/?$/, inEventLayout('permissions', Permissions)],
-  [/^\/events\/[^/]+\/run\/?$/, inEventLayout('run', Run)],
-  [/^\/events\/[^/]+\/connections\/?$/, inEventLayout('connections', EventConnectionsPage)],
-  [/^\/events\/[^/]+\/grade\/?$/, inEventLayout('grade', Grade)],
-  [/^\/events\/[^/]+\/results\/?$/, inEventLayout('results', Results)],
-  [/^\/events\/[^/]+\/?$/, EventHome],
-  [/^\/settings/, Settings],
-  [/^\/admin\/events\/[^/]+/, AdminEvent],
-  [/^\/admin\/events\/?$/, AdminEvents],
-  [/^\/admin\/audit-log/, AuditLog],
-  [/^\/admin\/health/, Health],
-  [/^\/admin\/announcement/, AnnouncementPage],
-  [/^\/admin\/users\/[^/]+/, AdminUser],
-  [/^\/admin\/users\/?$/, Users],
-  [/^\/admin\/?$/, LiveConnections],
-  [/^\/$/, Events]
+  [/^\/app\/events\/[^/]+\/languages\/?$/, inEventLayout('languages', Languages)],
+  [/^\/app\/events\/[^/]+\/questions\/?$/, inEventLayout('questions', Questions)],
+  [/^\/app\/events\/[^/]+\/teams\/?$/, inEventLayout('teams', Teams)],
+  [/^\/app\/events\/[^/]+\/permissions\/?$/, inEventLayout('permissions', Permissions)],
+  [/^\/app\/events\/[^/]+\/run\/?$/, inEventLayout('run', Run)],
+  [/^\/app\/events\/[^/]+\/connections\/?$/, inEventLayout('connections', EventConnectionsPage)],
+  [/^\/app\/events\/[^/]+\/grade\/?$/, inEventLayout('grade', Grade)],
+  [/^\/app\/events\/[^/]+\/results\/?$/, inEventLayout('results', Results)],
+  [/^\/app\/events\/[^/]+\/?$/, EventHome],
+  [/^\/app\/settings/, Settings],
+  [/^\/app\/admin\/events\/[^/]+/, AdminEvent],
+  [/^\/app\/admin\/events\/?$/, AdminEvents],
+  [/^\/app\/admin\/audit-log/, AuditLog],
+  [/^\/app\/admin\/health/, Health],
+  [/^\/app\/admin\/announcement/, AnnouncementPage],
+  [/^\/app\/admin\/users\/[^/]+/, AdminUser],
+  [/^\/app\/admin\/users\/?$/, Users],
+  [/^\/app\/admin\/?$/, LiveConnections],
+  [/^\/app\/?$/, Events]
 ] as [RegExp, ElementType][]);
 
 const init = () => {

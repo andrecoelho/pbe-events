@@ -6,12 +6,12 @@ import { useSnapshot } from 'valtio';
 // The admin page's sections. Each has its own route in App.tsx; pages inside a section (an event's page) keep
 // its tab active. Event admins see only the sections not marked superAdminOnly (#89).
 const TABS: { id: string; href: string; label: string; superAdminOnly?: boolean }[] = [
-  { id: 'connections', href: '/admin', label: 'Live connections' },
-  { id: 'events', href: '/admin/events', label: 'Events', superAdminOnly: true },
-  { id: 'users', href: '/admin/users', label: 'Users', superAdminOnly: true },
-  { id: 'health', href: '/admin/health', label: 'Health', superAdminOnly: true },
-  { id: 'announcement', href: '/admin/announcement', label: 'Announcement', superAdminOnly: true },
-  { id: 'audit-log', href: '/admin/audit-log', label: 'Audit log', superAdminOnly: true }
+  { id: 'connections', href: '/app/admin', label: 'Live connections' },
+  { id: 'events', href: '/app/admin/events', label: 'Events', superAdminOnly: true },
+  { id: 'users', href: '/app/admin/users', label: 'Users', superAdminOnly: true },
+  { id: 'health', href: '/app/admin/health', label: 'Health', superAdminOnly: true },
+  { id: 'announcement', href: '/app/admin/announcement', label: 'Announcement', superAdminOnly: true },
+  { id: 'audit-log', href: '/app/admin/audit-log', label: 'Audit log', superAdminOnly: true }
 ];
 
 export type AdminTab = 'connections' | 'events' | 'users' | 'health' | 'announcement' | 'audit-log';

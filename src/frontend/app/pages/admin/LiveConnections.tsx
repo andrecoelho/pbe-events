@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { useSnapshot } from 'valtio';
 
 const openEvent = (eventId: string) => {
-  const href = `/admin/events/${eventId}`;
+  const href = `/app/admin/events/${eventId}`;
 
   if (window.navigation) {
     window.navigation.navigate(href);
@@ -109,7 +109,7 @@ function ConnectionsList() {
                     <td>
                       <a
                         className='link link-hover font-semibold'
-                        href={`/admin/events/${event.eventId}`}
+                        href={`/app/admin/events/${event.eventId}`}
                         onClick={(e) => e.stopPropagation()}
                       >
                         {event.eventName}

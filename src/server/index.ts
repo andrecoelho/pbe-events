@@ -1,6 +1,6 @@
 import './validate-app-data';
 
-import { movedEventUrl } from '@/eventUrls';
+import { APP_PATH, movedAppUrl } from '@/eventUrls';
 import app from '@/frontend/app/app.html';
 import login from '@/frontend/login/login.html';
 import presenter from '@/frontend/presenter/presenter.html';
@@ -109,27 +109,40 @@ const server = Bun.serve({
       return await fetch(`${server.url}${teamNounce}`);
     }
 
-    // Event pages moved under /events/:id/<section> (#15); old links and bookmarks still work.
-    const movedTo = movedEventUrl(url.pathname);
+    // The landing page (#81) will be here; until then / opens the app.
+    if (url.pathname === '/') {
+      return Response.redirect(`${APP_PATH}${url.search}`, 302);
+    }
+
+    // The app moved under /app (#80), and event pages under /app/events/:id/<section> (#15); old links and bookmarks
+    // still work.
+    const movedTo = movedAppUrl(url.pathname);
 
     if (movedTo) {
       return Response.redirect(`${movedTo}${url.search}`, 302);
-    }
-
-    // Setting a new password with a reset link (#58) works signed in or not.
-    if (!session || url.pathname.startsWith('/reset-password/')) {
-      return await fetch(`${server.url}${loginNounce}`);
-    }
-
-    if (url.pathname === '/event-run/presenter') {
-      return await fetch(`${server.url}${presenterNounce}`);
     }
 
     if (url.pathname.startsWith('/api')) {
       return apiNotFound();
     }
 
-    if (url.pathname.startsWith('/user-image')) {
+    // Setting a new password with a reset link (#58) works signed in or not.
+    if (url.pathname.startsWith('/reset-password/')) {
+      return await fetch(`${server.url}${loginNounce}`);
+    }
+
+    const isAppPage = url.pathname === APP_PATH || url.pathname.startsWith(`${APP_PATH}/`);
+
+    if (isAppPage || url.pathname === '/event-run/presenter') {
+      // Signing in on the page reloads it, so it then opens what the link pointed to.
+      if (!session) {
+        return await fetch(`${server.url}${loginNounce}`);
+      }
+
+      return await fetch(`${server.url}${isAppPage ? appNounce : presenterNounce}`);
+    }
+
+    if (session && url.pathname.startsWith('/user-image')) {
       const userId = url.pathname.split('/')[2];
 
       if (typeof userId === 'string' && userId.length > 0) {
@@ -139,11 +152,10 @@ const server = Bun.serve({
           return new Response(file);
         }
       }
-
-      return textNotFound();
     }
 
-    return await fetch(`${server.url}${appNounce}`);
+    // /docs is for the documentation site (#79).
+    return textNotFound();
   },
   websocket: wsServer.createHandlers(),
   development: isDevelopment

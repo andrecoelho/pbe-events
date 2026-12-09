@@ -13,16 +13,20 @@ export const useRouter = (routes: Routes) => {
   const routerStore = useMemo(() => {
     const store = proxy<RouterStore>({ page: NotFound });
 
-    const setView = (url: URL) => {
+    const pageFor = (url: URL) => {
       for (const [pattern, component] of routes) {
         if (pattern.test(url.pathname)) {
-          store.page = component;
-          return;
+          return component;
         }
       }
-
-      store.page = NotFound;
     };
+
+    const setView = (url: URL) => {
+      store.page = pageFor(url) ?? NotFound;
+    };
+
+    // Links to pages outside these routes (/, the team and presenter pages) load from the server.
+    const isOwnPage = (url: URL) => url.origin === window.location.origin && pageFor(url) !== undefined;
 
     if (window.navigation && window.navigation.addEventListener) {
       // Modern Navigation API (Chrome, Edge, etc.)
@@ -33,7 +37,7 @@ export const useRouter = (routes: Routes) => {
 
         const url = new URL(event.destination.url);
 
-        if (event.navigationType === 'reload' || url.origin !== window.location.origin) {
+        if (event.navigationType === 'reload' || !isOwnPage(url)) {
           return;
         }
 
@@ -78,8 +82,8 @@ export const useRouter = (routes: Routes) => {
         try {
           const url = new URL(href, window.location.href);
 
-          // Only intercept same-origin navigation
-          if (url.origin !== window.location.origin) {
+          // Only intercept navigation to this app's pages
+          if (!isOwnPage(url)) {
             return;
           }
 
