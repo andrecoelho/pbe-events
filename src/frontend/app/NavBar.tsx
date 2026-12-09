@@ -263,7 +263,10 @@ export const NavBar = memo(({ pathname }: { pathname: string }) => {
         </a>
         <NavTitle pathname={pathname} />
         <div className='flex-1' />
-        <div className='flex-none'>
+        <div className='flex-none flex items-center gap-1'>
+          <a href='/docs' target='_blank' className='btn btn-ghost btn-sm'>
+            Docs
+          </a>
           <button
             className='btn btn-ghost btn-circle'
             popoverTarget='NavBar__profile-menu'
