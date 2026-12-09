@@ -1,5 +1,6 @@
 import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { encodeTsv } from '@/frontend/app/pages/questions/questionsGrid';
+import { EmptyState } from '@/frontend/components/EmptyState';
 import { Icon } from '@/frontend/components/Icon';
 import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
@@ -47,6 +48,7 @@ export function Teams() {
   const snap = useSnapshot(valt.store);
 
   const languageCount = snap.languages.length;
+  const hasTeams = snap.teams.length > 0;
 
   useEffect(() => {
     return () => {
@@ -58,44 +60,50 @@ export function Teams() {
     <div className='Teams flex-1 relative flex flex-col overflow-auto'>
       <div className='flex-1 min-h-0 flex flex-col p-8 w-full max-w-4xl mx-auto'>
         {snap.initialized && languageCount === 0 && (
-          <div className='flex justify-center pt-24'>
-            <div className='surface text-center px-8 py-6'>
-              <p className='text-base-content/80 text-lg mb-4'>
-                No languages configured for this event. Please add languages before adding teams.
-              </p>
-              <a href={eventUrl(snap.eventId, 'languages')} className='btn btn-primary'>
-                <Icon name='language' className='size-4' />
-                Configure Languages
-              </a>
-            </div>
-          </div>
+          <EmptyState message='No languages configured for this event. Add languages before adding teams.'>
+            <a href={eventUrl(snap.eventId, 'languages')} className='btn btn-primary'>
+              <Icon name='language' className='size-4' />
+              Configure Languages
+            </a>
+          </EmptyState>
+        )}
+
+        {snap.initialized && languageCount > 0 && !hasTeams && (
+          <EmptyState message='No teams yet. Add your first team, or paste a column of team names here.'>
+            <button className='btn btn-primary' onClick={handleAddTeam}>
+              <Icon name='plus' className='size-4' />
+              Add Team
+            </button>
+          </EmptyState>
         )}
 
         {snap.initialized && languageCount > 0 && (
           <>
-            <div className='flex items-stretch gap-4 mb-4'>
-              <p className='surface toolbar-panel flex-1 text-base-content/80'>
-                Paste team names, one per line, to add teams. Click a name or language to change it
-                {snap.numbersLocked ? '.' : ', or a number to move the team.'}
-              </p>
-              <div className='surface toolbar-panel flex-none'>
-                <SaveState state={snap.saveState} />
-                <button className='btn btn-sm' onClick={handleCopyAll} disabled={snap.teams.length === 0}>
-                  <Icon name='document-duplicate' className='size-4' />
-                  Copy all
-                </button>
-                <button className='btn btn-sm' onClick={() => window.print()} disabled={snap.teams.length === 0}>
-                  <Icon name='printer' className='size-4' />
-                  Print codes
-                </button>
-                <button className='btn btn-primary btn-sm' onClick={handleAddTeam}>
-                  <Icon name='plus' className='size-4' />
-                  Add Team
-                </button>
+            {hasTeams && (
+              <div className='flex items-stretch gap-4 mb-4'>
+                <p className='surface toolbar-panel flex-1 text-base-content/80'>
+                  Paste team names, one per line, to add teams. Click a name or language to change it
+                  {snap.numbersLocked ? '.' : ', or a number to move the team.'}
+                </p>
+                <div className='surface toolbar-panel flex-none'>
+                  <SaveState state={snap.saveState} />
+                  <button className='btn btn-sm' onClick={handleCopyAll}>
+                    <Icon name='document-duplicate' className='size-4' />
+                    Copy all
+                  </button>
+                  <button className='btn btn-sm' onClick={() => window.print()}>
+                    <Icon name='printer' className='size-4' />
+                    Print codes
+                  </button>
+                  <button className='btn btn-primary btn-sm' onClick={handleAddTeam}>
+                    <Icon name='plus' className='size-4' />
+                    Add Team
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
-            {snap.numbersLocked && (
+            {hasTeams && snap.numbersLocked && (
               <div role='alert' className='alert alert-warning mb-3'>
                 <Icon name='lock-closed' className='size-5 shrink-0' />
                 <span>
@@ -109,13 +117,8 @@ export function Teams() {
               </div>
             )}
 
+            {/* Also with no teams (it shows nothing then): pasting names adds them. */}
             <TeamsTable valt={valt} />
-
-            {snap.teams.length === 0 && (
-              <p className='surface w-fit mx-auto mt-3 px-6 py-4 text-center text-base-content/80'>
-                No teams yet. Paste a column of team names here, or click Add Team.
-              </p>
-            )}
           </>
         )}
       </div>

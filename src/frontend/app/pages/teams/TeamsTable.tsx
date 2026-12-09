@@ -250,6 +250,11 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
     );
   };
 
+  // No teams: the page shows its empty state instead, while a paste (above) still adds teams.
+  if (snap.teams.length === 0) {
+    return null;
+  }
+
   return (
     <div className='surface min-h-0 overflow-auto'>
       <table

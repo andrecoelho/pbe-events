@@ -2,6 +2,7 @@ import { eventIdFromPath, eventUrl } from '@/eventUrls';
 import { reportFailure } from '@/frontend/utils/api';
 import { alertModal } from '@/frontend/components/AlertModal';
 import { eventImportModal } from '@/frontend/components/EventImportModal';
+import { EmptyState } from '@/frontend/components/EmptyState';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { memo, useMemo, useRef } from 'react';
@@ -32,6 +33,9 @@ export const Questions = memo(() => {
   const snap = useSnapshot(valt.store);
   const frozen = isFrozen(snap.freeze);
   const hasRows = Object.keys(snap.questions).length + Object.keys(snap.slides).length > 0;
+  const hasLanguages = Object.keys(snap.languages).length > 0;
+  // The toolbar goes with the table; the empty page (no languages, or nothing in the table) has its buttons in its panel.
+  const hasTable = hasLanguages && hasRows;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleCopyAll = async () => {
@@ -102,86 +106,90 @@ export const Questions = memo(() => {
     reportFailure(await valt.exportQuestions());
   };
 
+  // Import and the Add buttons: in the toolbar over the table, or in the empty page's panel (`size`: their size).
+  const importButton = (size: string) => (
+    <button className={`btn btn-secondary ${size}`} disabled={frozen} onClick={handleImportClick}>
+      <Icon name='arrow-down-tray' className='size-4' />
+      Import
+    </button>
+  );
+
+  const addButtons = (size: string) =>
+    !frozen && (
+      <>
+        <button
+          className={`btn btn-outline ${size} bg-base-100 border-sky-700 text-sky-800 hover:bg-sky-700 hover:border-sky-700 hover:text-white`}
+          onClick={() => handleAddSlide('slide')}
+        >
+          <Icon name='plus' className='size-4' />
+          Add Slide
+        </button>
+        <button
+          className={`btn btn-outline ${size} bg-base-100 border-amber-700 text-amber-800 hover:bg-amber-700 hover:border-amber-700 hover:text-white`}
+          onClick={() => handleAddSlide('pause')}
+        >
+          <Icon name='pause' className='size-4' />
+          Add Pause Slide
+        </button>
+        <button className={`btn btn-primary ${size}`} onClick={handleAddQuestion}>
+          <Icon name='plus' className='size-4' />
+          Add Question
+        </button>
+      </>
+    );
+
   return (
     <QuestionsValtContext.Provider value={valt}>
       <div className='Questions flex-1 relative flex flex-col overflow-hidden'>
+        <input
+          ref={fileInputRef}
+          type='file'
+          accept='.csv,.tsv,.txt,text/csv,text/tab-separated-values'
+          onChange={handleFileChange}
+          className='hidden'
+        />
         <div className='flex-1 overflow-hidden p-8 flex flex-col'>
-          {snap.initialized && (
+          {hasTable && (
             // The warning and the buttons share a row; the buttons' panel stretches to the warning's height.
             <div className='flex items-stretch gap-4 mb-4'>
               {frozen ? <FrozenBanner eventId={snap.eventId} freeze={snap.freeze} /> : <div className='flex-1' />}
               <div className='surface toolbar-panel flex-none'>
                 <SaveState state={snap.saveState} />
-                <button className='btn btn-sm' onClick={handleCopyAll} disabled={!hasRows}>
+                <button className='btn btn-sm' onClick={handleCopyAll}>
                   <Icon name='document-duplicate' className='size-4' />
                   Copy all
                 </button>
-                <input
-                  ref={fileInputRef}
-                  type='file'
-                  accept='.csv,.tsv,.txt,text/csv,text/tab-separated-values'
-                  onChange={handleFileChange}
-                  className='hidden'
-                />
-                <button className='btn btn-secondary btn-sm' disabled={frozen} onClick={handleImportClick}>
-                  <Icon name='arrow-down-tray' className='size-4' />
-                  Import
-                </button>
-                <button className='btn btn-accent btn-sm' onClick={handleExport} disabled={!hasRows}>
+                {importButton('btn-sm')}
+                <button className='btn btn-accent btn-sm' onClick={handleExport}>
                   <Icon name='arrow-up-tray' className='size-4' />
                   Export
                 </button>
-                {!frozen && (
-                  <>
-                    <button
-                      className='btn btn-outline btn-sm bg-base-100 border-sky-700 text-sky-800 hover:bg-sky-700 hover:border-sky-700 hover:text-white'
-                      onClick={() => handleAddSlide('slide')}
-                    >
-                      <Icon name='plus' className='size-4' />
-                      Add Slide
-                    </button>
-                    <button
-                      className='btn btn-outline btn-sm bg-base-100 border-amber-700 text-amber-800 hover:bg-amber-700 hover:border-amber-700 hover:text-white'
-                      onClick={() => handleAddSlide('pause')}
-                    >
-                      <Icon name='pause' className='size-4' />
-                      Add Pause Slide
-                    </button>
-                    <button
-                      className='btn btn-primary btn-sm'
-                      onClick={handleAddQuestion}
-                      disabled={Object.keys(snap.languages).length === 0}
-                    >
-                      <Icon name='plus' className='size-4' />
-                      Add Question
-                    </button>
-                  </>
-                )}
+                {addButtons('btn-sm')}
               </div>
             </div>
           )}
 
-          {valt.store.initialized && Object.keys(snap.languages).length === 0 && (
-            <div className='flex justify-center pt-24'>
-              <div className='surface text-center px-8 py-6'>
-                <p className='text-base-content/80 text-lg mb-4'>
-                  No languages configured for this event. Please add languages before creating questions.
-                </p>
-                <a href={eventUrl(snap.eventId, 'languages')} className='btn btn-primary'>
-                  <Icon name='language' className='size-4' />
-                  Configure Languages
-                </a>
-              </div>
-            </div>
+          {/* Nothing yet (no table): no toolbar, just what starts the page. */}
+          {snap.initialized && !hasLanguages && (
+            <EmptyState message='No languages configured for this event. Add languages before creating questions, or import an event file that has them.'>
+              <a href={eventUrl(snap.eventId, 'languages')} className='btn btn-primary'>
+                <Icon name='language' className='size-4' />
+                Configure Languages
+              </a>
+              {importButton('')}
+            </EmptyState>
           )}
 
-          {Object.keys(snap.languages).length > 0 && !hasRows && (
-            <div className='surface w-fit mx-auto mt-3 px-6 py-4 text-center text-base-content/80'>
-              <p>No questions yet.{!frozen && ' Add your first question to get started.'}</p>
-            </div>
+          {snap.initialized && hasLanguages && !hasRows && (
+            <EmptyState
+              message={`No questions yet.${frozen ? '' : ' Add your first question or slide, or import an event file.'}`}
+            >
+              {addButtons('')}
+              {importButton('')}
+            </EmptyState>
           )}
 
-          {Object.keys(snap.languages).length > 0 && hasRows && <QuestionsTable />}
+          {hasTable && <QuestionsTable />}
         </div>
       </div>
     </QuestionsValtContext.Provider>
