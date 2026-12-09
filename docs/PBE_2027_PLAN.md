@@ -175,7 +175,7 @@ Replanned Nov 30 (details in the issues). In order:
 - [ ] #17 Keyboard shortcuts with a `?` overlay.
 - [ ] #8 Language-code colors in the grade table.
 
-Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Phase 3), #102, #105 (Phase 5), #116, #103, #104 (Phase 6); then Phase 7 (#73, #74, #75, #76, #18, #77, #20, #22) and Phase 8 (#81, #82, #83, #84, #85, #80, #79); last, #109 (flaky grading tests), #111 (projecting results) and #112 (Phase 5). The PBE 2027 project board is sorted the same way.
+Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Phase 3), #102, #105 (Phase 5), #116, #103, #104 (Phase 6); then Phase 7 (#73, #74, #75, #76, #18, #77, #20, #22) and Phase 8 (#80, #79, #85, #81, #83, #82, #84); last, #109 (flaky grading tests), #111 (projecting results) and #112 (Phase 5). The PBE 2027 project board is sorted the same way.
 
 ## Phase 5 — Questions & data entry
 
@@ -242,13 +242,15 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 
 ## Phase 8 — Landing page, docs & in-app help
 
-- [ ] Landing page at `/`.
-- [ ] Docs at `/docs`: how to run an event, a page per feature (what/why/how), and a reference.
-- [ ] Docs that work with AI tools: the full event file format page (#91) plus `llms.txt`, so any AI assistant can produce importable files. Recommend CSV for AI output, since models often turn tabs into spaces.
-- [ ] In-app `?` help, empty states that teach, a Help link.
-- [ ] Playwright-generated screenshots.
-- [ ] Move the app to `/app`, with redirects.
-- [ ] Set up Astro + Starlight in `site/` for the landing page and docs. The Railway build runs `astro build`, and Bun serves the static output at `/` and `/docs`. Docs are Markdown, and in-app "Learn more" links point at their headings.
+In order (reordered Dec 8: the site and URLs first, then content):
+
+- [ ] #80 Move the app to `/app`, with redirects; `/` redirects to `/app` until the landing page exists.
+- [ ] #79 Set up Astro + Starlight in `site/` for the landing page and docs. The Railway build runs `astro build`, and Bun serves the static output at `/` and `/docs`. Docs are Markdown, and in-app "Learn more" links point at their headings.
+- [ ] #85 Playwright-generated screenshots, starting with the landing page hero.
+- [ ] #81 Landing page at `/`.
+- [ ] #83 Docs that work with AI tools: the full event file format page (#91) plus `llms.txt`, so any AI assistant can produce importable files. Recommend CSV for AI output, since models often turn tabs into spaces.
+- [ ] #82 Docs at `/docs`: how to run an event, a page per feature (what/why/how), and a reference (linking to #83's format page).
+- [ ] #84 In-app help, kept light: a Help link and a few `?` icons with "Learn more" links to the docs.
 
 ## Parked for later
 
