@@ -32,7 +32,8 @@ export interface AutoGrade {
   accentsDiffer: boolean;
 }
 
-// `key` is the answer for the team's language: "true"/"false" for TF, the '|'-separated parts for FB.
+// `key` is the answer for the team's language: "true"/"false" for TF, the parts for FB (src/fillInTheBlank.ts;
+// a FB question's points are its number of blanks).
 // `answer` is the team's, as saved: "true"/"false" for TF, parts joined with ' | ' ('__' for an empty blank) for FB.
 export function autoGrade(type: QuestionType, key: string, answer: string, maxPoints: number): AutoGrade {
   if (type === 'TF') {
@@ -41,7 +42,7 @@ export function autoGrade(type: QuestionType, key: string, answer: string, maxPo
 
   if (type === 'FB') {
     const given = answer.split(PART_SEPARATOR).map((part) => (part.trim() === '__' ? '' : part));
-    const results = answerParts(key).map((expected, i) => compareAnswer(given[i] ?? '', expected));
+    const results = answerParts(key, maxPoints).map((expected, i) => compareAnswer(given[i] ?? '', expected));
     const correct = results.filter((result) => result !== 'no').length;
 
     // 1 point per blank (#63); never more than the question is worth.

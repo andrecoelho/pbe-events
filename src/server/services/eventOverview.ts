@@ -43,8 +43,9 @@ export async function getEventCountsFor(eventIds: string[]): Promise<Map<string,
               AND NOT EXISTS (SELECT 1 FROM translations t WHERE t.question_id = q.id AND t.language_id = l.id)
           )
       ) AS questions_missing_translations,
-      -- The rules in src/fillInTheBlank.ts: each translation has blanks (2+ underscores) and one '|'-separated
-      -- answer part per blank, and every language has the same number of blanks.
+      -- The rules in src/fillInTheBlank.ts: each translation has blanks (2+ underscores) and one answer part per
+      -- blank (split on '|' if it has one, else on commas; one blank, one part), and every language has the same
+      -- number of blanks.
       (
         SELECT count(*)::int FROM (
           SELECT q.id
@@ -55,7 +56,12 @@ export async function getEventCountsFor(eventIds: string[]): Promise<Map<string,
           HAVING bool_or(
               regexp_count(t.prompt, '_{2,}') = 0
               OR regexp_count(t.prompt, '_{2,}')
-                <> CASE WHEN trim(t.answer) = '' THEN 0 ELSE cardinality(string_to_array(t.answer, '|')) END
+                <> CASE
+                  WHEN trim(t.answer) = '' THEN 0
+                  WHEN position('|' IN t.answer) > 0 THEN cardinality(string_to_array(t.answer, '|'))
+                  WHEN regexp_count(t.prompt, '_{2,}') <= 1 THEN 1
+                  ELSE cardinality(string_to_array(t.answer, ','))
+                END
             )
             OR count(DISTINCT regexp_count(t.prompt, '_{2,}')) > 1
         ) problems

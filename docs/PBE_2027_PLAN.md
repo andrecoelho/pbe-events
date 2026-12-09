@@ -191,7 +191,7 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 `answers.auto_points_awarded` is read but never written.
 
 - [ ] TF answer stored once on the question (removes #9).
-- [ ] FB answer parts checked against the blanks, live in the editor and on import (#14); every translation has the same number of blanks. Parts stay separated by `|` (already replaced commas), not a JSON array, which would only add a migration (decided Nov 28).
+- [ ] FB answer parts checked against the blanks, live in the editor and on import (#14); every translation has the same number of blanks. Parts are separated by commas, as organizers write them (Dec 9, reversing the Nov 28 switch to `|`); a key with `|` still splits on it, for older keys and a part with a comma, and a one-blank answer is one part. Not a JSON array, which would only add a migration.
 - [ ] FB is always 1 point per blank: the points field is hidden (shows "4 blanks · 4 points"), a migration sets existing FB questions to their blank count, and YAML import ignores `maxPoints` for FB (warns on mismatch). All 8 FB questions in the 2025 set already follow this.
 - [ ] **Automatic grading** into `auto_points_awarded`:
   - TF: exact match = full points, otherwise 0.

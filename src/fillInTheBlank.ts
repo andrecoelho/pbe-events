@@ -1,20 +1,30 @@
 // Fill in the blank (FB) questions (#14): a blank is 2 or more underscores in the prompt, and the answer has one
-// part per blank, separated by '|' (stored as 'Shadrach | Meshach | Abednego'). Every language has the same
-// number of blanks. Shared by the event file import, the questions page and the team screen; the event home page's
+// part per blank, separated by commas ('defile, meat'), the way people write them. A key with a '|' splits on '|'
+// instead: older keys, and a part that itself has a comma ('Shadrach, Meshach and Abednego | Babylon'). With one
+// blank the whole answer is its one part. Every language has the same number of blanks. Shared by the event file import, the questions page and the team screen; the event home page's
 // count (services/eventOverview.ts) does the same in SQL.
 
 // 2 or more underscores. Global: use it with match() or split(), not test().
 export const BLANK = /_{2,}/g;
 
+// How a team's answer joins its parts, as saved (not the key's separator).
 export const PART_SEPARATOR = ' | ';
 
 export function countBlanks(prompt: string) {
   return prompt.match(BLANK)?.length ?? 0;
 }
 
-// The answer's parts, trimmed; none for an empty answer.
-export function answerParts(answer: string) {
-  return answer.trim() === '' ? [] : answer.split('|').map((part) => part.trim());
+// The answer key's parts for a prompt with `blanks` blanks, trimmed; none for an empty answer.
+export function answerParts(answer: string, blanks: number) {
+  if (answer.trim() === '') {
+    return [];
+  }
+
+  if (answer.includes('|')) {
+    return answer.split('|').map((part) => part.trim());
+  }
+
+  return blanks <= 1 ? [answer.trim()] : answer.split(',').map((part) => part.trim());
 }
 
 // A Fill in the blank question is worth 1 point per blank (#63). The server sets its points from the prompts;
@@ -33,10 +43,10 @@ export function translationProblem(prompt: string, answer: string): string | nul
     return 'The prompt has no blanks: mark each one with 2 or more underscores (____).';
   }
 
-  const parts = answerParts(answer).length;
+  const parts = answerParts(answer, blanks).length;
 
   if (parts !== blanks) {
-    return `${count(blanks, 'blank')} but ${count(parts, 'answer part')}: give one part per blank, separated by |.`;
+    return `${count(blanks, 'blank')} but ${count(parts, 'answer part')}: give one part per blank, separated by commas.`;
   }
 
   return null;

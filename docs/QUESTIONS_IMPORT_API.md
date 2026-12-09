@@ -42,8 +42,8 @@ Daniel 1–6",,
 2,True/False,1,10,True,es,Daniel fue llevado a Babilonia.,,
 S2,Pause,,10:00,,,"Break / Descanso",,
 S3,Slide,,,,,"Get ready / Prepárense",,
-3,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,defile | meat,
-3,Fill in the blank,2,30,,es,Daniel propuso no ___ con la ___ del rey.,contaminarse | comida,
+3,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,"defile, meat",
+3,Fill in the blank,2,30,,es,Daniel propuso no ___ con la ___ del rey.,"contaminarse, comida",
 
 [Permissions]
 Email,Role
@@ -71,11 +71,11 @@ A language's **Color** (#8) is `#rrggbb` (or `#rgb`), the color its code has on 
 - `Type` is `Points` (`P`; the old `PG` and `PS` read as Points), `True/False` (`TF`) or `Fill in the blank` (`FB`).
 - `Points` and `Seconds` are positive numbers.
 
-| Type              | Answer                                                         | True/False                                    | Points                                                          |
-| ----------------- | -------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------- |
-| Points            | Each language's answer, required. Judges grade it.             | Empty                                         | Required                                                        |
-| True/False        | Empty                                                          | `True` or `False`, the same in every language | Required                                                        |
-| Fill in the blank | One part per blank, separated by `\|` (`beginning \| heavens`) | Empty                                         | Ignored: 1 point per blank (a different number gives a warning) |
+| Type              | Answer                                                                                                 | True/False                                    | Points                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------- | --------------------------------------------------------------- |
+| Points            | Each language's answer, required. Judges grade it.                                                     | Empty                                         | Required                                                        |
+| True/False        | Empty                                                                                                  | `True` or `False`, the same in every language | Required                                                        |
+| Fill in the blank | One part per blank, separated by commas (`"beginning, heavens"`; `\|` instead when a part has a comma) | Empty                                         | Ignored: 1 point per blank (a different number gives a warning) |
 
 - A **blank** is 2 or more underscores in the prompt. Every language has the same number of blanks.
 - `Clarification` is optional for every type: grading notes for judges.

@@ -44,8 +44,8 @@ Consider the year when Japan formally surrendered.",1945,
 Considera el año en que Japón se rindió formalmente.",1945,
 6,True/False,5,10,False,en,Python is a compiled programming language.,,Python is an interpreted language
 6,True/False,5,10,False,es,Python es un lenguaje de programación compilado.,,Python es un lenguaje interpretado
-7,Fill in the blank,2,25,,en,Plants turn _____ into energy through a process called _____.,sunlight | photosynthesis,
-7,Fill in the blank,2,25,,es,Las plantas convierten la _____ en energía mediante un proceso llamado _____.,luz solar | fotosíntesis,
+7,Fill in the blank,2,25,,en,Plants turn _____ into energy through a process called _____.,"sunlight, photosynthesis",
+7,Fill in the blank,2,25,,es,Las plantas convierten la _____ en energía mediante un proceso llamado _____.,"luz solar, fotosíntesis",
 
 [Permissions]
 Email,Role

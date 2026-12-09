@@ -27,16 +27,20 @@ Teams tap **True** or **False**. The correct answer belongs to the question, not
 
 ## Fill in the blank
 
-Mark each blank in the prompt with two or more underscores. The answer has one part for each blank, separated by `|`:
+Mark each blank in the prompt with two or more underscores. The answer has one part for each blank, separated by commas (`defile, meat`). In the event file, put quotes around an answer with commas, as spreadsheets do:
 
 ```csv
 [Questions]
 #,Type,Points,Seconds,True/False,Language,Prompt,Answer,Clarification
-3,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,defile | meat,
-3,Fill in the blank,2,30,,es,"Daniel propuso no ___ con la ___ del rey.",contaminarse | comida,
+3,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,"defile, meat",
+3,Fill in the blank,2,30,,es,"Daniel propuso no ___ con la ___ del rey.","contaminarse, comida",
 ```
 
 A fill in the blank question is always worth 1 point for each blank, so the question above is worth 2 points. Run PBE sets the points itself.
+
+:::tip[An answer with a comma in it]
+With a single blank, the whole answer is that blank's, commas and all (`Shadrach, Meshach and Abednego`). When one of several blanks needs a comma, separate the parts with `|` instead: `Shadrach, Meshach and Abednego | Babylon`.
+:::
 
 :::caution[Every language needs the same blanks]
 If the English prompt has two blanks, the Spanish one must have two as well. The questions page and the event file import both point out a translation that doesn't match.

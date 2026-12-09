@@ -106,11 +106,13 @@ describe.skipIf(!hasLocalDatabase)('getEventCounts', () => {
     };
 
     await fb(1, { [en]: ['__ and __', 'a | b'], [es]: ['__ y __', 'a|b'] }); // fine
-    await fb(2, { [en]: ['__, __ and __', 'Own, one, well-being'], [es]: ['__, __ y __', 'a | b | c'] }); // parts
+    await fb(2, { [en]: ['__, __ and __', 'Own, well-being'], [es]: ['__, __ y __', 'a | b | c'] }); // parts
     await fb(3, { [en]: ['__ and __', 'a | b'], [es]: ['__', 'a'] }); // languages differ
     await fb(4, { [en]: ['No blanks', 'a'] }); // no blanks
     await fb(5, { [en]: ['__', 'a'], [es]: ['', ''] }); // Spanish not written yet: not a blank problem
     await addQuestion(eventId, 6, [en, es]); // Points questions are never counted
+    await fb(7, { [en]: ['__, __ and __', 'Own, one, well-being'], [es]: ['__, __ y __', 'a, b | c | d'] }); // fine
+    await fb(8, { [en]: ['__ in the furnace', 'Shadrach, Meshach and Abednego'] }); // fine: one blank, one part
 
     const { counts } = await getEventCounts(eventId);
 

@@ -68,8 +68,8 @@ S2,Pause,,10:00,,,"Break / Descanso
 
 We'll be back in ten minutes.",,
 S3,Slide,,,,,Get ready / Prepárense,,
-4,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,defile | meat,
-4,Fill in the blank,2,30,,es,Daniel propuso no ___ con la ___ del rey.,contaminarse | comida,
+4,Fill in the blank,2,30,,en,Daniel purposed not to ___ himself with the king's ___.,"defile, meat",
+4,Fill in the blank,2,30,,es,Daniel propuso no ___ con la ___ del rey.,"contaminarse, comida",
 
 [Permissions]
 Email,Role

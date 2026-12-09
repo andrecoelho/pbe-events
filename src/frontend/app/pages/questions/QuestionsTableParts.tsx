@@ -61,8 +61,8 @@ export const QuestionsTableColumns = ({ help = false }: { help?: boolean }) => (
           Prompt
           {help && (
             <HelpTip label='Fill in the blank' href='/docs/question-types#fill-in-the-blank'>
-              Mark each blank with two or more underscores (<code>___</code>) and give one answer part per blank,
-              separated by <code>|</code>. Every language needs the same number of blanks.
+              Mark each blank with two or more underscores (<code>___</code>) and give one answer per blank, separated
+              by commas. Every language needs the same number of blanks.
             </HelpTip>
           )}
         </th>

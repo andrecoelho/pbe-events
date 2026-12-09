@@ -456,7 +456,7 @@ export const QuestionsTable = memo(() => {
       column === 'answer' && question.type === 'TF'
         ? 'Clarification'
         : column === 'answer' && question.type === 'FB'
-          ? 'part | part'
+          ? 'part, part'
           : PLACEHOLDERS[column];
 
     // Fill in the blank checks (#14), as in the editor.

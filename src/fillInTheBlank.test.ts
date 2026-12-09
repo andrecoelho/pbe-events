@@ -16,16 +16,29 @@ describe('countBlanks', () => {
 });
 
 describe('answerParts', () => {
-  test('splits on | with or without spaces, and keeps commas inside a part', () => {
-    expect(answerParts('Shadrach | Meshach|Abednego')).toEqual(['Shadrach', 'Meshach', 'Abednego']);
-    expect(answerParts('Lord’s Supper, hungry, drunk')).toEqual(['Lord’s Supper, hungry, drunk']);
-    expect(answerParts('  ')).toEqual([]);
+  test('splits on commas, with or without spaces', () => {
+    expect(answerParts('Lord’s Supper, hungry,drunk', 3)).toEqual(['Lord’s Supper', 'hungry', 'drunk']);
+    expect(answerParts('  ', 3)).toEqual([]);
+  });
+
+  test('with one blank, the whole answer is its part, commas and all', () => {
+    expect(answerParts('Shadrach, Meshach and Abednego', 1)).toEqual(['Shadrach, Meshach and Abednego']);
+  });
+
+  test('a key with | splits on it instead, so a part can hold a comma', () => {
+    expect(answerParts('Shadrach | Meshach|Abednego', 3)).toEqual(['Shadrach', 'Meshach', 'Abednego']);
+    expect(answerParts('Shadrach, Meshach and Abednego | Babylon', 2)).toEqual([
+      'Shadrach, Meshach and Abednego',
+      'Babylon'
+    ]);
   });
 });
 
 describe('translationProblem', () => {
   test('accepts one part per blank', () => {
+    expect(translationProblem('____ and ____', 'a, b')).toBeNull();
     expect(translationProblem('____ and ____', 'a | b')).toBeNull();
+    expect(translationProblem('____ were thrown in', 'Shadrach, Meshach and Abednego')).toBeNull();
   });
 
   test('reports a prompt with no blanks', () => {
@@ -33,10 +46,12 @@ describe('translationProblem', () => {
   });
 
   test('reports a part count that differs from the blank count', () => {
-    expect(translationProblem('____, ____ and ____', 'Own, one, well-being')).toBe(
-      '3 blanks but 1 answer part: give one part per blank, separated by |.'
+    expect(translationProblem('____, ____ and ____', 'Own, well-being')).toBe(
+      '3 blanks but 2 answer parts: give one part per blank, separated by commas.'
     );
-    expect(translationProblem('____', '')).toBe('1 blank but 0 answer parts: give one part per blank, separated by |.');
+    expect(translationProblem('____', '')).toBe(
+      '1 blank but 0 answer parts: give one part per blank, separated by commas.'
+    );
   });
 });
 

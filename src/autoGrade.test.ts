@@ -35,6 +35,11 @@ describe('autoGrade', () => {
     expect(autoGrade('FB', 'Sadrac | Mesac | Abed-nego', 'Sadrac | Mesac', 3).points).toBe(2);
   });
 
+  test('Fill in the blank keys separate their parts with commas; one blank keeps its commas', () => {
+    expect(autoGrade('FB', 'Shadrach, Meshach, Abednego', 'Shadrach | Meshach | Abednego', 3).points).toBe(3);
+    expect(autoGrade('FB', 'Shadrach, Meshach and Abednego', 'shadrach, meshach and abednego', 1).points).toBe(1);
+  });
+
   test('Fill in the blank flags a blank that only matched without accents', () => {
     expect(autoGrade('FB', 'Daniel | Ananías', 'Daniel | Ananias', 2)).toEqual({ points: 2, accentsDiffer: true });
   });

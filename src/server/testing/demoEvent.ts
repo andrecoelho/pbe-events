@@ -30,7 +30,7 @@ export type DemoQuestion = {
   es: Translation;
 };
 
-// One of each question type. FB is one point per blank; blanks are 2+ underscores, answers joined with ' | '.
+// One of each question type. FB is one point per blank; blanks are 2+ underscores, answers separated by commas.
 export const DEMO_QUESTIONS: DemoQuestion[] = [
   {
     type: 'P',
@@ -73,11 +73,11 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     seconds: 40,
     en: {
       prompt: 'Daniel’s three friends were renamed ____, ____ and ____.',
-      answer: 'Shadrach | Meshach | Abednego'
+      answer: 'Shadrach, Meshach, Abednego'
     },
     es: {
       prompt: 'A los tres amigos de Daniel les pusieron por nombre ____, ____ y ____.',
-      answer: 'Sadrac | Mesac | Abed-nego'
+      answer: 'Sadrac, Mesac, Abed-nego'
     }
   },
   {
