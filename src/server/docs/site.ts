@@ -3,11 +3,12 @@
 // so an edited page shows on reload.
 import { docsNav } from '../../../site/nav';
 import { escapeHtml, renderDoc, type RenderedDoc } from '@/server/docs/markdown';
+import { appUrl } from '@/server/email';
 import { basename, join } from 'node:path';
 
 const DOCS_DIR = join(import.meta.dir, '../../../site/docs');
 
-interface DocPage extends RenderedDoc {
+export interface DocPage extends RenderedDoc {
   slug: string;
   path: string;
   section: string;
@@ -16,7 +17,7 @@ interface DocPage extends RenderedDoc {
 
 const pageUrl = (slug: string) => (slug === 'index' ? '/docs' : `/docs/${slug}`);
 
-async function loadPages() {
+export async function loadPages() {
   const pages: DocPage[] = [];
 
   for (const section of docsNav) {
@@ -90,6 +91,29 @@ function fill(layout: string, pages: DocPage[], page: DocPage) {
   return layout.replace(/\{\{(\w+)\}\}/g, (match, key: string) => values[key] ?? match);
 }
 
+// /llms.txt (#83, llmstxt.org): what Run PBE is and a link to each docs page as Markdown, so an AI assistant given the
+// site can find the event file format and write files organizers can import.
+export function llmsTxt(pages: DocPage[], origin: string) {
+  const sections = docsNav.map((section) => {
+    const links = pages
+      .filter((page) => page.section === section.label)
+      .map((page) => `- [${page.label}](${origin}/docs/${page.slug}.md): ${page.description}`);
+
+    return `## ${section.label}\n\n${links.join('\n')}`;
+  });
+
+  return (
+    [
+      '# Run PBE',
+      '> Run PBE runs Pathfinder Bible Experience quiz events: organizers write questions in several languages, a ' +
+        'presenter screen shows them, teams answer from their own devices, and judges grade.',
+      `To write questions or a whole event for an organizer, write an event file as described in [The event file](${origin}/docs/event-file.md). ` +
+        'Write it as CSV, not TSV (tabs are easily lost), and reply with only the file so it can be saved and imported.',
+      ...sections
+    ].join('\n\n') + '\n'
+  );
+}
+
 export function createDocsRoutes(fetchLayout: () => Promise<string>, isDevelopment: boolean) {
   let cached: Promise<{ layout: string; pages: DocPage[] }> | undefined;
 
@@ -124,6 +148,12 @@ export function createDocsRoutes(fetchLayout: () => Promise<string>, isDevelopme
   };
 
   return {
+    '/llms.txt': {
+      GET: async (req: Request) =>
+        new Response(llmsTxt((await load()).pages, appUrl(req)), {
+          headers: { 'content-type': 'text/plain; charset=utf-8' }
+        })
+    },
     '/docs': { GET: () => servePage('index') },
     '/docs/:slug': { GET: (req: Bun.BunRequest<'/docs/:slug'>) => servePage(req.params.slug) },
     '/docs/images/:file': {

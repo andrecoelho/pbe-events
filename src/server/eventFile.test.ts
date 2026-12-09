@@ -51,6 +51,21 @@ describe('parseEventFile', () => {
     ]);
   });
 
+  // The docs page's examples (#83) are what organizers and AI assistants copy, so each must import as written.
+  test('accepts every example file on the event file docs page', async () => {
+    const page = await Bun.file(`${import.meta.dir}/../../site/docs/event-file.md`).text();
+    const examples = [...page.matchAll(/```csv\n([\s\S]*?)```/g)].map((match) => match[1]!);
+
+    expect(examples.length).toBe(2);
+
+    for (const example of examples) {
+      const { file, warnings } = parseEventFile(example);
+
+      expect(warnings).toEqual([]);
+      expect(() => checkQuestionLanguages(file.questions!, ['en', 'es'], ['en', 'es'])).not.toThrow();
+    }
+  });
+
   test('reads every section, in CSV and in TSV', () => {
     const data: EventFileData = {
       event: { name: 'Regional, 2027' },

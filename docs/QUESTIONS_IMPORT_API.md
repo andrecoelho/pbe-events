@@ -2,6 +2,8 @@
 
 One CSV or TSV file can hold a whole event: its name, languages, teams, questions with the slides among them, and permissions. It is the same layout the questions table copies and pastes, so it opens in any spreadsheet, and an AI assistant can write one. [`event-example.csv`](event-example.csv) is a complete example.
 
+The organizers' version of this page, with examples an AI assistant can follow, is the docs page [`site/docs/event-file.md`](../site/docs/event-file.md) (`/docs/event-file`, #83); `/llms.txt` points AI assistants to it. Its CSV examples are imported by a test, so they must stay valid files.
+
 Join codes, device tokens, answers, runs and results are never in the file, so sharing it never lets anyone join as a team. The Permissions section does hold people's email addresses.
 
 ## Format

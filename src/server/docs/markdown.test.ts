@@ -1,5 +1,6 @@
 import { docsNav } from '../../../site/nav';
 import { createSlugger, parseFrontMatter, renderDoc } from '@/server/docs/markdown';
+import { llmsTxt, loadPages } from '@/server/docs/site';
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 
@@ -94,6 +95,21 @@ test('every page in the sidebar exists and has a title and description', async (
 
       expect(doc.title, slug).not.toBe('');
       expect(doc.description, slug).not.toBe('');
+    }
+  }
+});
+
+test('llms.txt links every docs page as Markdown, and the event file page first in its instructions (#83)', async () => {
+  const text = llmsTxt(await loadPages(), 'https://example.com');
+
+  expect(text.startsWith('# Run PBE\n\n> ')).toBe(true);
+  expect(text).toContain('[The event file](https://example.com/docs/event-file.md)');
+
+  for (const section of docsNav) {
+    expect(text).toContain(`## ${section.label}\n`);
+
+    for (const entry of section.pages) {
+      expect(text).toContain(`(https://example.com/docs/${typeof entry === 'string' ? entry : entry.slug}.md): `);
     }
   }
 });
