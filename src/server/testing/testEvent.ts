@@ -2,12 +2,13 @@
 // judge, each a new user. Every id is new, so tests don't share data and can run on a database in use (your local
 // one) or an empty one (CI). Run as a script it prints the event as JSON, for the browser tests (Playwright runs
 // in Node, which has no `bun` module): `bun src/server/testing/testEvent.ts [--seconds 3] [--grace 0]
-// [--settings '{"autoLock":false}']`, and `--delete <event id>` deletes one.
+// [--settings '{"autoLock":false}'] [--showcase]`, and `--delete <event id>` deletes one.
 //
 // Local test values only: every test user's password is TEST_PASSWORD.
 import type { RunSettingsUpdate } from '@/runSettings';
 import { insertDemoEvent, DEMO_SLIDES, DEMO_TEAMS } from '@/server/testing/demoEvent';
 import { isLocalDatabase } from '@/server/testing/localDatabase';
+import { SHOWCASE_OPENING_SLIDES } from '@/server/testing/showcaseEvent';
 import { sql } from 'bun';
 
 export const TEST_PASSWORD = 'test-password';
@@ -43,6 +44,9 @@ export type TestEventOptions = {
   // A pause slide (#25) before this question number, counting down `pauseSeconds` (default 300; 0: none).
   pauseBefore?: number;
   pauseSeconds?: number;
+  // The showcase event's 30 questions and slides instead of the demo's (showcaseEvent.ts), for the landing page's
+  // screenshot. questionIds and slideIds then list the first five questions and the opening slides.
+  showcase?: boolean;
 };
 
 let passwordHash: Promise<string> | undefined;
@@ -83,6 +87,7 @@ export async function createTestEvent(options: TestEventOptions = {}): Promise<T
       seconds: options.seconds,
       pauseBefore: options.pauseBefore,
       pauseSeconds: options.pauseSeconds,
+      showcase: options.showcase,
       settings: { ...options.settings, gracePeriod: options.gracePeriod ?? options.settings?.gracePeriod ?? 0 }
     });
 
@@ -106,7 +111,7 @@ export async function createTestEvent(options: TestEventOptions = {}): Promise<T
       return { id, number: team.number, name: team.name, languageCode: team.language, joinCode: joinCode(id) };
     }),
     questionIds: [1, 2, 3, 4, 5].map((n) => `${prefix}-question-${n}`),
-    slideIds: DEMO_SLIDES.map((_, i) => `${prefix}-slide-${i + 1}`),
+    slideIds: (options.showcase ? SHOWCASE_OPENING_SLIDES : DEMO_SLIDES).map((_, i) => `${prefix}-slide-${i + 1}`),
     pauseSlideId: options.pauseBefore === undefined ? null : `${prefix}-pause`,
     readySlideId: options.pauseBefore === undefined ? null : `${prefix}-ready`
   };
@@ -145,6 +150,7 @@ if (import.meta.main) {
           gracePeriod: number('--grace'),
           pauseBefore: number('--pause-before'),
           pauseSeconds: number('--pause-seconds'),
+          showcase: process.argv.includes('--showcase'),
           settings: arg('--settings') === undefined ? undefined : JSON.parse(arg('--settings')!)
         })
       )

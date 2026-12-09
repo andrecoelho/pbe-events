@@ -1,10 +1,12 @@
 import { api } from '@/frontend/utils/api';
 import { useState, type FormEvent } from 'react';
-import { modal } from '../components/Modal';
+import { AuthLayout } from './AuthLayout';
+import { linkTo } from './loginRouter';
 
-// Emails a link to choose a new password (#20). The answer is the same whether or not the email has an account.
-export function ForgotPasswordModal({ email: initialEmail = '' }: { email?: string }) {
-  const [email, setEmail] = useState(initialEmail);
+// /forgot-password: emails a link to choose a new password (#20). The answer is the same whether or not the email has
+// an account. Starts from the email typed in the sign-in form, if any.
+export function ForgotPassword() {
+  const [email, setEmail] = useState<string>(history.state?.email ?? '');
   const [sentTo, setSentTo] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -28,8 +30,7 @@ export function ForgotPasswordModal({ email: initialEmail = '' }: { email?: stri
   };
 
   return (
-    <div className='modal-box max-w-md'>
-      <h3 className='font-bold text-lg mb-4'>Forgot your password?</h3>
+    <AuthLayout title='Forgot your password?'>
       {sentTo ? (
         <div className='flex flex-col gap-3'>
           <p>
@@ -37,14 +38,12 @@ export function ForgotPasswordModal({ email: initialEmail = '' }: { email?: stri
             works for 1 hour.
           </p>
           <p>Nothing after a few minutes? Check your spam folder and that the email is the one you signed up with.</p>
-          <div className='modal-action'>
-            <button type='button' className='btn btn-primary' onClick={() => modal.close()}>
-              OK
-            </button>
-          </div>
+          <a className='btn btn-primary mt-2' {...linkTo('/app')}>
+            Back to sign in
+          </a>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className='flex flex-col gap-3'>
+        <form onSubmit={handleSubmit} className='flex flex-col gap-4'>
           <p>Enter the email you signed up with, and we’ll send you a link to choose a new password.</p>
           <label className='floating-label'>
             <span>Email</span>
@@ -67,18 +66,16 @@ export function ForgotPasswordModal({ email: initialEmail = '' }: { email?: stri
               {error}
             </div>
           )}
-          <div className='modal-action'>
-            <button type='button' className='btn' onClick={() => modal.close()} disabled={sending}>
-              Cancel
-            </button>
-            <button type='submit' className='btn btn-primary' disabled={sending}>
-              {sending ? <span className='loading loading-spinner loading-sm' /> : 'Send link'}
-            </button>
-          </div>
+          <button type='submit' className='btn btn-primary' disabled={sending}>
+            {sending ? <span className='loading loading-spinner loading-sm' /> : 'Send link'}
+          </button>
+          <a className='link link-hover text-sm self-center' {...linkTo('/app')}>
+            Back to sign in
+          </a>
         </form>
       )}
-    </div>
+    </AuthLayout>
   );
 }
 
-ForgotPasswordModal.displayName = 'ForgotPasswordModal';
+ForgotPassword.displayName = 'ForgotPassword';

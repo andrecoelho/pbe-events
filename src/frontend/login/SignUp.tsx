@@ -1,13 +1,14 @@
 import { api } from '@/frontend/utils/api';
 import { useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { modal } from '../components/Modal';
+import { AuthLayout } from './AuthLayout';
+import { linkTo } from './loginRouter';
 import { PasswordInput } from '../components/PasswordInput';
 import { suggestEmail } from './emailTypo';
 
-// Signing up: the form, then the code emailed to confirm the address (#20). The account is created, and signed in
+// /signup: the form, then the code emailed to confirm the address (#20). The account is created, and signed in
 // (#73), only once the code is right.
-export function CreateAccountModal() {
+export function SignUp() {
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -214,7 +215,7 @@ export function CreateAccountModal() {
 
       if (result.ok) {
         // Signup signed the new account in (#73).
-        location.reload();
+        location.assign('/app');
         return;
       } else if (result.error.toLowerCase().includes('code')) {
         setCodeError(result.error);
@@ -237,9 +238,7 @@ export function CreateAccountModal() {
 
   if (step === 'code') {
     return (
-      <div className='modal-box max-w-md'>
-        <h3 className='font-bold text-lg mb-4'>Confirm your email</h3>
-
+      <AuthLayout title='Confirm your email' wide>
         <form onSubmit={handleCreate} className='flex flex-col gap-4'>
           <p>
             We emailed a 6-digit code to <strong>{email.trim()}</strong>
@@ -248,7 +247,7 @@ export function CreateAccountModal() {
           </p>
 
           <fieldset className='form-control w-full'>
-            <label className='label' htmlFor='signup-code'>
+            <label className='label text-base-content/80' htmlFor='signup-code'>
               <span className='label-text'>Code</span>
             </label>
             <input
@@ -278,23 +277,21 @@ export function CreateAccountModal() {
             .
           </p>
 
-          <div className='modal-action'>
+          <div className='flex justify-end gap-2'>
             <button type='button' className='btn' onClick={() => setStep('form')} disabled={saving}>
               Back
             </button>
             <button type='submit' className='btn btn-primary' disabled={saving}>
-              {saving ? <span className='loading loading-spinner loading-sm' /> : 'Create Account'}
+              {saving ? <span className='loading loading-spinner loading-sm' /> : 'Create account'}
             </button>
           </div>
         </form>
-      </div>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className='modal-box max-w-md'>
-      <h3 className='font-bold text-lg mb-4'>Create Account</h3>
-
+    <AuthLayout title='Create an account' wide>
       <form onSubmit={handleSubmit} className='flex flex-col gap-4'>
         {/* Avatar Section */}
         <fieldset className='flex flex-col gap-2'>
@@ -344,10 +341,11 @@ export function CreateAccountModal() {
 
         {/* Email */}
         <fieldset className='form-control w-full'>
-          <div className='label'>
+          <label className='label text-base-content/80' htmlFor='signup-email'>
             <span className='label-text'>Email</span>
-          </div>
+          </label>
           <input
+            id='signup-email'
             type='email'
             className={`input input-bordered w-full ${emailError ? 'input-error' : ''}`}
             value={email}
@@ -381,10 +379,11 @@ export function CreateAccountModal() {
         {/* Name Fields */}
         <div className='flex gap-4'>
           <fieldset className='form-control flex-1'>
-            <div className='label'>
+            <label className='label text-base-content/80' htmlFor='signup-first-name'>
               <span className='label-text'>First Name</span>
-            </div>
+            </label>
             <input
+              id='signup-first-name'
               type='text'
               className={`input input-bordered w-full ${firstNameError ? 'input-error' : ''}`}
               value={firstName}
@@ -398,10 +397,11 @@ export function CreateAccountModal() {
           </fieldset>
 
           <fieldset className='form-control flex-1'>
-            <div className='label'>
+            <label className='label text-base-content/80' htmlFor='signup-last-name'>
               <span className='label-text'>Last Name</span>
-            </div>
+            </label>
             <input
+              id='signup-last-name'
               type='text'
               className={`input input-bordered w-full ${lastNameError ? 'input-error' : ''}`}
               value={lastName}
@@ -417,7 +417,7 @@ export function CreateAccountModal() {
 
         {/* Password */}
         <fieldset className='form-control w-full'>
-          <label className='label' htmlFor='signup-password'>
+          <label className='label text-base-content/80' htmlFor='signup-password'>
             <span className='label-text'>Password</span>
           </label>
           <PasswordInput
@@ -435,18 +435,15 @@ export function CreateAccountModal() {
           {passwordError && <p className='text-error text-sm mt-1'>{passwordError}</p>}
         </fieldset>
 
-        {/* Actions */}
-        <div className='modal-action'>
-          <button type='button' className='btn' onClick={() => modal.close()} disabled={saving}>
-            Cancel
-          </button>
-          <button type='submit' className='btn btn-primary' disabled={saving}>
-            {saving ? <span className='loading loading-spinner loading-sm' /> : 'Continue'}
-          </button>
-        </div>
+        <button type='submit' className='btn btn-primary' disabled={saving}>
+          {saving ? <span className='loading loading-spinner loading-sm' /> : 'Continue'}
+        </button>
+        <a className='link link-hover text-sm self-center' {...linkTo('/app')}>
+          Already have an account? Sign in
+        </a>
       </form>
-    </div>
+    </AuthLayout>
   );
 }
 
-CreateAccountModal.displayName = 'CreateAccountModal';
+SignUp.displayName = 'SignUp';

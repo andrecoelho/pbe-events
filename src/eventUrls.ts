@@ -3,6 +3,10 @@
 
 export const APP_PATH = '/app';
 
+// The signed-out pages for creating an account and asking for a password reset link, outside /app.
+export const SIGNUP_PATH = '/signup';
+export const FORGOT_PASSWORD_PATH = '/forgot-password';
+
 // An app page's URL: appUrl('/settings') is /app/settings, appUrl() the events list.
 export function appUrl(path = '') {
   return `${APP_PATH}${path}`;

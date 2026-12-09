@@ -1,7 +1,7 @@
 // Saves a screenshot as WebP. Playwright only captures PNG or JPEG, so a blank page of the same browser re-encodes the
 // PNG with the canvas's WebP encoder: no image tool to install.
 import type { Browser, Locator, Page } from '@playwright/test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -37,7 +37,10 @@ export async function saveShot(browser: Browser, target: Page | Locator, path: s
     const file = join(ROOT, path);
 
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'));
+    // Written beside it, then renamed: a running dev server that bundles the image (the landing page) never reads a
+    // half-written file.
+    writeFileSync(`${file}.tmp`, Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'));
+    renameSync(`${file}.tmp`, file);
   } finally {
     await encoder.close();
   }

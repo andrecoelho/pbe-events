@@ -46,7 +46,7 @@ Helpers, also for throwaway checks while building a ticket:
 
 ## Layout
 
-- `src/server/index.ts`: the server. Spreads each `src/server/routes/*.ts` object into `Bun.serve({ routes })`; `fetch` handles the WebSocket upgrade, `/user-image/*`, and sends pages to the login, app, team or presenter bundle. The organizer app lives under `/app` (#80, `src/eventUrls.ts`); `/` and the old app URLs redirect there.
+- `src/server/index.ts`: the server. Spreads each `src/server/routes/*.ts` object into `Bun.serve({ routes })`; `fetch` handles the WebSocket upgrade, `/user-image/*`, and sends pages to the login, app, team or presenter bundle. The organizer app lives under `/app` (#80, `src/eventUrls.ts`); the old app URLs redirect there. Signed out, the login bundle serves sign-in (any app URL), `/signup`, `/forgot-password` and `/reset-password/<token>` as pages (`src/frontend/login/loginRouter.ts`).
 - `src/server/routes/*.ts`: API routes, `export const fooRoutes: Routes = { '/api/foo/:id': { GET, POST, ... } }`. Type params with `BunRequest<'/api/foo/:id'>`.
 - `src/server/webSocket.ts`: running an event live (host, presenter, team and judge connections). See `docs/WEBSOCKET_ARCHITECTURE.md`.
 - `src/server/http/`: `route()` and its middlewares (`auth()`, `superAdmin()`, `eventRole(...)`, `json(schema)`, `rateLimit()`). Every API route uses it.
@@ -55,7 +55,7 @@ Helpers, also for throwaway checks while building a ticket:
 - `src/server/services/*.ts`: the SQL, as functions shared by REST routes, the WebSocket and (later) the admin page. `services/permissions.ts` holds every permission check (`getEventRole`, `getEventForRoles(eventId, userId, MANAGER_ROLES)`). Services don't check permissions themselves; callers do.
 - `src/frontend/{app,login,team,presenter}/`: one HTML entry point each. The organizer app routes with `useRouter` (a `Map` of path regex to page) in `src/frontend/app/App.tsx`; pages live in `src/frontend/app/pages/<feature>/`.
 - `src/types.ts`: types shared by server and frontend, such as `ActiveItem` and the live run's WebSocket messages (`ServerMessage`, `HostClientMessage`, …).
-- `site/`: the docs at `/docs` (#79). Pages are Markdown in `site/docs/` (Starlight's syntax: `title`/`description` front matter, `:::tip` asides, images in `site/docs/images/`), the sidebar order is `site/nav.ts`, and `src/server/docs/` renders them with `Bun.markdown` into `site/layout.html`. Each page is also served as raw Markdown (`/docs/<page>.md`).
+- `site/`: the landing page at `/` (#81, `site/index.html`, hand-written; its images in `site/images/`, bundled by Bun) and the docs at `/docs` (#79), sharing `site/site.css`. Pages are Markdown in `site/docs/` (Starlight's syntax: `title`/`description` front matter, `:::tip` asides, images in `site/docs/images/`), the sidebar order is `site/nav.ts`, and `src/server/docs/` renders them with `Bun.markdown` into `site/layout.html`. Each page is also served as raw Markdown (`/docs/<page>.md`).
 - `migrations/`: the schema. `scripts/`: dev database scripts. `.railway/railway.ts`: Railway infrastructure.
 
 ## Conventions

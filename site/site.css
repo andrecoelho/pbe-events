@@ -1,4 +1,5 @@
-/* The docs site (#79): the app's colours (src/frontend/base.css) plus a dark theme that follows the system setting. */
+/* The site: the landing page (#81) and the docs (#79). The app's colours (src/frontend/base.css) plus a dark theme that
+   follows the system setting. */
 @import 'tailwindcss';
 
 @plugin "daisyui" {

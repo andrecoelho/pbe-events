@@ -1,6 +1,6 @@
 import './validate-app-data';
 
-import { APP_PATH, movedAppUrl } from '@/eventUrls';
+import { APP_PATH, FORGOT_PASSWORD_PATH, movedAppUrl, SIGNUP_PATH } from '@/eventUrls';
 import app from '@/frontend/app/app.html';
 import login from '@/frontend/login/login.html';
 import presenter from '@/frontend/presenter/presenter.html';
@@ -30,6 +30,7 @@ import { apiNotFound, textNotFound } from '@/server/utils/responses';
 import { WebSocketServer } from '@/server/webSocket';
 import { sql } from 'bun';
 import { join } from 'node:path';
+import landingPage from '../../site/index.html';
 import docsLayout from '../../site/layout.html';
 import { styleText } from 'node:util';
 
@@ -65,6 +66,8 @@ const server = Bun.serve({
     [`/${teamNounce}`]: team,
     [`/${presenterNounce}`]: presenter,
     [`/${docsLayoutNounce}`]: docsLayout,
+    // The landing page (#81).
+    '/': landingPage,
     '/browser-check.js': {
       GET: async () => {
         browserCheck ??= buildBrowserCheck();
@@ -118,11 +121,6 @@ const server = Bun.serve({
       return await fetch(`${server.url}${teamNounce}`);
     }
 
-    // The landing page (#81) will be here; until then / opens the app.
-    if (url.pathname === '/') {
-      return Response.redirect(`${APP_PATH}${url.search}`, 302);
-    }
-
     // The app moved under /app (#80), and event pages under /app/events/:id/<section> (#15); old links and bookmarks
     // still work.
     const movedTo = movedAppUrl(url.pathname);
@@ -133,6 +131,11 @@ const server = Bun.serve({
 
     if (url.pathname.startsWith('/api')) {
       return apiNotFound();
+    }
+
+    // Creating an account and asking for a reset link (#81) are for the signed out; signed in, they open the app.
+    if (url.pathname === SIGNUP_PATH || url.pathname === FORGOT_PASSWORD_PATH) {
+      return session ? Response.redirect(APP_PATH, 302) : await fetch(`${server.url}${loginNounce}`);
     }
 
     // Setting a new password with a reset link (#58) works signed in or not.

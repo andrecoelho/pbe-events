@@ -5,20 +5,27 @@ import { saveShot } from './save';
 
 test.use({ eventOptions: { name: 'Demo Event' } });
 
-// Landing page hero (#81): the host's Run page with question 1 open and two of the three teams answered.
+// Landing page hero (#81): the showcase event's Run page (30 Daniel questions, a real event's language colours) with
+// question 1 open and two of the three teams answered, wide enough (102rem and up) that the event outline is open
+// beside the screen and filled to the bottom.
 test.describe(() => {
-  test.use({ viewport: { width: 1280, height: 1100 } });
+  test.use({ viewport: { width: 1680, height: 1050 }, eventOptions: { name: 'Fall Regional', showcase: true } });
 
   test('run page', async ({ browser, event }) => {
-    const host = new RunHost(await openRunPage(browser, event));
+    const host = new RunHost(await openRunPage(browser, event), [
+      'PATHFINDER BIBLE EXPERIENCE',
+      'Judges’ decisions are final',
+      'Let the testing begin'
+    ]);
     const eagles = await joinAsTeam(browser, event, 1);
     const aguilas = await joinAsTeam(browser, event, 3);
 
     await host.start();
     await host.goTo(1, 'prompt');
-    await eagles.getByPlaceholder('Type your answer here...').fill('Ten days');
-    await aguilas.getByPlaceholder('Type your answer here...').fill('Diez días');
-    await expect(host.page.getByText('2 answered', { exact: true })).toBeVisible();
+    await eagles.getByPlaceholder('Type your answer here...').fill('Nebuchadnezzar');
+    await aguilas.getByPlaceholder('Type your answer here...').fill('Nabucodonosor');
+    await expect(host.page.locator('div').filter({ hasText: /^2 answered$/ })).toBeVisible();
+    await expect(host.page.getByRole('button', { name: 'Hide the outline' })).toBeVisible();
 
     await saveShot(browser, host.page, 'site/images/run-page.webp');
   });

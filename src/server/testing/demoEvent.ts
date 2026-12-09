@@ -4,6 +4,15 @@
 // with their own ids (src/server/testing/testEvent.ts).
 import { LANGUAGE_COLORS } from '@/languageColors';
 import type { RunSettingsUpdate } from '@/runSettings';
+import {
+  SHOWCASE_BREAK_BEFORE,
+  SHOWCASE_BREAK_SLIDE,
+  SHOWCASE_CLOSING_SLIDE,
+  SHOWCASE_COLORS,
+  SHOWCASE_OPENING_SLIDES,
+  SHOWCASE_QUESTIONS,
+  SHOWCASE_READY_SLIDE
+} from '@/server/testing/showcaseEvent';
 import type { TransactionSQL } from 'bun';
 
 export const DEMO_LANGUAGES = [
@@ -112,6 +121,9 @@ export type DemoEventOptions = {
   // a "get ready" slide.
   pauseBefore?: number;
   pauseSeconds?: number;
+  // The showcase event's content instead (showcaseEvent.ts: the landing page's screenshot); ignores questionCount and
+  // pauseBefore.
+  showcase?: boolean;
 };
 
 export const DEMO_PAUSE_SLIDE = 'Break time\n\nWe’ll be back soon.';
@@ -130,11 +142,14 @@ export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOpti
   for (const [i, language] of DEMO_LANGUAGES.entries()) {
     await tx`
       INSERT INTO languages (id, code, name, color, event_id)
-      VALUES (${`${prefix}-lang-${language.code}`}, ${language.code}, ${language.name}, ${LANGUAGE_COLORS[i]}, ${eventId})
+      VALUES (${`${prefix}-lang-${language.code}`}, ${language.code}, ${language.name},
+        ${options.showcase ? SHOWCASE_COLORS[language.code] : LANGUAGE_COLORS[i]}, ${eventId})
     `;
   }
 
-  for (const [i, question] of demoQuestions(options.questionCount).entries()) {
+  const questions = options.showcase ? SHOWCASE_QUESTIONS : demoQuestions(options.questionCount);
+
+  for (const [i, question] of questions.entries()) {
     const questionId = `${prefix}-question-${i + 1}`;
 
     // A TF question's answer lives on the question (#9); its translations carry none.
@@ -166,6 +181,11 @@ export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOpti
     `;
   }
 
+  if (options.showcase) {
+    await insertShowcaseSlides(tx, eventId, prefix);
+    return;
+  }
+
   for (const [i, content] of DEMO_SLIDES.entries()) {
     await tx`
       INSERT INTO slides (id, event_id, number, content, before_question_id)
@@ -185,6 +205,26 @@ export async function insertDemoEvent(tx: TransactionSQL, options: DemoEventOpti
     await tx`
       INSERT INTO slides (id, event_id, number, content, before_question_id)
       VALUES (${`${prefix}-ready`}, ${eventId}, ${number + 1}, ${DEMO_READY_SLIDE}, ${before})
+    `;
+  }
+}
+
+// The showcase event's slides: the opening ones before question 1, a break and a "get ready" slide halfway, and the
+// closing slide after the last question.
+async function insertShowcaseSlides(tx: TransactionSQL, eventId: string, prefix: string) {
+  const question = (n: number) => `${prefix}-question-${n}`;
+  const slides = [
+    ...SHOWCASE_OPENING_SLIDES.map((content) => ({ type: 'slide', content, seconds: 0, before: question(1) })),
+    { type: 'pause', content: SHOWCASE_BREAK_SLIDE, seconds: 300, before: question(SHOWCASE_BREAK_BEFORE) },
+    { type: 'slide', content: SHOWCASE_READY_SLIDE, seconds: 0, before: question(SHOWCASE_BREAK_BEFORE) },
+    { type: 'slide', content: SHOWCASE_CLOSING_SLIDE, seconds: 0, before: null }
+  ];
+
+  for (const [i, slide] of slides.entries()) {
+    await tx`
+      INSERT INTO slides (id, event_id, number, type, content, seconds, before_question_id)
+      VALUES (${`${prefix}-slide-${i + 1}`}, ${eventId}, ${i + 1}, ${slide.type}, ${slide.content}, ${slide.seconds},
+        ${slide.before})
     `;
   }
 }

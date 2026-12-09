@@ -35,7 +35,8 @@ export function createEvent(options: TestEventOptions = {}): TestEvent {
     ...(options.gracePeriod === undefined ? [] : ['--grace', String(options.gracePeriod)]),
     ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)]),
     ...(options.pauseBefore === undefined ? [] : ['--pause-before', String(options.pauseBefore)]),
-    ...(options.pauseSeconds === undefined ? [] : ['--pause-seconds', String(options.pauseSeconds)])
+    ...(options.pauseSeconds === undefined ? [] : ['--pause-seconds', String(options.pauseSeconds)]),
+    ...(options.showcase ? ['--showcase'] : [])
   ];
 
   return JSON.parse(
@@ -139,11 +140,16 @@ export const SLIDE_TEXT = ['PATHFINDER BIBLE EXPERIENCE', 'Welcome to the Demo E
 //   const host = new RunHost(await openRunPage(browser, event));
 //   await host.start();                 // the title slide
 //   await host.goTo(3, 'prompt');       // question 3 open for answers
+//
+// Another event's opening slides: pass a piece of each slide's text (`new RunHost(page, ['…', '…'])`).
 export class RunHost {
   // The item on screen, as an index into the run's items (-1 before the start).
   private index = -1;
 
-  constructor(readonly page: Page) {}
+  constructor(
+    readonly page: Page,
+    private readonly slideText: readonly string[] = SLIDE_TEXT
+  ) {}
 
   async start() {
     await this.page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -168,15 +174,15 @@ export class RunHost {
 
   // Steps forward to question `number` (1-based) in `phase`.
   async goTo(number: number, phase: Phase) {
-    const target = 3 + (number - 1) * 3 + ['reading', 'prompt', 'answer'].indexOf(phase);
+    const target = this.slideText.length + (number - 1) * 3 + ['reading', 'prompt', 'answer'].indexOf(phase);
 
     while (this.index < target) await this.next();
   }
 
   private item(index = this.index): { kind: 'slide' | 'question'; number: number; phase?: Phase } {
-    if (index <= 2) return { kind: 'slide', number: index + 1 };
+    if (index < this.slideText.length) return { kind: 'slide', number: index + 1 };
 
-    const n = index - 3;
+    const n = index - this.slideText.length;
 
     return {
       kind: 'question',
@@ -191,7 +197,7 @@ export class RunHost {
     const page = this.page.getByRole('region', { name: 'On screen' });
 
     if (item.kind === 'slide') {
-      await expect(page.getByText(SLIDE_TEXT[item.number - 1]!)).toBeVisible();
+      await expect(page.getByText(this.slideText[item.number - 1]!)).toBeVisible();
     } else {
       await expect(questionHeading(page, item.number)).toBeVisible();
 
