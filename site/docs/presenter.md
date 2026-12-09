@@ -19,6 +19,8 @@ Only the event's owner and admins can open it.
 
 ## What it shows
 
+![The presenter screen at the answer step, with the correct answer in English and Spanish](./images/presenter-answer.closeup.webp)
+
 - **Before the start**: the PBE logo, until the host chooses **Start**.
 - **Slides**: the slide's text.
 - **A question being read**: its number, points and the question in every language, each with its [language](/docs/languages)'s badge.
@@ -26,8 +28,6 @@ Only the event's owner and admins can open it.
 - **The answer**: the correct answer in every language.
 - **A pause**: the pause message with its countdown.
 - **The end**: the completion message.
-
-![The presenter screen at the answer step, with the correct answer in English and Spanish](./images/presenter-answer.webp)
 
 ## If it loses its connection
 

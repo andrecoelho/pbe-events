@@ -39,7 +39,7 @@ function sidebar(pages: DocPage[], current: DocPage) {
       const links = pages
         .filter((page) => page.section === section.label)
         .map((page) => {
-          const active = page === current ? ' class="doc-nav-current" aria-current="page"' : '';
+          const active = page.slug === current.slug ? ' class="doc-nav-current" aria-current="page"' : '';
 
           return `<li><a href="${page.path}"${active}>${escapeHtml(page.label)}</a></li>`;
         })
@@ -64,8 +64,9 @@ function onThisPage(page: DocPage) {
   return `<h2 class="doc-toc-title">On this page</h2><ul>${links}</ul>`;
 }
 
+// `current` may be a copy of its page (servePage fills in the site's address), so pages are matched by slug.
 function pagination(pages: DocPage[], current: DocPage) {
-  const index = pages.indexOf(current);
+  const index = pages.findIndex((page) => page.slug === current.slug);
   const previous = pages[index - 1];
   const next = pages[index + 1];
   const card = (page: DocPage, label: string, end: boolean) =>

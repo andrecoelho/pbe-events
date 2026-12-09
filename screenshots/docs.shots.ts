@@ -86,7 +86,7 @@ test.describe(() => {
 
     await expect(gaps.getByRole('status')).toHaveText('Question 41: no judge for all teams');
     await shootAppPage(browser, page, 'permissions-page');
-    await saveShot(browser, gaps, shot('coverage-gaps'));
+    await saveShot(browser, gaps, shot('coverage-gaps.closeup'));
   });
 });
 
@@ -115,10 +115,9 @@ test('run page, presenter and team devices', async ({ browser, event }) => {
 
   await fitHeight(run, RUN_WIDTH);
   await saveShot(browser, run, shot('run-page'));
-  await saveShot(browser, run.locator('footer > div').first(), shot('run-buttons'));
-  await saveShot(browser, run.locator('footer > div').last(), shot('run-timer'));
-  await saveShot(browser, run.locator('.card').filter({ hasText: 'CONNECTION STATUS' }), shot('run-teams'));
-  await saveShot(browser, run.getByRole('region', { name: 'Run settings' }), shot('run-settings'));
+  await saveShot(browser, run.locator('footer > div').first(), shot('run-buttons.closeup'));
+  await saveShot(browser, run.locator('footer > div').last(), shot('run-timer.closeup'));
+  await saveShot(browser, run.locator('.card').filter({ hasText: 'CONNECTION STATUS' }), shot('run-teams.closeup'));
 
   await expect(questionHeading(presenter, 1)).toBeVisible();
   await saveShot(browser, presenter, shot('presenter'));
@@ -128,20 +127,20 @@ test('run page, presenter and team devices', async ({ browser, event }) => {
   await host.goTo(3, 'prompt');
   await eagles.getByRole('button', { name: 'True' }).click();
   await expect(eagles.getByRole('status')).toHaveText('Saved');
-  await saveShot(browser, eagles, shot('team-true-false'));
+  await saveShot(browser, eagles, shot('team-true-false.closeup'));
 
   // Its answer step: the correct answer beside the team's, and Challenge Question.
   await host.goTo(3, 'answer');
   await expect(eagles.getByRole('button', { name: 'Challenge Question' })).toBeVisible();
-  await saveShot(browser, eagles, shot('team-answer-step'));
+  await saveShot(browser, eagles, shot('team-answer-step.closeup'));
   await expect(presenter.getByRole('heading', { name: 'Answers:' })).toBeVisible();
-  await saveShot(browser, presenter, shot('presenter-answer'));
+  await saveShot(browser, presenter, shot('presenter-answer.closeup'));
 
   // A team whose internet goes down mid-question.
   await host.goTo(4, 'prompt');
   await lions.context().setOffline(true);
   await expect(lions.getByText('Your internet is down.')).toBeVisible();
-  await saveShot(browser, lions, shot('team-offline'));
+  await saveShot(browser, lions, shot('team-offline.closeup'));
   await lions.context().setOffline(false);
 
   // The event paused, with a countdown.
@@ -154,13 +153,13 @@ test('run page, presenter and team devices', async ({ browser, event }) => {
   await saveShot(
     browser,
     run.getByRole('heading', { name: 'Pause message' }).locator('xpath=../..'),
-    shot('run-pause'),
+    shot('run-pause.closeup'),
     {
       padding: 6
     }
   );
   // The outline, with questions 1 and 3 locked and answered.
-  await saveShot(browser, run.getByRole('navigation', { name: 'Event outline' }), shot('run-outline'));
+  await saveShot(browser, run.getByRole('navigation', { name: 'Event outline' }), shot('run-outline.closeup'));
 });
 
 test('team devices: joining', async ({ browser }) => {
@@ -168,7 +167,7 @@ test('team devices: joining', async ({ browser }) => {
 
   await page.goto('/event-run/team');
   await expect(page.getByRole('heading', { name: 'Join your team' })).toBeVisible();
-  await saveShot(browser, page, shot('team-join'));
+  await saveShot(browser, page, shot('team-join.closeup'));
 });
 
 // The Grade page of a 90-question event, after teams answer questions 1, 3 and 4.

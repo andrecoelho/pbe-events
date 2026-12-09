@@ -35,8 +35,8 @@ On the Grade page, each judge then sees only their own part, and **My grading** 
 
 ### Coverage gaps
 
-The **Coverage gaps** panel beside the table checks that every team's answer to every question has a judge. It marks each question that some team has no judge for; click a number to see which teams. When the assignments cover everything, it says every team has a judge.
+![The Coverage gaps panel for a 90-question event: questions 41–50 and 86–90 marked, with no judge for any team](./images/coverage-gaps.closeup.webp)
 
-![The Coverage gaps panel for a 90-question event: questions 41–50 and 86–90 marked, with no judge for any team](./images/coverage-gaps.webp)
+The **Coverage gaps** panel beside the table checks that every team's answer to every question has a judge. It marks each question that some team has no judge for; click a number to see which teams. When the assignments cover everything, it says every team has a judge.
 
 Owners and admins can always grade any answer, so a gap is never a dead end: it only means no judge is expecting it.

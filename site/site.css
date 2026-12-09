@@ -255,6 +255,17 @@
     @apply border-base-300 rounded-box mx-auto border shadow-lg shadow-black/5;
   }
 
+  /* A close-up: a small picture beside the text it illustrates, which wraps around it; on its own on a phone. */
+  .doc-prose img.doc-closeup {
+    @apply sm:float-right sm:mt-1 sm:mb-4 sm:ml-6 sm:max-w-[45%];
+  }
+
+  /* Each section starts below the close-ups of the one before, and a table, which can't wrap around one, too. */
+  .doc-prose .doc-heading,
+  .doc-prose .doc-table {
+    @apply clear-both;
+  }
+
   .doc-prose hr {
     @apply border-base-300 my-10;
   }

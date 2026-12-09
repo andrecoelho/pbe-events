@@ -79,11 +79,23 @@ describe('renderDoc', () => {
     expect(html).not.toContain('<b>');
   });
 
-  test('tables scroll on their own, images load from /docs/images/', () => {
+  test('tables scroll on their own, images load from /docs/images/ at their size on screen', () => {
     const { html } = renderDoc('| a | b |\n| - | - |\n| 1 | 2 |\n\n![Alt](./images/shot.png)');
 
     expect(html).toContain('<div class="doc-table"><table>');
-    expect(html).toContain('<img loading="lazy" src="/docs/images/shot.png" alt="Alt"');
+    expect(html).toContain(
+      '<p><img loading="lazy" src="/docs/images/shot.png" srcset="/docs/images/shot.png 2x" alt="Alt"'
+    );
+  });
+
+  test('a close-up leaves its paragraph, to float beside the text after it', () => {
+    const { html } = renderDoc('![Timer](./images/timer.closeup.webp)\n\nThe timer starts.');
+
+    expect(html).toStartWith(
+      '<img loading="lazy" class="doc-closeup" src="/docs/images/timer.closeup.webp" ' +
+        'srcset="/docs/images/timer.closeup.webp 2x" alt="Timer"'
+    );
+    expect(html).toContain('<p>The timer starts.</p>');
   });
 });
 
@@ -112,6 +124,17 @@ test('llms.txt links every docs page as Markdown, and the event file page first 
       expect(text).toContain(`(https://example.com/docs/${typeof entry === 'string' ? entry : entry.slug}.md): `);
     }
   }
+});
+
+test('the sidebar marks the page being read, and the pager links its neighbours', async () => {
+  const routes = createDocsRoutes(async () => '<nav>{{sidebar}}</nav><footer>{{pagination}}</footer>', false);
+  const req = Object.assign(new Request('http://pbe.test/docs/languages'), { params: { slug: 'languages' } });
+  const html = await (await routes['/docs/:slug'].GET(req as Bun.BunRequest<'/docs/:slug'>)).text();
+
+  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(html).toContain('<a href="/docs/languages" class="doc-nav-current" aria-current="page">');
+  expect(html).toContain('href="/docs/events"><span class="doc-pager-label">Previous</span>');
+  expect(html).toContain('href="/docs/questions"><span class="doc-pager-label">Next</span>');
 });
 
 test("the event file page's AI prompt links to the site it is served from, as HTML and as Markdown (#83)", async () => {

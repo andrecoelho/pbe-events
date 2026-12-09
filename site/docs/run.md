@@ -9,9 +9,9 @@ The **Run** page is where the host runs the event. What it puts on screen goes t
 
 ## Start and move through the event
 
-Choose **Start** to put the first item on every screen. Then **Next** (<kbd>→</kbd> or <kbd>Space</kbd>) and **Previous** (<kbd>←</kbd>) move through the event: slides, pause slides and questions, in the order of the [Questions page](/docs/questions).
+![The buttons at the bottom left of the Run page: Pause, Complete, Previous, Next, Lock Question and Clear Answers](./images/run-buttons.closeup.webp)
 
-![The buttons at the bottom left of the Run page: Pause, Complete, Previous, Next, Lock Question and Clear Answers](./images/run-buttons.webp)
+Choose **Start** to put the first item on every screen. Then **Next** (<kbd>→</kbd> or <kbd>Space</kbd>) and **Previous** (<kbd>←</kbd>) move through the event: slides, pause slides and questions, in the order of the [Questions page](/docs/questions).
 
 Each question takes three steps:
 
@@ -25,9 +25,9 @@ Teams can answer only while the question is open: until its time is up, plus a s
 
 ## The outline
 
-**Show the outline** (<kbd>O</kbd>) lists every item in the event. The live item is marked **Live**, and each question shows whether it is locked, answered or graded.
+![The event outline: three slides and five questions, with question 4 live and questions 1 and 3 answered and locked](./images/run-outline.closeup.webp)
 
-![The event outline: three slides and five questions, with question 4 live and questions 1 and 3 answered and locked](./images/run-outline.webp)
+**Show the outline** (<kbd>O</kbd>) lists every item in the event. The live item is marked **Live**, and each question shows whether it is locked, answered or graded.
 
 Click any item in the outline to look at it on the Run page without changing what teams see: the page says **Not live** and what teams are seeing instead. Then:
 
@@ -40,14 +40,14 @@ While browsing, Previous and Next also move without changing what teams see. The
 
 ## The timer
 
+![The timer controls at the bottom right of the Run page: Remove Timer, End Timer, Pause Timer and Restart Timer](./images/run-timer.closeup.webp)
+
 A question's timer starts when it opens, with the question's **Seconds**. The timer controls under the question:
 
 - **Pause Timer** / **Resume Timer** (<kbd>T</kbd>): stops the countdown, for example while a team's device restarts. Teams can still answer.
 - **Restart Timer** (<kbd>R</kbd>): starts the full time again. The arrow beside it starts a custom time instead.
 - **End Timer**: ends the time now. No more answers are taken.
 - **Remove Timer**: takes the time limit away; the question stays open until you move on.
-
-![The timer controls at the bottom right of the Run page: Remove Timer, End Timer, Pause Timer and Restart Timer](./images/run-timer.webp)
 
 ## Lock a question
 
@@ -57,14 +57,14 @@ A question's timer starts when it opens, with the question's **Seconds**. The ti
 
 ## Pause the event
 
+![The pause message on screen, with a 10:00 countdown running](./images/run-pause.closeup.webp)
+
 **Pause** puts the pause message on every screen, such as for a break or a problem in the room. Under it you can:
 
 - edit the **Pause message**,
 - start a **Countdown**, such as `10:00`, and pause or remove it,
 
 and **Resume** continues where the event was.
-
-![The pause message on screen, with a 10:00 countdown running](./images/run-pause.webp)
 
 A [pause slide](/docs/questions#pause-slides) pauses the event on its own when it is shown, with its own countdown. **Replace with pause message** swaps it for the pause message, if you need to say something else.
 
@@ -84,9 +84,9 @@ After completing, or before starting again, **Reset** offers:
 
 ## Teams
 
-The **Teams** panel shows a badge for every team: online or offline, and on each question whether it has answered or challenged. An offline team's badge says why, such as **Left the page**, **Connection dropped** or **Disconnected by an organizer**.
+![The Teams panel: three teams online, two of them answered](./images/run-teams.closeup.webp)
 
-![The Teams panel: three teams online, two of them answered](./images/run-teams.webp)
+The **Teams** panel shows a badge for every team: online or offline, and on each question whether it has answered or challenged. An offline team's badge says why, such as **Left the page**, **Connection dropped** or **Disconnected by an organizer**.
 
 Click a team for its join code and:
 
@@ -100,8 +100,6 @@ Click a team for its join code and:
 ## Run settings
 
 **Settings** on the Run page change how the event runs. Changes apply from the next question opened.
-
-![The run settings panel, with each setting at its default](./images/run-settings.webp)
 
 | Setting                          | Default   | What it does                                                                                                                                           |
 | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |

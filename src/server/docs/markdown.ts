@@ -176,6 +176,21 @@ function wrapTables(html: string) {
   return html.replace(/<table>([\s\S]*?)<\/table>/g, '<div class="doc-table"><table>$1</table></div>');
 }
 
+// Images sit in site/docs/images/; links are relative to the Markdown file, as Starlight reads them. The screenshots
+// are taken at twice the size (`bun run screenshots`), so they show at half their pixels: their size on screen. A
+// close-up (a file named `*.closeup.webp`) is a small picture of the part a passage talks about: out of its paragraph,
+// beside the text that follows it, which wraps around it.
+function placeImages(html: string) {
+  return html
+    .replace(/<p>(<img [^>]*src="[^"]*\.closeup\.\w+"[^>]*>)<\/p>/g, '$1')
+    .replace(/<img src="(?:\.\/)?images\/([^"]+)"/g, (_, file: string) => {
+      const src = `/docs/images/${file}`;
+      const closeUp = /\.closeup\.\w+$/.test(file) ? ' class="doc-closeup"' : '';
+
+      return `<img loading="lazy"${closeUp} src="${src}" srcset="${src} 2x"`;
+    });
+}
+
 export function renderDoc(source: string): RenderedDoc {
   const { meta, body } = parseFrontMatter(source);
   const headings: DocHeading[] = [];
@@ -184,8 +199,7 @@ export function renderDoc(source: string): RenderedDoc {
   html = linkHeadings(html, headings);
   html = decorateCodeBlocks(html);
   html = wrapTables(html);
-  // Images sit in site/docs/images/; links are relative to the Markdown file, as Starlight reads them.
-  html = html.replace(/<img src="(?:\.\/)?images\//g, '<img loading="lazy" src="/docs/images/');
+  html = placeImages(html);
 
   return { title: meta.title ?? '', description: meta.description ?? '', html, headings };
 }
