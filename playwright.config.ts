@@ -15,7 +15,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: process.env.CI ? 2 : undefined,
+  // Each test opens 3–6 browser contexts. Playwright's default (half the cores: 8 on a 16-core Mac) saturates the
+  // machine: clicks take seconds, the longest tests pass 30 s, and connecting can miss a 5 s expect (#109). 4 is as
+  // fast and steady.
+  workers: process.env.CI ? 2 : 4,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
