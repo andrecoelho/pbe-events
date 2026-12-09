@@ -29,10 +29,12 @@ test('a second Run page observes, browses without changing the run, and takes co
 
   // Take control, after a confirm: the roles swap, and the old controller is told.
   await runControl(observer).getByRole('button', { name: 'Take control' }).click();
+  // The old controller's toast lasts 3 s, so it is checked first: on a busy CI machine the checks after it can take
+  // that long.
   await observer.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
+  await expect(controller.getByText('took control of the run. This device now observes.')).toBeVisible();
   await expect(runControl(observer)).toContainText('In control');
   await expect(runControl(controller)).toContainText('Observing');
-  await expect(controller.getByText('took control of the run. This device now observes.')).toBeVisible();
   await expect(controller.getByRole('button', { name: 'Pause', exact: true })).toHaveCount(0);
   await expect(controller.getByRole('checkbox', { name: 'Auto-lock questions' })).toBeDisabled();
 
