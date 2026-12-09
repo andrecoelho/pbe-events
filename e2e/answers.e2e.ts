@@ -31,7 +31,7 @@ test(
 
     // Fill in the blank: one box per blank, in the team's language.
     await host.goTo(4, 'prompt');
-    await expect(aguilas.getByText('A los tres amigos de Daniel les pusieron por nombre')).toBeVisible();
+    await expect(aguilas.getByText('Según Daniel 1:7, llena los espacios')).toBeVisible();
     for (const [page, names] of [
       [eagles, ['Shadrach', 'Meshach', 'Abednego']],
       [aguilas, ['Sadrac', 'Mesac', 'Abed-nego']]

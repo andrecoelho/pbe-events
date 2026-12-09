@@ -36,7 +36,9 @@ export function createEvent(options: TestEventOptions = {}): TestEvent {
     ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)]),
     ...(options.pauseBefore === undefined ? [] : ['--pause-before', String(options.pauseBefore)]),
     ...(options.pauseSeconds === undefined ? [] : ['--pause-seconds', String(options.pauseSeconds)]),
-    ...(options.showcase ? ['--showcase'] : [])
+    ...(options.showcase ? ['--showcase'] : []),
+    ...(options.results ? ['--results'] : []),
+    ...(options.questions === undefined ? [] : ['--questions', String(options.questions)])
   ];
 
   return JSON.parse(

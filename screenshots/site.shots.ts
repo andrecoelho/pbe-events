@@ -1,7 +1,7 @@
 // The screenshots the landing page and the docs show (#85), taken from a fresh copy of the demo event. Each test is one
 // or more shots; wait on what the page shows before shooting, as the browser tests do (e2e/helpers.ts).
 import { expect, joinAsTeam, openEventPage, openRunPage, RunHost, test } from '../e2e/helpers';
-import { saveShot } from './save';
+import { fitHeight, saveShot } from './save';
 
 test.use({ eventOptions: { name: 'Demo Event' } });
 
@@ -35,7 +35,8 @@ test.describe(() => {
 test('questions page', async ({ browser, event }) => {
   const page = await openEventPage(browser, event, 'questions');
 
-  await expect(page.getByText('Daniel’s three friends were renamed').first()).toBeVisible();
+  await expect(page.getByText('According to Daniel 1:7, fill in the blanks').first()).toBeVisible();
+  await fitHeight(page, 1280);
 
   await saveShot(browser, page, 'site/docs/images/questions-page.webp');
 });

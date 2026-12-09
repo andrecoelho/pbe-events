@@ -30,7 +30,8 @@ export type DemoQuestion = {
   es: Translation;
 };
 
-// One of each question type. FB is one point per blank; blanks are 2+ underscores, answers separated by commas.
+// One of each question type. FB quotes a verse, as real events' do ("According to Daniel 1:7, fill in the blanks:
+// …"); one point per blank; blanks are 2+ underscores, answers separated by commas.
 export const DEMO_QUESTIONS: DemoQuestion[] = [
   {
     type: 'P',
@@ -72,11 +73,15 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     maxPoints: 3,
     seconds: 40,
     en: {
-      prompt: 'Daniel’s three friends were renamed ____, ____ and ____.',
+      prompt:
+        'According to Daniel 1:7, fill in the blanks: “He gave Daniel the name Belteshazzar; to Hananiah, ____; to ' +
+        'Mishael, ____; and to Azariah, ____.”',
       answer: 'Shadrach, Meshach, Abednego'
     },
     es: {
-      prompt: 'A los tres amigos de Daniel les pusieron por nombre ____, ____ y ____.',
+      prompt:
+        'Según Daniel 1:7, llena los espacios: “Puso a Daniel, Beltsasar; a Ananías, ____; a Misael, ____; y a ' +
+        'Azarías, ____.”',
       answer: 'Sadrac, Mesac, Abed-nego'
     }
   },
@@ -84,8 +89,18 @@ export const DEMO_QUESTIONS: DemoQuestion[] = [
     type: 'FB',
     maxPoints: 1,
     seconds: 20,
-    en: { prompt: 'The king of Babylon who besieged Jerusalem in Daniel 1 was ____.', answer: 'Nebuchadnezzar' },
-    es: { prompt: 'El rey de Babilonia que sitió Jerusalén en Daniel 1 fue ____.', answer: 'Nabucodonosor' }
+    en: {
+      prompt:
+        'According to Daniel 1:1, fill in the blank: “In the third year of the reign of Jehoiakim king of Judah, ____ ' +
+        'king of Babylon came to Jerusalem and besieged it.”',
+      answer: 'Nebuchadnezzar'
+    },
+    es: {
+      prompt:
+        'Según Daniel 1:1, llena el espacio: “En el año tercero del reinado de Joacim rey de Judá, vino ____ rey de ' +
+        'Babilonia a Jerusalén, y la sitió.”',
+      answer: 'Nabucodonosor'
+    }
   }
 ];
 

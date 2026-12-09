@@ -7,6 +7,8 @@ The **Results** page totals every team's points as the judges grade, and places 
 
 Results update live, so you can watch them fill in while the last questions are graded.
 
+![The Results page: twelve teams’ points on a chart and in a table, four teams in each of 1st, 2nd and 3rd place](./images/results-page.webp)
+
 ## The results table
 
 Each team has a row, with its number, name and language, and:

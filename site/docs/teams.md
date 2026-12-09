@@ -5,6 +5,8 @@ description: Add an event's teams with their languages, and hand out the join co
 
 Each team answers from one device of its own: a phone, tablet or laptop. The **Teams** page lists the event's teams, the language each answers in, and the join code that connects its device.
 
+![The Teams page: three teams, their languages and join codes](./images/teams-page.webp)
+
 ## Add teams
 
 Paste a column of team names, copied from a spreadsheet or a list, into the Teams page: each line becomes a team. Paste a Language column next to the names to set each team's language too. Or choose **Add Team** to add one at a time, and press <kbd>Tab</kbd> past the last cell to add the next.

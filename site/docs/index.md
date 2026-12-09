@@ -5,6 +5,8 @@ description: Everything you need to write questions, run a Pathfinder Bible Expe
 
 Run PBE runs Pathfinder Bible Experience quiz events. Organizers write the questions in as many languages as they need, a presenter screen shows each question to the room, teams answer from their own devices, and judges grade the answers as they come in.
 
+![The Run page during question 1: the event outline, the question in English and Spanish with its timer, the teams and the run settings](./images/run-page.webp)
+
 ## How an event works
 
 1. **Write the questions.** Add them in the app, or import a whole event from a spreadsheet file.

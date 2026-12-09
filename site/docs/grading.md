@@ -5,6 +5,8 @@ description: How judges grade each team's answers on the Grade page, confirm aut
 
 Judges grade on the **Grade** page, on their own laptop or tablet, while the event runs. Each question can be graded as soon as it is locked, which happens when the host moves on from it.
 
+![The Grade page: question 4 with its answer key in English and Spanish, each team’s answer with its automatic grade, and the buttons to grade it](./images/grade-page.webp)
+
 ## Grade a question
 
 Pick a question at the top of the page, or move with **Previous** and **Next**. For each question the page shows its prompt, the answer key with its clarification, and every team's answer.

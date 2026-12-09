@@ -5,6 +5,8 @@ description: The screen the room watches on the projector: each slide and questi
 
 The presenter screen is what the room sees on the projector or a big TV. It follows the [Run page](/docs/run): whatever the host puts on screen appears there at once.
 
+![The presenter screen showing question 1 in English and Spanish, with its timer](./images/presenter.webp)
+
 ## Open it
 
 1. On the computer connected to the projector, sign in and open the event.
@@ -24,6 +26,8 @@ Only the event's owner and admins can open it.
 - **The answer**: the correct answer in every language.
 - **A pause**: the pause message with its countdown.
 - **The end**: the completion message.
+
+![The presenter screen at the answer step, with the correct answer in English and Spanish](./images/presenter-answer.webp)
 
 ## If it loses its connection
 

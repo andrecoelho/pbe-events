@@ -5,6 +5,8 @@ description: Add the languages an event's questions are written in, so each team
 
 Every question is written once per language, and every team answers in one of them. Add an event's languages first: the Questions and Teams pages need at least one.
 
+![The Languages page with English and Spanish](./images/languages-page.webp)
+
 ## Add a language
 
 On the **Languages** page, use **Quick add** for English, Spanish or French, or choose **Add Language** and fill in:
