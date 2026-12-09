@@ -12,16 +12,14 @@ async function join(code: string) {
   return await api('/api/join', { method: 'POST', json: { code } });
 }
 
-// The code in a /join/K7P4QX link, as the person would type it.
+// The code in a /join/K7P4QX link, as stored ('K7P4QX'), or null.
 function codeFromPath() {
-  const code = normalizeJoinCode(decodeURIComponent(window.location.pathname.split('/')[2] ?? ''));
-
-  return code ? formatJoinCode(code) : '';
+  return normalizeJoinCode(decodeURIComponent(window.location.pathname.split('/')[2] ?? ''));
 }
 
-// The link's code, else the one this device last joined with (#110), filled in for one click.
+// The link's code, else the one this device last joined with (#110), filled in for one click, as shown ('K7P-4QX').
 function initialCode() {
-  const code = codeFromPath() || normalizeJoinCode(rememberedJoinCode() ?? '');
+  const code = codeFromPath() ?? normalizeJoinCode(rememberedJoinCode() ?? '');
 
   return code ? formatJoinCode(code) : '';
 }

@@ -28,12 +28,13 @@ test(
     await lions.getByRole('button', { name: 'Join' }).click();
     await expect(lions.getByText('Team: Lions')).toBeVisible();
 
-    // A second device with team 1's code is refused while team 1 is connected (#110).
+    // A second device opening team 1's link is refused while team 1 is connected (#110), and the box shows the
+    // code as the host gives it, with one dash.
     const other = await (await browser.newContext({ extraHTTPHeaders: { 'X-Real-IP': '10.78.200.3' } })).newPage();
-    await other.goto('/join');
-    await other.getByLabel('Team code').fill(event.teams[0]!.joinCode);
-    await other.getByRole('button', { name: 'Join' }).click();
+    const code = event.teams[0]!.joinCode;
+    await other.goto(`/join/${code}`);
     await expect(other.getByRole('alert')).toHaveText(/Team 1 is connected on another device/);
+    await expect(other.getByLabel('Team code')).toHaveValue(`${code.slice(0, 3)}-${code.slice(3)}`);
 
     // The host sees every team connected.
     for (const n of [1, 2, 3]) {
