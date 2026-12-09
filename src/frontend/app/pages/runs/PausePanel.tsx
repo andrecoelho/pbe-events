@@ -39,7 +39,6 @@ export const PauseMessagePane = ({ readOnly }: { readOnly: boolean }) => {
       {/* An observing device (#93) only sees the message. */}
       {!readOnly && (
         <TimerRow
-          key={snap.settings.pauseCountdown}
           saved={snap.settings.pauseCountdown}
           endsAt={pause.endsAt}
           pausedMs={pause.pausedMs}
@@ -147,6 +146,8 @@ const MessageEditor = ({
 // The pause message's countdown: one m:ss field, then a start / pause / resume toggle and remove. It runs only while
 // the event is paused with the message on screen. The field keeps its value (#115): a valid value is saved with the
 // run's settings when the field is left or the countdown starts, so it's there after a reload and on other hosts.
+// A saved value from elsewhere replaces the field's text in place: remounting the row instead would swap the buttons
+// out under a click that blurred the field (its save came back between mousedown and mouseup, losing the click).
 const TimerRow = ({
   saved,
   endsAt,
@@ -160,6 +161,13 @@ const TimerRow = ({
 }) => {
   const valt = useRunValt();
   const [text, setText] = useState(formatDuration(saved));
+  const [shown, setShown] = useState(saved);
+
+  if (saved !== shown) {
+    setShown(saved);
+    setText(formatDuration(saved));
+  }
+
   const seconds = parseDuration(text);
   const valid = seconds !== null && seconds >= 1 && seconds <= MAX_PAUSE_SECONDS;
   const why = canStart ? undefined : 'Starts while the event is paused with this message on screen';
