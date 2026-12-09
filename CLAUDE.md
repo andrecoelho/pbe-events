@@ -54,6 +54,7 @@ Helpers, also for throwaway checks while building a ticket:
 - `src/server/services/*.ts`: the SQL, as functions shared by REST routes, the WebSocket and (later) the admin page. `services/permissions.ts` holds every permission check (`getEventRole`, `getEventForRoles(eventId, userId, MANAGER_ROLES)`). Services don't check permissions themselves; callers do.
 - `src/frontend/{app,login,team,presenter}/`: one HTML entry point each. The organizer app routes with `useRouter` (a `Map` of path regex to page) in `src/frontend/app/App.tsx`; pages live in `src/frontend/app/pages/<feature>/`.
 - `src/types.ts`: types shared by server and frontend, such as `ActiveItem` and the live run's WebSocket messages (`ServerMessage`, `HostClientMessage`, …).
+- `site/`: the docs at `/docs` (#79). Pages are Markdown in `site/docs/` (Starlight's syntax: `title`/`description` front matter, `:::tip` asides, images in `site/docs/images/`), the sidebar order is `site/nav.ts`, and `src/server/docs/` renders them with `Bun.markdown` into `site/layout.html`. Each page is also served as raw Markdown (`/docs/<page>.md`).
 - `migrations/`: the schema. `scripts/`: dev database scripts. `.railway/railway.ts`: Railway infrastructure.
 
 ## Conventions

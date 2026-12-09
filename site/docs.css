@@ -1,0 +1,361 @@
+/* The docs site (#79): the app's colours (src/frontend/base.css) plus a dark theme that follows the system setting. */
+@import 'tailwindcss';
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+@plugin "daisyui/theme" {
+  name: 'pbe';
+  default: true;
+  prefersdark: false;
+  color-scheme: 'light';
+  --color-base-100: oklch(100% 0 0);
+  --color-base-200: oklch(98.2% 0.004 265);
+  --color-base-300: oklch(93% 0.008 265);
+  --color-base-content: oklch(21% 0.006 285.885);
+  --color-primary: oklch(33.6% 0.139 265.2);
+  --color-primary-content: #f3f2f3;
+  --color-secondary: #d90f0a;
+  --color-secondary-content: #f3f2f3;
+  --color-accent: #eba437;
+  --color-accent-content: #010100;
+  --color-neutral: oklch(87% 0.01 258.338);
+  --color-neutral-content: oklch(10.9% 0.028 210.4);
+  --color-info: oklch(75.2% 0.093 252.3);
+  --color-info-content: oklch(0% 0.046 27.4);
+  --color-success: oklch(57.6% 0.106 138.5);
+  --color-success-content: #f3f2f3;
+  --color-warning: oklch(90.6% 0.162 75.8);
+  --color-warning-content: oklch(10.4% 0.009 41.617);
+  --color-error: oklch(63.6% 0.206 17.6);
+  --color-error-content: #f3f2f3;
+  --radius-selector: 0.375rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: 'pbe-dark';
+  default: false;
+  prefersdark: true;
+  color-scheme: 'dark';
+  --color-base-100: oklch(18.5% 0.018 265);
+  --color-base-200: oklch(21% 0.02 265);
+  --color-base-300: oklch(30% 0.025 265);
+  --color-base-content: oklch(93% 0.008 265);
+  --color-primary: oklch(80% 0.1 262);
+  --color-primary-content: oklch(18% 0.05 265);
+  --color-secondary: oklch(70% 0.19 27);
+  --color-secondary-content: oklch(15% 0.03 27);
+  --color-accent: #eba437;
+  --color-accent-content: #010100;
+  --color-neutral: oklch(32% 0.02 265);
+  --color-neutral-content: oklch(93% 0.008 265);
+  --color-info: oklch(75.2% 0.093 252.3);
+  --color-info-content: oklch(15% 0.04 252);
+  --color-success: oklch(72% 0.13 145);
+  --color-success-content: oklch(15% 0.04 145);
+  --color-warning: oklch(85% 0.15 80);
+  --color-warning-content: oklch(15% 0.03 80);
+  --color-error: oklch(70% 0.19 22);
+  --color-error-content: oklch(15% 0.03 22);
+  --radius-selector: 0.375rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 5rem;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-base-100 text-base-content font-sans;
+  }
+}
+
+/* Components, so Tailwind utilities in the layout (lg:hidden, …) still win over them. */
+@layer components {
+  /* --- Frame: sidebar, header, columns --- */
+
+  .doc-sidebar {
+    @apply bg-base-200 border-base-300 min-h-full w-72 border-r px-4 py-5;
+  }
+
+  .doc-nav {
+    @apply text-[0.9375rem];
+  }
+
+  .doc-nav-section {
+    @apply text-base-content/70 px-3 pt-6 pb-1.5 text-xs font-semibold tracking-wider uppercase;
+  }
+
+  .doc-nav a {
+    @apply text-base-content/85 hover:bg-base-300/60 hover:text-base-content block rounded-md px-3 py-1.5 transition-colors;
+  }
+
+  .doc-nav a.doc-nav-current {
+    @apply bg-primary/10 text-primary font-semibold;
+  }
+
+  .doc-sidebar > .doc-brand {
+    @apply mb-1;
+  }
+
+  .doc-brand {
+    @apply text-primary flex items-baseline gap-1.5 px-3 text-lg font-bold tracking-tight;
+  }
+
+  .doc-brand span {
+    @apply text-base-content/70 font-medium;
+  }
+
+  .doc-header {
+    @apply bg-base-100/85 border-base-300 sticky top-0 z-10 flex h-14 items-center gap-2 border-b px-4 backdrop-blur sm:px-6 lg:px-10;
+  }
+
+  .doc-columns {
+    @apply mx-auto flex max-w-6xl gap-12 px-5 sm:px-8 lg:px-10;
+  }
+
+  .doc-main {
+    @apply max-w-3xl min-w-0 flex-1 pt-10 pb-20;
+  }
+
+  /* --- On this page --- */
+
+  .doc-toc {
+    @apply sticky top-14 hidden max-h-[calc(100vh-3.5rem)] w-56 shrink-0 self-start overflow-y-auto py-10 text-sm xl:block;
+  }
+
+  .doc-toc-title {
+    @apply text-base-content/70 mb-3 text-xs font-semibold tracking-wider uppercase;
+  }
+
+  .doc-toc ul {
+    @apply border-base-300 border-l;
+  }
+
+  .doc-toc a {
+    @apply text-base-content/70 hover:text-base-content -ml-px block border-l-2 border-transparent py-1 pl-3 leading-snug transition-colors;
+  }
+
+  .doc-toc .doc-toc-3 a {
+    @apply pl-6;
+  }
+
+  .doc-toc a.doc-toc-current {
+    @apply border-primary text-primary font-medium;
+  }
+
+  /* --- The article --- */
+
+  .doc-article h1 {
+    @apply text-3xl font-bold tracking-tight text-balance sm:text-4xl;
+  }
+
+  .doc-lead {
+    @apply text-base-content/75 mt-3 text-lg leading-relaxed text-pretty;
+  }
+
+  .doc-prose {
+    @apply mt-8 text-[1.0625rem] leading-7;
+  }
+
+  .doc-prose > * + * {
+    @apply mt-5;
+  }
+
+  .doc-heading {
+    @apply flex items-baseline gap-2;
+  }
+
+  .doc-prose .doc-h2 {
+    @apply border-base-300 mt-12 border-t pt-8 text-2xl font-semibold tracking-tight;
+  }
+
+  .doc-prose .doc-h3 {
+    @apply mt-9 text-xl font-semibold tracking-tight;
+  }
+
+  .doc-prose .doc-h4 {
+    @apply mt-7 font-semibold;
+  }
+
+  .doc-prose .doc-heading + * {
+    @apply mt-3;
+  }
+
+  .doc-anchor {
+    @apply text-base-content/60 hover:text-primary font-normal no-underline opacity-0 transition-opacity;
+  }
+
+  .doc-heading:hover > .doc-anchor,
+  .doc-anchor:focus-visible {
+    @apply opacity-100;
+  }
+
+  .doc-prose a:not(.doc-anchor) {
+    @apply text-primary decoration-primary/40 hover:decoration-primary font-medium underline underline-offset-3 transition-colors;
+  }
+
+  .doc-prose strong {
+    @apply font-semibold;
+  }
+
+  .doc-prose ul {
+    @apply list-disc pl-6;
+  }
+
+  .doc-prose ol {
+    @apply list-decimal pl-6;
+  }
+
+  .doc-prose li + li {
+    @apply mt-2;
+  }
+
+  .doc-prose li::marker {
+    @apply text-base-content/60;
+  }
+
+  .doc-prose :not(pre) > code {
+    @apply bg-base-200 border-base-300 rounded border px-1.5 py-0.5 font-mono text-[0.875em];
+  }
+
+  .doc-prose blockquote {
+    @apply border-base-300 text-base-content/80 border-l-4 pl-4 italic;
+  }
+
+  .doc-prose img {
+    @apply border-base-300 rounded-box mx-auto border shadow-lg shadow-black/5;
+  }
+
+  .doc-prose hr {
+    @apply border-base-300 my-10;
+  }
+
+  /* Tables scroll sideways on a phone rather than squeeze. */
+  .doc-table {
+    @apply border-base-300 rounded-box overflow-x-auto border;
+  }
+
+  .doc-table table {
+    @apply w-full min-w-xl text-left text-[0.9375rem];
+  }
+
+  .doc-table th {
+    @apply bg-base-200 border-base-300 border-b px-4 py-2.5 font-semibold whitespace-nowrap;
+  }
+
+  .doc-table td {
+    @apply border-base-300 border-t px-4 py-2.5 align-top;
+  }
+
+  .doc-table tr:first-child td {
+    @apply border-t-0;
+  }
+
+  /* --- Asides (Starlight's :::note, :::tip, :::caution, :::danger) --- */
+
+  .doc-aside {
+    --aside: var(--color-info);
+    @apply rounded-box border-l-4 px-5 py-4;
+    border-color: var(--aside);
+    background: color-mix(in oklab, var(--aside) 12%, var(--color-base-100));
+  }
+
+  .doc-aside > * + * {
+    @apply mt-2;
+  }
+
+  .doc-aside-tip {
+    --aside: var(--color-success);
+  }
+
+  .doc-aside-caution {
+    --aside: var(--color-warning);
+  }
+
+  .doc-aside-danger {
+    --aside: var(--color-error);
+  }
+
+  .doc-aside-title {
+    @apply text-sm font-semibold tracking-wide uppercase;
+  }
+
+  /* --- Code examples --- */
+
+  .doc-code {
+    @apply rounded-box overflow-hidden border border-slate-800 bg-slate-950 text-slate-100;
+  }
+
+  .doc-code-bar {
+    @apply flex items-center justify-between border-b border-slate-800 bg-slate-900 px-4 py-1.5 text-xs font-medium text-slate-300;
+  }
+
+  .doc-copy {
+    @apply cursor-pointer rounded px-2 py-1 text-slate-300 transition-colors hover:bg-slate-800 hover:text-white;
+  }
+
+  .doc-code pre {
+    @apply overflow-x-auto px-4 py-3.5 font-mono text-[0.8125rem] leading-6;
+  }
+
+  .tok-section {
+    @apply font-semibold text-amber-300;
+  }
+
+  .tok-header {
+    @apply text-sky-300;
+  }
+
+  .tok-string {
+    @apply text-emerald-300;
+  }
+
+  .tok-punct {
+    @apply text-slate-400;
+  }
+
+  /* --- Previous / next --- */
+
+  .doc-pagination {
+    @apply mt-16 grid gap-4 sm:grid-cols-2;
+  }
+
+  .doc-pager {
+    @apply border-base-300 rounded-box hover:border-primary flex flex-col gap-1 border px-5 py-4 transition-colors;
+  }
+
+  .doc-pager-next {
+    @apply sm:col-start-2 sm:text-right;
+  }
+
+  .doc-pager-label {
+    @apply text-base-content/70 text-sm;
+  }
+
+  .doc-pager-title {
+    @apply text-primary font-semibold;
+  }
+}

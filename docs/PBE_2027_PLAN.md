@@ -24,7 +24,7 @@ Status: **draft 2**, updated with review comments. Once agreed, each `- [ ]` ite
 
 - **Question types:** PG and PS merge into a single Points type.
 
-- **Landing page and docs:** Astro + Starlight (build-time only; Bun serves the static output).
+- **Landing page and docs:** Bun alone (decided Dec 8, instead of Astro + Starlight): Markdown docs rendered by `Bun.markdown` into one layout styled like the app; the landing page is hand-written static HTML. The Markdown stays portable to Starlight (#79).
 
 - **Questions during a run (Nov 30, #95):** once a run starts, the question set is frozen: no adding, deleting or moving questions until it's back to start with no answers. Unanswered questions stay editable; an answered question's key can be corrected until it's graded.
 - **Grading is recorded per answer (#106):** who graded each answer and when; a judge's progress counts only their own assignment, whoever graded it.
@@ -245,9 +245,9 @@ Then the tickets that don't depend on Phase 4, in this order: #98, #99, #100 (Ph
 In order (reordered Dec 8: the site and URLs first, then content):
 
 - [x] #80 Move the app to `/app`, with redirects; `/` redirects to `/app` until the landing page exists.
-- [ ] #79 Set up Astro + Starlight in `site/` for the landing page and docs. The Railway build runs `astro build`, and Bun serves the static output at `/` and `/docs`. Docs are Markdown, and in-app "Learn more" links point at their headings.
+- [ ] #79 Docs site with Bun: Markdown in `site/docs/` rendered by `Bun.markdown` into a shared layout at `/docs` (no new packages, no build step), raw Markdown and `llms.txt` for AI tools. Written so it could move to Starlight unchanged; in-app "Learn more" links point at heading anchors.
 - [ ] #85 Playwright-generated screenshots, starting with the landing page hero.
-- [ ] #81 Landing page at `/`.
+- [ ] #81 Landing page at `/`: hand-written static HTML with the app's Tailwind + daisyUI.
 - [ ] #83 Docs that work with AI tools: the full event file format page (#91) plus `llms.txt`, so any AI assistant can produce importable files. Recommend CSV for AI output, since models often turn tabs into spaces.
 - [ ] #82 Docs at `/docs`: how to run an event, a page per feature (what/why/how), and a reference (linking to #83's format page).
 - [ ] #84 In-app help, kept light: a Help link and a few `?` icons with "Learn more" links to the docs.

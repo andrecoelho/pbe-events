@@ -1,0 +1,99 @@
+import { docsNav } from '../../../site/nav';
+import { createSlugger, parseFrontMatter, renderDoc } from '@/server/docs/markdown';
+import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
+
+describe('createSlugger', () => {
+  // What github-slugger (Starlight's heading anchors) gives for the same headings.
+  test.each([
+    ['Fill in the blank', 'fill-in-the-blank'],
+    ["What's new?", 'whats-new'],
+    ['Points (P) & T/F', 'points-p--tf'],
+    ['Preguntas en Español', 'preguntas-en-español'],
+    ['  Spaces  ', '--spaces--'],
+    ['snake_case and-hyphens', 'snake_case-and-hyphens']
+  ])('%p → %p', (text, slug) => {
+    expect(createSlugger()(text)).toBe(slug);
+  });
+
+  test('repeated headings get -1, -2', () => {
+    const slug = createSlugger();
+
+    expect([slug('Example'), slug('Example'), slug('Example')]).toEqual(['example', 'example-1', 'example-2']);
+  });
+});
+
+describe('parseFrontMatter', () => {
+  test('reads title and description, quoted or not', () => {
+    const { meta, body } = parseFrontMatter('---\ntitle: "Question types"\ndescription: How it works\n---\n\nText');
+
+    expect(meta).toEqual({ title: 'Question types', description: 'How it works' });
+    expect(body).toBe('\nText');
+  });
+
+  test('a page without front matter is all body', () => {
+    expect(parseFrontMatter('# Hi')).toEqual({ meta: {}, body: '# Hi' });
+  });
+});
+
+describe('renderDoc', () => {
+  test('headings get anchors beside them, and h2/h3 go to "On this page"', () => {
+    const doc = renderDoc('## Fill in the *blank*\n\n### How answers are matched\n\n#### Details');
+
+    expect(doc.html).toContain(
+      '<div class="doc-heading doc-h2"><h2 id="fill-in-the-blank">Fill in the <em>blank</em></h2>' +
+        '<a class="doc-anchor" href="#fill-in-the-blank" aria-label="Link to Fill in the blank">#</a></div>'
+    );
+    expect(doc.html).toContain('<h4 id="details">');
+    expect(doc.headings).toEqual([
+      { level: 2, id: 'fill-in-the-blank', text: 'Fill in the blank' },
+      { level: 3, id: 'how-answers-are-matched', text: 'How answers are matched' }
+    ]);
+  });
+
+  test("Starlight's asides, with their default or own title, Markdown inside", () => {
+    const { html } = renderDoc(':::tip\nUse **CSV**.\n:::\n\n:::caution[Same blanks]\nCheck it.\n:::');
+
+    expect(html).toContain('<aside class="doc-aside doc-aside-tip" aria-label="Tip">');
+    expect(html).toContain('<p class="doc-aside-title">Tip</p>');
+    expect(html).toContain('<strong>CSV</strong>');
+    expect(html).toContain('<p class="doc-aside-title">Same blanks</p>');
+    expect(html).not.toContain(':::');
+  });
+
+  test('asides inside a code example stay as written', () => {
+    const { html } = renderDoc('```md\n:::tip\nHi\n:::\n```');
+
+    expect(html).toContain(':::tip');
+    expect(html).not.toContain('<aside');
+  });
+
+  test('CSV examples are coloured and escaped, with a copy button', () => {
+    const { html } = renderDoc('```csv\n[Teams]\nName,Language\n"<b>A, B</b>",en\n```');
+
+    expect(html).toContain('<button type="button" class="doc-copy" data-copy>Copy</button>');
+    expect(html).toContain('<span class="tok-section">[Teams]</span>');
+    expect(html).toContain('<span class="tok-header">Name,Language</span>');
+    expect(html).toContain('<span class="tok-string">&quot;&lt;b&gt;A, B&lt;/b&gt;&quot;</span>');
+    expect(html).not.toContain('<b>');
+  });
+
+  test('tables scroll on their own, images load from /docs/images/', () => {
+    const { html } = renderDoc('| a | b |\n| - | - |\n| 1 | 2 |\n\n![Alt](./images/shot.png)');
+
+    expect(html).toContain('<div class="doc-table"><table>');
+    expect(html).toContain('<img loading="lazy" src="/docs/images/shot.png" alt="Alt"');
+  });
+});
+
+test('every page in the sidebar exists and has a title and description', async () => {
+  for (const section of docsNav) {
+    for (const entry of section.pages) {
+      const slug = typeof entry === 'string' ? entry : entry.slug;
+      const doc = renderDoc(await Bun.file(join(import.meta.dir, '../../../site/docs', `${slug}.md`)).text());
+
+      expect(doc.title, slug).not.toBe('');
+      expect(doc.description, slug).not.toBe('');
+    }
+  }
+});

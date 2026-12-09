@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}" />
+    <meta property="og:title" content="{{title}}" />
+    <meta property="og:description" content="{{description}}" />
+    <link rel="icon" type="image/png" href="../src/assets/favicon-128.png" />
+    <link rel="stylesheet" href="./docs.css" />
+    <script type="module" src="./docs.ts"></script>
+  </head>
+
+  <body>
+    <div class="drawer lg:drawer-open">
+      <input id="docs-nav" type="checkbox" class="drawer-toggle" aria-label="Show the docs menu" />
+
+      <div class="drawer-content min-w-0">
+        <header class="doc-header">
+          <label for="docs-nav" class="btn btn-ghost btn-sm btn-square lg:hidden" aria-label="Open the docs menu">
+            <svg
+              viewBox="0 0 24 24"
+              class="size-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </label>
+          <a href="/docs" class="doc-brand lg:hidden">Run PBE <span>Docs</span></a>
+          <a href="/app" class="btn btn-primary btn-sm ml-auto">Open the app</a>
+        </header>
+
+        <div class="doc-columns">
+          <main class="doc-main">
+            <article class="doc-article">
+              <h1>{{heading}}</h1>
+              {{lead}}
+              <div class="doc-prose">{{content}}</div>
+            </article>
+            <nav class="doc-pagination" aria-label="Previous and next page">{{pagination}}</nav>
+          </main>
+
+          <nav class="doc-toc" aria-label="On this page">{{toc}}</nav>
+        </div>
+      </div>
+
+      <div class="drawer-side z-20">
+        <label for="docs-nav" aria-label="Close the docs menu" class="drawer-overlay"></label>
+        <aside class="doc-sidebar">
+          <a href="/docs" class="doc-brand">Run PBE <span>Docs</span></a>
+          <ul class="doc-nav">
+            {{sidebar}}
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </body>
+</html>

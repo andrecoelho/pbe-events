@@ -5,6 +5,7 @@ import app from '@/frontend/app/app.html';
 import login from '@/frontend/login/login.html';
 import presenter from '@/frontend/presenter/presenter.html';
 import team from '@/frontend/team/team.html';
+import { createDocsRoutes } from '@/server/docs/site';
 import { createAdminRoutes } from '@/server/routes/admin';
 import { adminUserRoutes } from '@/server/routes/adminUsers';
 import { announcementRoutes } from '@/server/routes/announcement';
@@ -29,6 +30,7 @@ import { apiNotFound, textNotFound } from '@/server/utils/responses';
 import { WebSocketServer } from '@/server/webSocket';
 import { sql } from 'bun';
 import { join } from 'node:path';
+import docsLayout from '../../site/layout.html';
 import { styleText } from 'node:util';
 
 // The admin page's Health section shows the last errors and warnings (#60).
@@ -38,6 +40,7 @@ const appNounce = Bun.randomUUIDv7();
 const loginNounce = Bun.randomUUIDv7();
 const presenterNounce = Bun.randomUUIDv7();
 const teamNounce = Bun.randomUUIDv7();
+const docsLayoutNounce = Bun.randomUUIDv7();
 
 const wsServer = new WebSocketServer();
 
@@ -61,6 +64,7 @@ const server = Bun.serve({
     [`/${appNounce}`]: app,
     [`/${teamNounce}`]: team,
     [`/${presenterNounce}`]: presenter,
+    [`/${docsLayoutNounce}`]: docsLayout,
     '/browser-check.js': {
       GET: async () => {
         browserCheck ??= buildBrowserCheck();
@@ -94,7 +98,12 @@ const server = Bun.serve({
     ...createRunsRoutes(wsServer),
     ...createAdminRoutes(wsServer),
     ...adminUserRoutes,
-    ...announcementRoutes
+    ...announcementRoutes,
+    // The docs (#79): Markdown pages filled into the bundled layout.
+    ...createDocsRoutes(
+      (): Promise<string> => fetch(`${server.url}${docsLayoutNounce}`).then((res) => res.text()),
+      isDevelopment
+    )
   },
   async fetch(req): Promise<Response | undefined> {
     const url = new URL(req.url);
@@ -154,7 +163,6 @@ const server = Bun.serve({
       }
     }
 
-    // /docs is for the documentation site (#79).
     return textNotFound();
   },
   websocket: wsServer.createHandlers(),
