@@ -285,13 +285,15 @@ export function Permissions() {
                 // Beside the table, so however many gaps there are, the table stays in view (#113).
                 <aside
                   aria-label='Coverage gaps'
-                  className='flex-none self-start max-h-full overflow-auto rounded-box border border-warning/40 bg-warning/5 p-3 w-min min-w-44'
+                  // A surface like the table's, so the background picture doesn't show through; the warning tint is a
+                  // gradient layered on top of it.
+                  className='surface flex-none self-start max-h-full overflow-auto bg-linear-to-b from-warning/10 to-warning/10 p-3 w-min min-w-44'
                 >
                   <div className='flex items-center gap-2 font-semibold text-sm mb-1 whitespace-nowrap'>
                     <Icon name='exclamation-triangle' className='size-4 text-warning' />
                     Coverage gaps
                   </div>
-                  <p className='text-xs text-base-content/60 mb-2'>{gapsSummary(gaps)}</p>
+                  <p className='text-xs text-base-content/70 mb-2'>{gapsSummary(gaps)}</p>
                   <CoverageGapsStrip questions={snap.questions} gaps={gaps} />
                 </aside>
               )}
