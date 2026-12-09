@@ -11,13 +11,12 @@ Join codes, answers and results are never in the file, so sharing it never lets 
 
 ## Ask an AI assistant to write it
 
-1. Give the assistant this page. If it can read web pages, paste the link to [this page as Markdown](/docs/event-file.md); otherwise save that page and attach it.
+1. Ask for an event file, with a prompt like the one below. It links to this page, so an assistant that reads web pages finds the format on its own. If yours can't, save [this page as Markdown](/docs/event-file.md) and attach it.
 2. Paste or attach your questions, in any form: a document, a list, a scan of last year's questions.
-3. Ask for an event file, with a prompt like the one below.
-4. Save the reply as a `.csv` file, then import it with **Import event** on the Events page.
+3. Save the reply as a `.csv` file, then import it with **Import event** on the Events page.
 
 ```text
-Write a Run PBE event file in CSV, following the format on the page I gave you.
+Write a Run PBE event file in CSV, following the format at {{site}}/docs/event-file.md
 Languages: English (en) and Spanish (es).
 Use the questions below. Every question needs an English row and a Spanish row.
 Use Points questions worth 2 points with 30 seconds, unless a question says otherwise.

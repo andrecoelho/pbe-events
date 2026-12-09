@@ -1,6 +1,6 @@
 import { docsNav } from '../../../site/nav';
 import { createSlugger, parseFrontMatter, renderDoc } from '@/server/docs/markdown';
-import { llmsTxt, loadPages } from '@/server/docs/site';
+import { createDocsRoutes, llmsTxt, loadPages } from '@/server/docs/site';
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 
@@ -111,5 +111,19 @@ test('llms.txt links every docs page as Markdown, and the event file page first 
     for (const entry of section.pages) {
       expect(text).toContain(`(https://example.com/docs/${typeof entry === 'string' ? entry : entry.slug}.md): `);
     }
+  }
+});
+
+test("the event file page's AI prompt links to the site it is served from, as HTML and as Markdown (#83)", async () => {
+  const routes = createDocsRoutes(async () => '<main>{{content}}</main>', false);
+  const get = async (slug: string) => {
+    const req = Object.assign(new Request(`http://pbe.test/docs/${slug}`), { params: { slug } });
+
+    return (await routes['/docs/:slug'].GET(req as Bun.BunRequest<'/docs/:slug'>)).text();
+  };
+
+  for (const text of [await get('event-file'), await get('event-file.md')]) {
+    expect(text).toContain('following the format at http://pbe.test/docs/event-file.md');
+    expect(text).not.toContain('{{site}}');
   }
 });

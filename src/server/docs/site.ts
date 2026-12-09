@@ -128,7 +128,10 @@ export function createDocsRoutes(fetchLayout: () => Promise<string>, isDevelopme
     return loading;
   };
 
-  const servePage = async (slug: string) => {
+  // A page can write {{site}} for the site's own address (#83), so a link an organizer copies, like the AI prompt on
+  // the event file page, points at the site they read it on.
+  const servePage = async (slug: string, req: Request) => {
+    const withSite = (text: string) => text.replaceAll('{{site}}', appUrl(req));
     const { layout, pages } = await load();
     const markdown = slug.endsWith('.md');
     const page = pages.find((p) => p.slug === (markdown ? slug.slice(0, -3) : slug));
@@ -139,12 +142,14 @@ export function createDocsRoutes(fetchLayout: () => Promise<string>, isDevelopme
 
     // The page as Markdown, for AI tools (#83).
     if (markdown) {
-      return new Response(Bun.file(join(DOCS_DIR, `${page.slug}.md`)), {
+      return new Response(withSite(await Bun.file(join(DOCS_DIR, `${page.slug}.md`)).text()), {
         headers: { 'content-type': 'text/markdown; charset=utf-8' }
       });
     }
 
-    return new Response(fill(layout, pages, page), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(fill(layout, pages, { ...page, html: withSite(page.html) }), {
+      headers: { 'content-type': 'text/html; charset=utf-8' }
+    });
   };
 
   return {
@@ -154,8 +159,8 @@ export function createDocsRoutes(fetchLayout: () => Promise<string>, isDevelopme
           headers: { 'content-type': 'text/plain; charset=utf-8' }
         })
     },
-    '/docs': { GET: () => servePage('index') },
-    '/docs/:slug': { GET: (req: Bun.BunRequest<'/docs/:slug'>) => servePage(req.params.slug) },
+    '/docs': { GET: (req: Request) => servePage('index', req) },
+    '/docs/:slug': { GET: (req: Bun.BunRequest<'/docs/:slug'>) => servePage(req.params.slug, req) },
     '/docs/images/:file': {
       GET: async (req: Bun.BunRequest<'/docs/images/:file'>) => {
         const file = Bun.file(join(DOCS_DIR, 'images', basename(req.params.file)));
