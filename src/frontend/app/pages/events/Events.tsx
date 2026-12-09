@@ -149,6 +149,13 @@ export const Events = memo(() => {
                   </button>
                   .
                 </p>
+                <p className='text-sm text-base-content/70 mt-1'>
+                  New to Run PBE?{' '}
+                  <a href='/docs/run-an-event' target='_blank' className='link link-primary font-medium'>
+                    How to run an event
+                  </a>
+                  .
+                </p>
               </div>
             )}
 

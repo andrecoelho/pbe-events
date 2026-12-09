@@ -148,3 +148,27 @@ test('every link between docs pages goes to a page in the sidebar, and to a head
     }
   }
 });
+
+test("the app's links into the docs go to a page and a heading it has (#84)", async () => {
+  const pages = await loadPages();
+  const anchors = new Map(pages.map((page) => [page.path, new Set(page.headings.map((heading) => heading.id))]));
+  const frontend = join(import.meta.dir, '../../frontend');
+  let links = 0;
+
+  for await (const file of new Bun.Glob('**/*.tsx').scan(frontend)) {
+    const source = await Bun.file(join(frontend, file)).text();
+
+    for (const [, href = ''] of source.matchAll(/href='(\/docs[^']*)'/g)) {
+      const [path = '', anchor] = href.split('#');
+
+      links++;
+      expect(anchors.has(path), `${file}: ${href}`).toBe(true);
+
+      if (anchor) {
+        expect(anchors.get(path)?.has(anchor), `${file}: ${href}`).toBe(true);
+      }
+    }
+  }
+
+  expect(links).toBeGreaterThan(4);
+});

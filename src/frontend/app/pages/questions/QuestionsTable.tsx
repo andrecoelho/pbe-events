@@ -546,7 +546,7 @@ export const QuestionsTable = memo(() => {
         className={`QuestionsTable table table-sm table-pin-rows ${rect ? 'multi' : ''}`}
         onMouseUp={handleMouseUp}
       >
-        <QuestionsTableColumns />
+        <QuestionsTableColumns help />
         {/* One tbody per question (and slide), so hovering any of its rows shows its delete button. */}
         {items.map((item, index) => {
           const row =

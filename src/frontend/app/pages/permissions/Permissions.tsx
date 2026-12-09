@@ -11,6 +11,7 @@ import {
   useGridEditing
 } from '@/frontend/components/GridTable';
 import { FloatingTip } from '@/frontend/components/FloatingTip';
+import { HelpTip } from '@/frontend/components/HelpTip';
 import { Icon } from '@/frontend/components/Icon';
 import { SaveState } from '@/frontend/components/SaveState';
 import { toast } from '@/frontend/components/Toast';
@@ -269,7 +270,11 @@ export function Permissions() {
             <div className='flex items-stretch gap-4 mb-4'>
               <p className='surface toolbar-panel flex-1 text-base-content/80'>
                 Click a role to change it: admins manage the event, judges grade. Assignments split the grading among
-                judges. Add User takes their email.
+                judges. Add User takes their email.{' '}
+                <HelpTip label='Judge assignments' href='/docs/permissions#split-the-grading'>
+                  Give each judge the questions, teams or languages they grade; an empty part means all. A judge with no
+                  assignment grades everything, and Coverage gaps shows answers no judge is expecting.
+                </HelpTip>
               </p>
               <div className='surface toolbar-panel flex-none'>
                 <SaveState state={snap.saveState} />

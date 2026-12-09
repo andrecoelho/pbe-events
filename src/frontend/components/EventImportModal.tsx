@@ -1,4 +1,5 @@
 import { api } from '@/frontend/utils/api';
+import { HelpTip } from '@/frontend/components/HelpTip';
 import { modal } from '@/frontend/components/Modal';
 import { SECTION_TITLES, SECTIONS, type SectionName } from '@/server/eventFile';
 import type { ImportSummary } from '@/server/services/eventFile';
@@ -249,7 +250,15 @@ function EventImportModal(props: Props) {
 
   return (
     <div className='modal-box max-w-2xl'>
-      <h3 className='font-bold text-lg'>{isNew ? 'Import as a new event' : 'Import event file'}</h3>
+      <h3 className='font-bold text-lg'>
+        {isNew ? 'Import as a new event' : 'Import event file'}{' '}
+        <HelpTip label='Importing an event file' href='/docs/event-file#importing'>
+          {isNew
+            ? 'The checked sections make a new event, with you as its owner. '
+            : 'The checked sections are added to the event: languages match by code, teams by name, permissions by email, and questions go after the existing ones. Replace all replaces them instead. '}
+          Nothing is saved if the file has a problem.
+        </HelpTip>
+      </h3>
       <p className='text-sm opacity-60 mb-4 break-all'>{file.name}</p>
 
       {isNew && found && (
