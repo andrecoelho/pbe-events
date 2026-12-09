@@ -3,6 +3,9 @@
 export type DocsNavPage = string | { slug: string; label: string };
 
 export const docsNav: { label: string; pages: DocsNavPage[] }[] = [
-  { label: 'Getting started', pages: [{ slug: 'index', label: 'Overview' }] },
-  { label: 'Writing questions', pages: ['question-types', 'event-file'] }
+  { label: 'Getting started', pages: [{ slug: 'index', label: 'Overview' }, 'run-an-event'] },
+  { label: 'Setting up', pages: ['events', 'languages', 'questions', 'teams', 'permissions'] },
+  { label: 'On the day', pages: ['run', 'presenter', 'team-devices'] },
+  { label: 'After the event', pages: ['grading', 'results'] },
+  { label: 'Reference', pages: ['question-types', 'event-file', 'roles', 'keyboard-shortcuts'] }
 ];

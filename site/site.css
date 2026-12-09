@@ -242,6 +242,11 @@
     @apply bg-base-200 border-base-300 rounded border px-1.5 py-0.5 font-mono text-[0.875em];
   }
 
+  /* Keys (#82): daisyUI's kbd, at the text's size. */
+  .doc-prose kbd {
+    @apply kbd kbd-sm;
+  }
+
   .doc-prose blockquote {
     @apply border-base-300 text-base-content/80 border-l-4 pl-4 italic;
   }

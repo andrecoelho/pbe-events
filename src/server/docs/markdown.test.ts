@@ -127,3 +127,24 @@ test("the event file page's AI prompt links to the site it is served from, as HT
     expect(text).not.toContain('{{site}}');
   }
 });
+
+test('every link between docs pages goes to a page in the sidebar, and to a heading it has (#82)', async () => {
+  const pages = await loadPages();
+  const anchors = new Map(pages.map((page) => [page.path, new Set(page.headings.map((heading) => heading.id))]));
+
+  for (const page of pages) {
+    for (const [, href = ''] of page.html.matchAll(/<a href="([^"]+)"/g)) {
+      const [path = '', anchor] = href.startsWith('#') ? [page.path, href.slice(1)] : href.split('#');
+
+      if (!path.startsWith('/docs') || path.endsWith('.md') || path.startsWith('/docs/images/')) {
+        continue;
+      }
+
+      expect(anchors.has(path), `${page.slug}: ${href}`).toBe(true);
+
+      if (anchor) {
+        expect(anchors.get(path)?.has(anchor), `${page.slug}: ${href}`).toBe(true);
+      }
+    }
+  }
+});
