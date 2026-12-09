@@ -185,12 +185,16 @@ export function Permissions() {
               <col className='w-48' />
               <col className='w-56' />
               <col className='w-32' />
+              <col className='w-10' />
             </colgroup>
             <thead>
               <tr>
                 <th>Questions</th>
                 <th>Teams</th>
                 <th>Languages</th>
+                <th>
+                  <span className='sr-only'>Clear</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -235,6 +239,23 @@ export function Permissions() {
                     onMove={move}
                   />
                 )}
+                <td className='align-top'>
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-xs btn-square text-error'
+                    data-float-tip='Clear the assignment'
+                    aria-label={`Clear ${permission.firstName} ${permission.lastName}’s assignment`}
+                    onClick={async () => {
+                      if ([questionsKey, teamsKey, languagesKey].includes(editing?.key ?? '')) {
+                        setEditing(null);
+                      }
+
+                      reportFailure(await valt.clearAssignment(userId));
+                    }}
+                  >
+                    <Icon name='x-circle' className='size-4' />
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>

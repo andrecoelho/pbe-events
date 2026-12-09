@@ -504,6 +504,46 @@ describe.skipIf(!hasLocalDatabase)('live run: grading', () => {
       expect.objectContaining({ userId: event.judge.id, hasAssignment: true, part: mine.myPart })
     ]);
   });
+
+  test('judge assignments (#28): clearing a whole assignment gives the judge everything to grade again', async () => {
+    run = await openLiveRun(server.url);
+
+    const { event } = run;
+    const path = `/api/events/${event.id}/permissions/assignment`;
+
+    await run.owner.put(path, {
+      userId: event.judge.id,
+      questions: '1',
+      teamIds: [event.teams[0]!.id],
+      languageIds: []
+    });
+    expect((await run.judgeApi.get(`/api/events/${event.id}/answers`)).data.parts.myPart).toEqual({
+      questionIds: [event.questionIds[0]],
+      teamIds: [event.teams[0]!.id]
+    });
+
+    // The Permissions page's clear button saves every part empty at once; open Grade pages hear about it.
+    run.judge.mark();
+    const cleared = await run.owner.put(path, { userId: event.judge.id, questions: '', teamIds: [], languageIds: [] });
+
+    expect(cleared.data.assignment).toEqual({ questions: '', teamIds: [], languageIds: [] });
+    await run.judge.waitFor('ASSIGNMENTS_CHANGED');
+    expect((await run.owner.get(`/api/events/${event.id}/permissions`)).data.assignments[event.judge.id]).toEqual({
+      questions: '',
+      teamIds: [],
+      languageIds: []
+    });
+
+    // Every question and every team again (null: all), and no longer listed as having an assignment.
+    expect((await run.judgeApi.get(`/api/events/${event.id}/answers`)).data.parts.myPart).toEqual({
+      questionIds: null,
+      teamIds: null
+    });
+    expect((await run.admin.get(`/api/events/${event.id}/answers`)).data.parts.judges).toEqual([
+      expect.objectContaining({ userId: event.judge.id, hasAssignment: false })
+    ]);
+  });
+
   test('results tiers (#114): saved with the event, open Results screens reload, only managers set them', async () => {
     run = await openLiveRun(server.url);
     const { event, baseUrl, owner, admin, judgeApi } = run;

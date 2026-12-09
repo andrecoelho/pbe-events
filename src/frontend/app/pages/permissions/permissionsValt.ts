@@ -1,6 +1,6 @@
 import { trackSaves, type SaveStateValue } from '@/frontend/components/SaveState';
 import { api, type Outcome } from '@/frontend/utils/api';
-import { NO_ASSIGNMENT, parseQuestionSet, type Assignment } from '@/judgeAssignments';
+import { hasAssignment, NO_ASSIGNMENT, parseQuestionSet, type Assignment } from '@/judgeAssignments';
 import { proxy } from 'valtio';
 
 export type AssignmentTeam = { id: string; number: number; name: string; languageId: string };
@@ -168,6 +168,35 @@ export class PermissionsValt {
       api<{ assignment: Assignment }>(`/api/events/${this.store.eventId}/permissions/assignment`, {
         method: 'PUT',
         json: { userId, ...next }
+      })
+    );
+
+    if (!result.ok) {
+      this.store.assignments[userId] = before;
+      return { ok: false, error: result.error };
+    }
+
+    this.store.assignments[userId] = result.data.assignment;
+
+    return { ok: true };
+  }
+
+  // Empties a judge's whole assignment and closes its row.
+  async clearAssignment(userId: string): Promise<Outcome> {
+    this.store.openAssignments = this.store.openAssignments.filter((id) => id !== userId);
+
+    if (!hasAssignment(this.assignmentOf(userId))) {
+      return { ok: true };
+    }
+
+    const before = this.assignmentOf(userId);
+
+    this.store.assignments[userId] = NO_ASSIGNMENT;
+
+    const result = await this.track(
+      api<{ assignment: Assignment }>(`/api/events/${this.store.eventId}/permissions/assignment`, {
+        method: 'PUT',
+        json: { userId, ...NO_ASSIGNMENT }
       })
     );
 
