@@ -32,6 +32,8 @@ export type TestEvent = {
 };
 
 export type TestEventOptions = {
+  // The event's name (default `Test Event` and a few characters of its id); the doc screenshots use the demo's name.
+  name?: string;
   // Every question's time limit (default 30 s); short timers keep timer tests quick.
   seconds?: number;
   // The run's grace period in seconds (default 0).
@@ -56,7 +58,7 @@ export async function createTestEvent(options: TestEventOptions = {}): Promise<T
   const key = Bun.randomUUIDv7();
   const prefix = `test-${key}`;
   const eventId = `${prefix}-event`;
-  const name = `Test Event ${key.slice(-6)}`;
+  const name = options.name ?? `Test Event ${key.slice(-6)}`;
 
   const users = (['owner', 'admin', 'judge'] as const).map((role) => ({
     id: `${prefix}-${role}`,
@@ -138,6 +140,7 @@ if (import.meta.main) {
     console.log(
       JSON.stringify(
         await createTestEvent({
+          name: arg('--name'),
           seconds: number('--seconds'),
           gracePeriod: number('--grace'),
           pauseBefore: number('--pause-before'),

@@ -20,7 +20,8 @@
     "test": "bun test",
     "smoke": "scripts/smoke/compare.sh",
     "test:e2e": "playwright test --project chromium",
-    "test:e2e:smoke": "playwright test --project webkit --project firefox"
+    "test:e2e:smoke": "playwright test --project webkit --project firefox",
+    "screenshots": "playwright test --config screenshots/playwright.config.ts"
   },
   "dependencies": {
     "bun-plugin-tailwind": "^0.1.2",

@@ -30,6 +30,7 @@ function bun(...args: string[]) {
 
 export function createEvent(options: TestEventOptions = {}): TestEvent {
   const args = [
+    ...(options.name === undefined ? [] : ['--name', options.name]),
     ...(options.seconds === undefined ? [] : ['--seconds', String(options.seconds)]),
     ...(options.gracePeriod === undefined ? [] : ['--grace', String(options.gracePeriod)]),
     ...(options.settings === undefined ? [] : ['--settings', JSON.stringify(options.settings)]),

@@ -11,7 +11,7 @@ Every question in an event has one of three types. The type decides what teams s
 | True/False        | A True or False button | You choose       | Run PBE, judges can override |
 | Fill in the blank | One box for each blank | 1 for each blank | Run PBE, judges can override |
 
-![The questions page, with points, true/false and fill in the blank questions in English and Spanish](./images/questions-page.png)
+![The questions page, with points, true/false and fill in the blank questions in English and Spanish](./images/questions-page.webp)
 
 ## Points
 

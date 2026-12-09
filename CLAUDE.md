@@ -13,6 +13,7 @@ bun run format         # oxfmt; `format:check` is what CI runs
 bun test               # bun:test, files named *.test.ts next to the code
 bun run test:e2e       # browser tests for running an event (Playwright; see Testing a live run)
 bun run test:e2e:smoke # their smoke subset in WebKit and Firefox; before each release
+bun run screenshots    # local only: regenerate the landing page and docs screenshots (screenshots/, #85)
 bun run smoke [ref]    # local only: API write-path smoke test here vs. a git ref (default origin/staging), diffed
 bun run migrate        # apply pending migrations to POSTGRES_URL
 bun run db:reset       # local only: rebuild the database from migrations (asks first)
