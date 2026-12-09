@@ -87,7 +87,9 @@ export const TrueFalseAnswer = () => {
   const snap = useSnapshot(valt.store, { sync: true });
   // The team's pick on this device, else the answer the server has (after a reload or reconnect).
   const [picked, setAnswer] = useState<boolean | null>(null);
-  const answer: boolean | null = picked ?? (snap.answer ? JSON.parse(snap.answer as string) : null);
+  // Saved as "true"/"false"; anything else (a question whose type changed) counts as no answer yet.
+  const saved = snap.answer === 'true' ? true : snap.answer === 'false' ? false : null;
+  const answer: boolean | null = picked ?? saved;
   const trueButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
