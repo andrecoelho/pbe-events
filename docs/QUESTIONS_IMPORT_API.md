@@ -23,8 +23,8 @@ Name,Regional 2027
 
 [Languages]
 Code,Name,Color
-en,English,#2563eb
-es,Español,#c2410c
+en,English,#406dce
+es,Español,#fbf06f
 
 [Teams]
 Name,Language

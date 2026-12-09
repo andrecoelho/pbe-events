@@ -1,21 +1,24 @@
 // Each language's color (#8), picked on the Languages page and shown wherever a language code is (the Grade,
-// Questions and Teams pages). A new language gets the one of these that looks most different from those in use. They're far apart
-// apart (no two closer than about 0.09 in colorDistance), and each is deep enough for white text at WCAG AA (4.5:1).
+// Questions and Teams pages). A new language gets the one of these that looks most different from those in use.
+// Built around the soft blue and pale yellow most events give English and Spanish, which a new event picks first:
+// the rest share their saturation (OKLCH chroma about 0.1 to 0.16) on the same two tiers, mid tones that carry white
+// text and light ones that carry black, each at WCAG AA (4.5:1) with the text textColorOn picks. No two are closer
+// than about 0.09 in colorDistance. From scratch: blue, yellow, red, lilac, green, mint, peach, teal, violet, pink.
 export const LANGUAGE_COLORS = [
-  '#2563eb', // blue
-  '#c2410c', // orange
-  '#15803d', // green
-  '#7c3aed', // violet
-  '#db2777', // pink
-  '#a16207', // mustard
-  '#0369a1', // sky
-  '#a21caf', // fuchsia
-  '#78350f', // brown
-  '#57534e' // stone
+  '#406dce', // blue
+  '#fbf06f', // yellow
+  '#c04442', // red
+  '#11813c', // green
+  '#8854bb', // violet
+  '#017e88', // teal
+  '#fec394', // peach
+  '#94f1d1', // mint
+  '#ffb5cd', // pink
+  '#bcc2fe' // lilac
 ] as const;
 
 // How far apart two colors look: the distance between them in OKLab, a color space built so that equal distances look
-// equally different. 0 is the same color; the palette's closest pair (orange and red) is about 0.09 apart.
+// equally different. 0 is the same color; the palette's closest pair (peach and pink) is about 0.09 apart.
 export function colorDistance(a: string, b: string): number {
   const [x, y] = [oklab(a), oklab(b)];
 
@@ -43,7 +46,7 @@ function oklab(color: string): [number, number, number] {
 
 // The color for a new language, given the colors the event's languages already have (picked from the palette or by
 // hand): the palette color that looks most different from all of them, i.e. whose nearest color in use is farthest
-// away. Ties go to the earlier one. From scratch: blue, orange, green, fuchsia, stone, pink, violet, sky, brown, mustard.
+// away. Ties go to the earlier one.
 export function nextLanguageColor(used: readonly string[]): string {
   if (used.length === 0) {
     return LANGUAGE_COLORS[0];
@@ -105,7 +108,7 @@ export function apcaContrast(text: string, background: string): number {
 }
 
 // Black or white text on a language's color (a `#rrggbb`), whichever APCA finds more readable. The colors are the
-// organizers' choice; this picks the better text for each. The palette's own colors all get white at WCAG AA.
+// organizers' choice; this picks the better text for each. The palette's own colors all reach WCAG AA with theirs.
 export function textColorOn(color: string): '#000000' | '#ffffff' {
   return apcaContrast('#ffffff', color) >= apcaContrast('#000000', color) ? '#ffffff' : '#000000';
 }

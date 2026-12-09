@@ -4,7 +4,7 @@
 // real event used (English blue, Spanish yellow). The live-run tests keep the demo's five questions (demoEvent.ts).
 import type { DemoQuestion } from '@/server/testing/demoEvent';
 
-export const SHOWCASE_COLORS = { en: '#2563eb', es: '#fbf437' } as const;
+export const SHOWCASE_COLORS = { en: '#406dce', es: '#fbf06f' } as const;
 
 // Before question 1.
 export const SHOWCASE_OPENING_SLIDES = [

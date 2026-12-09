@@ -265,7 +265,7 @@ function parseLanguages(section: RawSection, warnings: string[]): LanguageDefini
     const color = colorText ? parseColor(colorText) : undefined;
 
     if (color === null) {
-      fail(`Languages, row ${row.number}: “${colorText}” isn’t a color. Write it as #rrggbb, like #2563eb.`);
+      fail(`Languages, row ${row.number}: “${colorText}” isn’t a color. Write it as #rrggbb, like #406dce.`);
     }
 
     languages.push({ code, name, ...(color ? { color } : {}) });

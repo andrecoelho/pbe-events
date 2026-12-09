@@ -17,15 +17,15 @@ describe('nextLanguageColor', () => {
       picked.push(nextLanguageColor(picked));
     }
 
-    expect(picked.slice(0, 4)).toEqual(['#2563eb', '#c2410c', '#15803d', '#a21caf']);
+    expect(picked.slice(0, 4)).toEqual(['#406dce', '#fbf06f', '#c04442', '#bcc2fe']);
     expect(new Set(picked).size).toBe(LANGUAGE_COLORS.length);
   });
 
   test('stays away from colors picked by hand, not only exact palette colors', () => {
     // A deeper blue rules out the palette's blue as surely as the blue itself.
     expect(nextLanguageColor(['#002feb'])).toBe(nextLanguageColor([LANGUAGE_COLORS[0]]));
-    // A blue, an amber and a pink: the dark brown is the most different.
-    expect(nextLanguageColor(['#002feb', '#e98d0c', '#eb2498'])).toBe('#78350f');
+    // A blue, an amber and a pink: the green is the most different.
+    expect(nextLanguageColor(['#002feb', '#e98d0c', '#eb2498'])).toBe('#11813c');
   });
 
   test('always picks the palette color farthest from the nearest one in use', () => {
@@ -44,10 +44,9 @@ test('parseColor reads #rgb and #rrggbb', () => {
   expect(parseColor('blue')).toBeNull();
 });
 
-test('the palette is far apart, and every color carries white text at WCAG AA', () => {
+test('the palette is far apart, and every color carries its text at WCAG AA', () => {
   for (const [i, color] of LANGUAGE_COLORS.entries()) {
-    expect(textColorOn(color)).toBe('#ffffff');
-    expect(contrast(color, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color, textColorOn(color)), color).toBeGreaterThanOrEqual(4.5);
 
     for (const other of LANGUAGE_COLORS.slice(i + 1)) {
       expect(colorDistance(color, other)).toBeGreaterThan(0.085);
