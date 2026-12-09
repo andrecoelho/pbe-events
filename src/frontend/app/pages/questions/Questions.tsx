@@ -106,12 +106,11 @@ export const Questions = memo(() => {
     <QuestionsValtContext.Provider value={valt}>
       <div className='Questions flex-1 relative flex flex-col overflow-hidden'>
         <div className='flex-1 overflow-hidden p-8 flex flex-col'>
-          {frozen && <FrozenBanner eventId={snap.eventId} freeze={snap.freeze} />}
-
           {snap.initialized && (
-            <div className='flex items-center gap-2 mb-4'>
-              <div className='flex-1' />
-              <div className='surface toolbar-panel'>
+            // The warning and the buttons share a row; the buttons' panel stretches to the warning's height.
+            <div className='flex items-stretch gap-4 mb-4'>
+              {frozen ? <FrozenBanner eventId={snap.eventId} freeze={snap.freeze} /> : <div className='flex-1' />}
+              <div className='surface toolbar-panel flex-none'>
                 <SaveState state={snap.saveState} />
                 <button className='btn btn-sm' onClick={handleCopyAll} disabled={!hasRows}>
                   <Icon name='document-duplicate' className='size-4' />
@@ -193,7 +192,7 @@ Questions.displayName = 'Questions';
 
 // The question freeze (#95): why the list can't change, what can, and how to reopen it.
 const FrozenBanner = ({ eventId, freeze }: { eventId: string; freeze: Freeze }) => (
-  <div role='alert' className='alert alert-warning mb-4'>
+  <div role='alert' className='alert alert-warning flex-1 min-w-0'>
     <Icon name='lock-closed' className='size-5 shrink-0' />
     <span>
       <strong>
