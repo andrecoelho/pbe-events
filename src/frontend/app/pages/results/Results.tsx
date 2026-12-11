@@ -6,70 +6,37 @@ import '@/frontend/components/GridTable.css';
 import './Results.css';
 import { eventIdFromPath } from '@/eventUrls';
 import { Icon } from '@/frontend/components/Icon';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { AwayLogRows, DeductionCell } from './TimeAway';
 import { useSnapshot } from 'valtio';
 import { BAR_CLASS, ResultsChart } from './ResultsChart';
 import { DEFAULT_TIERS, placementOf } from '@/resultsTiers';
 import {
-  byScore,
   percentOf,
   rankTeams,
   referencePointsOf,
   ResultsValt,
   ResultsValtContext,
   useResultsValt,
-  type Placement,
-  type ResultsSortKey,
-  type TeamResult
+  type Placement
 } from './resultsValt';
 import { Loading } from '@/frontend/components/Loading';
 import { toast } from '@/frontend/components/Toast';
 
 const PLACE_LABEL: Record<Placement, string> = { over: '1st', first: '1st', second: '2nd', third: '3rd' };
 
-const compareBy: Record<ResultsSortKey, (a: TeamResult, b: TeamResult) => number> = {
-  rank: byScore,
-  number: (a, b) => a.number - b.number,
-  name: (a, b) => a.name.localeCompare(b.name),
-  language: (a, b) => a.languageName.localeCompare(b.languageName) || a.number - b.number,
-  awayMs: (a, b) => b.awayMs - a.awayMs || a.number - b.number
-};
-
-const SortHeader = ({
-  label,
-  sortKey,
-  className,
-  title
-}: {
-  label: string;
-  sortKey: ResultsSortKey;
-  className?: string;
-  title?: string;
-}) => {
-  const valt = useResultsValt();
-  const snap = useSnapshot(valt.store);
-  const active = snap.sortKey === sortKey;
-
-  return (
-    <th
-      className={className}
-      title={title}
-      aria-sort={active ? (snap.sortDescending ? 'descending' : 'ascending') : undefined}
-    >
-      <button
-        type='button'
-        className='inline-flex items-center gap-1 cursor-pointer'
-        onClick={() => valt.sortBy(sortKey)}
-      >
-        {label}
-        <span className={active ? '' : 'invisible'} aria-hidden>
-          {snap.sortDescending ? '▲' : '▼'}
-        </span>
-      </button>
-    </th>
-  );
-};
+type ResultsColumn =
+  | 'rank'
+  | 'number'
+  | 'name'
+  | 'language'
+  | 'points'
+  | 'awayMs'
+  | 'deduction'
+  | 'final'
+  | 'percentage'
+  | 'placement';
 
 // The points that count as 100% for placement (#94). The official rules use the event's max points, the default.
 const ReferenceControl = () => {
@@ -168,11 +135,19 @@ const ResultsContent = () => {
   const referencePoints = referencePointsOf(snap);
   const { ranked, ranks } = useMemo(() => rankTeams(snap.teams), [snap.teams]);
 
-  const sorted = useMemo(() => {
-    const compare = compareBy[snap.sortKey];
-
-    return snap.teams.toSorted((a, b) => (snap.sortDescending ? -1 : 1) * compare(a, b));
-  }, [snap.teams, snap.sortKey, snap.sortDescending]);
+  const [sort, sortBy] = useSort<ResultsColumn>({ column: 'rank', direction: 'asc' });
+  const sorted = sortRows(snap.teams, sort, {
+    rank: (team) => ranks.get(team.id),
+    number: (team) => team.number,
+    name: (team) => team.name,
+    language: (team) => team.languageName,
+    points: (team) => team.points,
+    awayMs: (team) => team.awayMs,
+    deduction: (team) => team.deduction?.points ?? 0,
+    final: (team) => team.totalPoints,
+    percentage: (team) => team.absPercentage,
+    placement: (team) => team.totalPoints
+  });
 
   if (snap.stopped) {
     return <DisconnectedByOrganizer />;
@@ -254,30 +229,55 @@ const ResultsContent = () => {
           <table className='QuestionsTable ResultsTable table table-sm' aria-label='Team results'>
             <thead>
               <tr>
-                <SortHeader label='Rank' sortKey='rank' className='col-number' />
-                <SortHeader label='Team' sortKey='number' className='col-number' />
-                <SortHeader label='Name' sortKey='name' />
-                <SortHeader label='Language' sortKey='language' />
-                <th className='text-right'>Points</th>
+                <SortHeader column='rank' label='Rank' className='col-number' sort={sort} onSort={sortBy} />
+                <SortHeader column='number' label='Team' className='col-number' sort={sort} onSort={sortBy} />
+                <SortHeader column='name' label='Name' sort={sort} onSort={sortBy} />
+                <SortHeader column='language' label='Language' sort={sort} onSort={sortBy} />
+                <SortHeader column='points' label='Points' className='text-right' sort={sort} onSort={sortBy} />
                 {snap.showAway && (
                   <SortHeader
+                    column='awayMs'
                     label='Time Away'
-                    sortKey='awayMs'
                     className='text-right'
                     title='Time away from the team page, beyond the grace period'
+                    sort={sort}
+                    onSort={sortBy}
                   />
                 )}
-                <th className='text-right' title='Points deducted by an organizer, e.g. for time away. Type to change.'>
-                  Deduction
-                </th>
-                <SortHeader label='Final' sortKey='rank' className='text-right' title='Points minus the deduction' />
+                <SortHeader
+                  column='deduction'
+                  label='Deduction'
+                  className='text-right'
+                  title='Points deducted by an organizer, e.g. for time away. Type to change.'
+                  sort={sort}
+                  onSort={sortBy}
+                />
+                <SortHeader
+                  column='final'
+                  label='Final'
+                  className='text-right'
+                  title='Points minus the deduction'
+                  sort={sort}
+                  onSort={sortBy}
+                />
+                {/* The same for every team, so not sortable. */}
                 <th className='text-right'>Max Points</th>
-                <th className='text-right' title='Final points as a percentage of the max points'>
-                  Max Percentage
-                </th>
-                <th className='text-right' title={`Place by percentage of ${referencePoints} points (100%)`}>
-                  Placement
-                </th>
+                <SortHeader
+                  column='percentage'
+                  label='Max Percentage'
+                  className='text-right'
+                  title='Final points as a percentage of the max points'
+                  sort={sort}
+                  onSort={sortBy}
+                />
+                <SortHeader
+                  column='placement'
+                  label='Placement'
+                  className='text-right'
+                  title={`Place by percentage of ${referencePoints} points (100%)`}
+                  sort={sort}
+                  onSort={sortBy}
+                />
               </tr>
             </thead>
             <tbody>

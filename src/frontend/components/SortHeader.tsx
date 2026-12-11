@@ -55,20 +55,28 @@ export function SortHeader<C extends string>({
   column,
   label,
   sort,
-  onSort
+  onSort,
+  className,
+  title
 }: {
   column: C;
   label: string;
   sort: Sort<C> | null;
   onSort: (column: C) => void;
+  className?: string;
+  title?: string;
 }) {
   const direction = sort?.column === column ? sort.direction : null;
 
   return (
-    <th aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : undefined}>
+    <th
+      className={className}
+      title={title}
+      aria-sort={direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : undefined}
+    >
       <button
         type='button'
-        className='flex items-center gap-1 cursor-pointer whitespace-nowrap hover:text-base-content'
+        className='inline-flex items-center gap-1 cursor-pointer whitespace-nowrap hover:text-base-content'
         onClick={() => onSort(column)}
       >
         {label}

@@ -14,6 +14,7 @@ import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { HelpTip } from '@/frontend/components/HelpTip';
 import { Icon } from '@/frontend/components/Icon';
 import { SaveState } from '@/frontend/components/SaveState';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { roleBadgeColors } from '@/frontend/utils/roleColors';
@@ -24,6 +25,8 @@ import './Permissions.css';
 import { parseRole, PermissionsValt, type Permission } from './permissionsValt';
 
 const DRAFT_EMAIL = 'draft:email';
+// How the Role column sorts.
+const ROLE_ORDER: string[] = ['owner', 'admin', 'judge'];
 const roleKey = (userId: string) => `${userId}:role`;
 const assignmentKey = (userId: string, part: 'questions' | 'teams' | 'languages') => `${userId}:${part}`;
 // The roles a cell can pick (#101); an event's owner isn't one of them.
@@ -53,6 +56,7 @@ export function Permissions() {
   const snap = useSnapshot(valt.store);
   const tableRef = useRef<HTMLTableElement>(null);
   const { editing, setEditing, handleMouseUp, move, close } = useGridEditing(tableRef);
+  const [sort, sortBy] = useSort<'name' | 'email' | 'role'>({ column: 'name', direction: 'asc' });
 
   const handleAdd = () => {
     valt.startDraft();
@@ -337,16 +341,20 @@ export function Permissions() {
                       <th>
                         <span className='sr-only'>Picture</span>
                       </th>
-                      <th>Name</th>
-                      <th>Email</th>
-                      <th>Role</th>
+                      <SortHeader column='name' label='Name' sort={sort} onSort={sortBy} />
+                      <SortHeader column='email' label='Email' sort={sort} onSort={sortBy} />
+                      <SortHeader column='role' label='Role' sort={sort} onSort={sortBy} />
                       <th>
                         <span className='sr-only'>Actions</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {snap.permissions.map((permission) => {
+                    {sortRows(snap.permissions, sort, {
+                      name: (permission) => `${permission.firstName} ${permission.lastName}`,
+                      email: (permission) => permission.email,
+                      role: (permission) => ROLE_ORDER.indexOf(permission.roleId)
+                    }).map((permission) => {
                       const isJudge = permission.roleId === 'judge';
                       const hasAny = isJudge && hasAssignment(valt.assignmentOf(permission.userId));
                       const open = isJudge && snap.openAssignments.includes(permission.userId);

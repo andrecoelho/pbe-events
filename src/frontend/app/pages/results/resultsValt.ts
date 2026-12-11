@@ -35,8 +35,6 @@ export type TeamResult = {
   awayLog: readonly AwayLogEntry[];
 };
 
-export type ResultsSortKey = 'rank' | 'number' | 'name' | 'language' | 'awayMs';
-
 // Competition ranking (1, 1, 3) by total points.
 export const rankTeams = (teams: readonly TeamResult[]) => {
   const ranked = teams.toSorted(byScore);
@@ -79,8 +77,6 @@ export type ResultsStore = {
   live: boolean;
   // An organizer disconnected everyone (#100): the page waits for Reconnect.
   stopped: boolean;
-  sortKey: ResultsSortKey;
-  sortDescending: boolean;
 };
 
 export class ResultsValt {
@@ -104,9 +100,7 @@ export class ResultsValt {
       showAway: false,
       teams: [],
       live: false,
-      stopped: false,
-      sortKey: 'rank',
-      sortDescending: false
+      stopped: false
     });
   }
 
@@ -213,16 +207,6 @@ export class ResultsValt {
     this.ws?.destroy();
     this.ws = null;
   };
-
-  // Clicking the sorted column again reverses it.
-  sortBy(key: ResultsSortKey) {
-    if (this.store.sortKey === key) {
-      this.store.sortDescending = !this.store.sortDescending;
-    } else {
-      this.store.sortKey = key;
-      this.store.sortDescending = false;
-    }
-  }
 
   get referencePoints() {
     return referencePointsOf(this.store);

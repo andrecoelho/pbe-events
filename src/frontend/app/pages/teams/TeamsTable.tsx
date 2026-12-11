@@ -4,6 +4,7 @@ import { LanguageBadge } from '@/frontend/components/LanguageBadge';
 import { CellEditor, CellSelect, useGridEditing } from '@/frontend/components/GridTable';
 import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { Icon } from '@/frontend/components/Icon';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import { toast } from '@/frontend/components/Toast';
 import { encodeTsv, isBlock } from '@/frontend/app/pages/questions/questionsGrid';
 import { reportFailure } from '@/frontend/utils/api';
@@ -47,6 +48,16 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
   const snap = useSnapshot(valt.store);
   const tableRef = useRef<HTMLTableElement>(null);
   const [rect, setRect] = useState<Rect | null>(null);
+  const [sort, sortBy] = useSort<Column>({ column: 'number', direction: 'asc' });
+  // The teams as the table shows them: row r is rows[r], for selecting, copying and pasting.
+  const sortedTeams = <T extends Snapshot<Team> | Team>(teams: readonly T[]) =>
+    sortRows(teams, sort, {
+      number: (team) => team.number,
+      name: (team) => team.name,
+      language: (team) => cellText(team as Team, 'language', snap.languages),
+      joinCode: (team) => team.joinCode
+    });
+  const rows = sortedTeams(snap.teams);
 
   // Tab past the last cell adds a team and starts on its name.
   const { editing, setEditing, handleMouseUp, move, close } = useGridEditing(tableRef, async () => {
@@ -57,9 +68,9 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
     return result.ok ? cellKey(result.id, 'name') : null;
   });
 
-  const latest = useRef({ teams: snap.teams, languages: snap.languages, rect });
+  const latest = useRef({ teams: rows, languages: snap.languages, rect });
   useLayoutEffect(() => {
-    latest.current = { teams: snap.teams, languages: snap.languages, rect };
+    latest.current = { teams: rows, languages: snap.languages, rect };
   });
 
   // Shade the cells between where a drag started and where it is, and copy exactly those.
@@ -115,7 +126,7 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
   const pasteBlock = async (text: string, row: number, column: number) => {
     setEditing(null);
 
-    const plan = planPaste(text, { row, column }, valt.store.teams, valt.store.languages);
+    const plan = planPaste(text, { row, column }, sortedTeams(valt.store.teams), valt.store.languages);
 
     if (plan.teams.length === 0 && plan.warnings.length === 0) {
       toast.show({ type: 'info', message: 'Nothing to change: the pasted values are already there.' });
@@ -271,17 +282,17 @@ export function TeamsTable({ valt }: { valt: TeamsValt }) {
         </colgroup>
         <thead>
           <tr>
-            <th className='col-number'>#</th>
-            <th>Name</th>
-            <th>Language</th>
-            <th>Join code</th>
+            <SortHeader column='number' label='#' className='col-number' sort={sort} onSort={sortBy} />
+            <SortHeader column='name' label='Name' sort={sort} onSort={sortBy} />
+            <SortHeader column='language' label='Language' sort={sort} onSort={sortBy} />
+            <SortHeader column='joinCode' label='Join code' sort={sort} onSort={sortBy} />
             <th>
               <span className='sr-only'>Actions</span>
             </th>
           </tr>
         </thead>
         <tbody>
-          {snap.teams.map((team, row) => (
+          {rows.map((team, row) => (
             <tr key={team.id}>
               {COLUMNS.map((column) => renderCell(team, row, column))}
               <td className='col-delete'>
