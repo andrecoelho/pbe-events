@@ -67,17 +67,18 @@ A language's **Color** (#8) is `#rrggbb` (or `#rgb`), the color its code has on 
 - **One row per question per language.** Rows with the same `#` are one question. A row with an empty `#` belongs to the question above, unless that question already has its language.
 - The question's own columns (`Type`, `Points`, `Seconds`, `True/False`) are the same on each of its rows; an empty cell takes the other rows' value.
 - Questions are added in the order they appear and numbered after the event's existing ones; the file's `#` only groups rows.
-- **Every question needs a row for every language**: the file's `[Languages]` when they're imported, otherwise the event's.
+- **Every question needs a row for every language**: the file's `[Languages]` when they're imported, otherwise the event's. An export writes a row with an empty `Prompt` for a language the question isn't written in yet.
 - `Type` is `Points` (`P`; the old `PG` and `PS` read as Points), `True/False` (`TF`) or `Fill in the blank` (`FB`).
 - `Points` and `Seconds` are positive numbers.
 
 | Type              | Answer                                                                                                 | True/False                                    | Points                                                          |
 | ----------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------- | --------------------------------------------------------------- |
-| Points            | Each language's answer, required. Judges grade it.                                                     | Empty                                         | Required                                                        |
+| Points            | Each language's answer. Judges grade it.                                                               | Empty                                         | Required                                                        |
 | True/False        | Empty                                                                                                  | `True` or `False`, the same in every language | Required                                                        |
 | Fill in the blank | One part per blank, separated by commas (`"beginning, heavens"`; `\|` instead when a part has a comma) | Empty                                         | Ignored: 1 point per blank (a different number gives a warning) |
 
 - A **blank** is 2 or more underscores in the prompt. Every language has the same number of blanks.
+- A question still being written imports as it is, with a warning, the way the questions page saves it: an empty `Prompt` or `Answer`, or a fill in the blank question whose answer parts don't match its blanks or whose languages have different numbers of blanks. So an exported event always imports back.
 - `Clarification` is optional for every type: grading notes for judges.
 - For a True/False question, an `Answer` cell is read as the clarification (the questions table's "Copy all" puts it there), or as the answer when it says True or False and `True/False` is empty.
 
@@ -85,7 +86,7 @@ A language's **Color** (#8) is `#rrggbb` (or `#rgb`), the color its code has on 
 
 Slides sit among the questions: each is one row of `Type` `Slide` or `Pause`, shown before the question that follows it (rows after the last question are shown at the end). Slides are numbered apart from the questions; an export writes `S1`, `S2`, … in `#`, which an import ignores.
 
-- `Prompt` holds the slide's text, every language in it.
+- `Prompt` holds the slide's text, every language in it. An empty one (events from before slides sat among the questions can have one) imports as an empty slide, with a warning.
 - A **pause slide** pauses the event when it's shown, and resuming goes on to the next item. `Seconds` is its countdown as minutes and seconds (`5:00`, up to `99:59`; plain seconds work too), or empty for none. A regular slide right after it (“Get ready”) gives teams a moment before the next question.
 - The other columns stay empty.
 
@@ -167,7 +168,7 @@ A `200` answers:
 
 Errors are `{ "error": message }`:
 
-- `400`: the file has a problem, with its section and row (`Questions, row 14 (“…”): the Answer is empty.`), or doesn't fit the event (a language code it doesn't have).
+- `400`: the file has a problem, with its section and row (`Questions, row 14 (“…”): Seconds must be a positive number.`), or doesn't fit the event (a language code it doesn't have).
 - `409`: a replace deletes a language teams still use; `missingLanguages` lists them (`code`, `name`, `teamCount`, `teams`) and `languageChoices` the languages they can move to. Send `teamLanguages`.
 - `423`: locked; `lock` says whether the run is in progress or how many answers to reset.
 

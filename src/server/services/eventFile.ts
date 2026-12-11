@@ -68,20 +68,31 @@ export async function getEventFileData(eventId: string, sections: SectionName[])
         ORDER BY l.code
       `;
     const byQuestion = Map.groupBy(translations, (t) => t.question_id);
+    // A question not yet written in a language gets an empty row for it, like the questions page's empty cells: the
+    // import needs every language, and a question without any row at all would drop out of the file.
+    const codes: { code: string }[] = await sql`SELECT code FROM languages WHERE event_id = ${eventId} ORDER BY code`;
 
-    data.questions = questions.map((q) => ({
-      number: q.number,
-      type: q.type,
-      ...(q.type === 'TF' ? { answer: q.true_false_answer ?? false } : {}),
-      maxPoints: q.max_points,
-      seconds: q.seconds,
-      translations: (byQuestion.get(q.id) ?? []).map((t) => ({
-        lang: t.code,
-        prompt: t.prompt,
-        ...(q.type === 'TF' ? {} : { answer: t.answer }),
-        ...(t.clarification ? { clarification: t.clarification } : {})
-      }))
-    }));
+    data.questions = questions.map((q) => {
+      const written = byQuestion.get(q.id) ?? [];
+
+      return {
+        number: q.number,
+        type: q.type,
+        ...(q.type === 'TF' ? { answer: q.true_false_answer ?? false } : {}),
+        maxPoints: q.max_points,
+        seconds: q.seconds,
+        translations: codes.map(({ code }) => {
+          const t = written.find((w) => w.code === code);
+
+          return {
+            lang: code,
+            prompt: t?.prompt ?? '',
+            ...(q.type === 'TF' ? {} : { answer: t?.answer ?? '' }),
+            ...(t?.clarification ? { clarification: t.clarification } : {})
+          };
+        })
+      };
+    });
   }
 
   if (want.has('permissions')) {

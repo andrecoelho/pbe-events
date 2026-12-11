@@ -28,7 +28,7 @@ Reply with only the CSV, in one code block.
 The file can be CSV or TSV, but AI assistants often turn tabs into spaces, and a TSV file without its tabs doesn't import. CSV survives being copied and pasted.
 :::
 
-If the import finds a problem, it names the section and row, like `Questions, row 14 (“Who interpreted…”): the Answer is empty.` Paste that message back to the assistant and ask it to fix the file.
+If the import finds a problem, it names the section and row, like `Questions, row 14 (“Who interpreted…”): Seconds must be a positive number.` Paste that message back to the assistant and ask it to fix the file.
 
 ## A complete example
 
@@ -105,17 +105,19 @@ Each question has **one row for each language**. Rows with the same `#` are one 
 
 | Type              | Answer                                                        | True/False                               | Points                  |
 | ----------------- | ------------------------------------------------------------- | ---------------------------------------- | ----------------------- |
-| Points            | The answer in that row's language. Required.                  | Empty                                    | Required                |
+| Points            | The answer in that row's language.                            | Empty                                    | Required                |
 | True/False        | Empty                                                         | `True` or `False`, the same on every row | Required                |
 | Fill in the blank | One part for each blank, separated by `\|` (`defile \| meat`) | Empty                                    | Always 1 for each blank |
 
 `Type` can also be written short: `P`, `TF` or `FB`. A **blank** is two or more underscores in the prompt, and every language needs the same number of blanks. See [Question types](/docs/question-types) for how each type is answered and graded.
 
+A question that isn't finished yet still imports, with a warning, just as the Questions page keeps it while you write: an empty prompt or answer, or a fill in the blank answer that doesn't have one part for each blank. That way an exported event always imports back.
+
 ### Slides
 
 Slides sit between the questions. Each slide is a single row with `Type` set to `Slide` or `Pause`, and it shows before the question below it; slides after the last question show at the end.
 
-- `Prompt` holds the slide's text, with every language in it.
+- `Prompt` holds the slide's text, with every language in it. A slide with no text imports as an empty screen, with a warning.
 - A **pause** slide pauses the event while it's shown. `Seconds` is its countdown as minutes and seconds, like `5:00` (up to `99:59`), or empty for none. A regular slide right after it, like "Get ready", gives teams a moment before the next question.
 - `#` can be anything (an export writes `S1`, `S2`, …), and the other columns stay empty.
 

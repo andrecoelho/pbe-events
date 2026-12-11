@@ -245,11 +245,32 @@ describe('Questions section', () => {
     expect(problem(questionsFile('1,P,1,30,,en,A,B,', '1,P,2,30,,es,A,B,'))).toContain('disagree on Points');
   });
 
-  test('needs positive points and seconds, and an answer', () => {
+  test('needs positive points and seconds', () => {
     expect(problem(questionsFile('1,P,0,30,,en,A,B,'))).toContain('Points must be a positive number');
     expect(problem(questionsFile('1,P,1,,,en,A,B,'))).toContain('Seconds must be a positive number');
-    expect(problem(questionsFile('1,P,1,30,,en,A,,'))).toContain('Answer is empty');
-    expect(problem(questionsFile('1,P,1,30,,en,,B,'))).toContain('Prompt is empty');
+  });
+
+  // The questions page saves a question still being written, so an export of it must import back.
+  test('takes an empty Prompt or Answer as it is, with a warning', () => {
+    const { file, warnings } = parseEventFile(
+      questionsFile('1,P,1,30,,en,A,,', '1,P,1,30,,es,,,', '2,TF,1,10,True,en,,,', '3,FB,1,10,,en,,,')
+    );
+
+    expect(file.questions!.map((q) => q.translations)).toEqual([
+      [
+        { lang: 'en', prompt: 'A', answer: '' },
+        { lang: 'es', prompt: '', answer: '' }
+      ],
+      [{ lang: 'en', prompt: '' }],
+      [{ lang: 'en', prompt: '', answer: '' }]
+    ]);
+    // One warning per empty row: an empty Prompt says it for its Answer too.
+    expect(warnings).toEqual([
+      'Questions, row 4 (“A”): the en Answer is empty.',
+      'Questions, row 5: the es Prompt is empty.',
+      'Questions, row 6: the en Prompt is empty.',
+      'Questions, row 7: the en Prompt is empty.'
+    ]);
   });
 
   test('refuses two rows for one language', () => {
@@ -308,18 +329,34 @@ describe('Questions section', () => {
       expect(file.questions![0]!.maxPoints).toBe(2);
     });
 
-    test('rejects an answer with fewer parts than blanks, naming the language', () => {
-      expect(problem(questionsFile('1,FB,,30,,en,The ___ and ___,A,'))).toContain('(en)');
+    // The questions page saves these and flags them, so the file takes them with a warning (a real event had
+    // "Cart rope" for two blanks).
+    test('takes an answer with fewer parts than blanks, warning and naming the language', () => {
+      const { file, warnings } = parseEventFile(questionsFile('1,FB,,30,,en,The ___ and ___,Cart rope,'));
+
+      expect(file.questions![0]).toMatchObject({
+        maxPoints: 2,
+        translations: [{ lang: 'en', prompt: 'The ___ and ___', answer: 'Cart rope' }]
+      });
+      expect(warnings).toEqual([
+        'Questions, row 4 (“The ___ and ___”) (en): 2 blanks but 1 answer part: give one part per blank, separated by commas.'
+      ]);
     });
 
-    test('rejects a prompt with no blanks', () => {
-      expect(problem(questionsFile('1,FB,,30,,en,No blanks,A,'))).toContain('(en)');
+    test('takes a prompt with no blanks, with a warning', () => {
+      const { file, warnings } = parseEventFile(questionsFile('1,FB,,30,,en,No blanks,A,'));
+
+      expect(file.questions![0]!.maxPoints).toBe(1);
+      expect(warnings).toEqual([expect.stringContaining('(en): The prompt has no blanks')]);
     });
 
-    test('rejects languages with different numbers of blanks', () => {
-      expect(problem(questionsFile('1,FB,,30,,en,The ___ and ___,A | B,', '1,FB,,30,,es,El ___,A,'))).toContain(
-        'different numbers of blanks'
+    test('takes languages with different numbers of blanks, with a warning, at the largest count', () => {
+      const { file, warnings } = parseEventFile(
+        questionsFile('1,FB,,30,,en,The ___ and ___,A | B,', '1,FB,,30,,es,El ___,A,')
       );
+
+      expect(file.questions![0]!.maxPoints).toBe(2);
+      expect(warnings).toEqual([expect.stringContaining('different numbers of blanks (en: 2, es: 1)')]);
     });
 
     test('sets the points to 1 per blank and warns when the file said otherwise', () => {
@@ -381,8 +418,21 @@ describe('slide rows (#25)', () => {
     expect(seconds('5:00', 'Slide')).toBe(0);
   });
 
-  test('refuses a slide without text or a countdown past 99:59', () => {
-    expect(problem(questionsFile(',Slide,,,,,,,'))).toContain('a slide needs its text in Prompt');
+  // Events from before #25 can have an empty slide, and their files must import back.
+  test('takes a slide without text as an empty slide, with a warning', () => {
+    const { file, warnings } = parseEventFile(questionsFile('S1,Slide,,,,,,,', 'S2,Pause,,1:00,,,,,'));
+
+    expect(file.slides).toEqual([
+      { type: 'slide', content: '', seconds: 0, beforeQuestion: 1, row: 4 },
+      { type: 'pause', content: '', seconds: 60, beforeQuestion: 1, row: 5 }
+    ]);
+    expect(warnings).toEqual([
+      'Questions, row 4: the slide has no text in Prompt, so it shows an empty screen.',
+      'Questions, row 5: the slide has no text in Prompt, so it shows an empty screen.'
+    ]);
+  });
+
+  test('refuses a countdown past 99:59', () => {
     expect(problem(questionsFile(',Pause,,100:00,,,Break,,'))).toContain('up to 99:59');
     expect(problem(questionsFile(',Pause,,soon,,,Break,,'))).toContain('up to 99:59');
   });

@@ -3,6 +3,7 @@
 import { encodeEventFile, parseEventFile, type EventFile } from '@/server/eventFile';
 import { HttpError } from '@/server/http/route';
 import { getEventFileData, importEventFile, importNewEvent, type ImportOptions } from '@/server/services/eventFile';
+import { addTranslation, createQuestion } from '@/server/services/questions';
 import { listSlides } from '@/server/services/slides';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { sql } from 'bun';
@@ -605,6 +606,66 @@ describe.skipIf(!hasLocalDatabase)('getEventFileData', () => {
           { lang: 'es', prompt: 'First (es)', answer: 'A' }
         ]
       }
+    ]);
+  });
+
+  // What the questions page saves while a question is being written, and an empty slide from before #25 (the slides
+  // page refuses one now; the old one didn't): two real events exported to files their import refused.
+  test('an unfinished event exports to a file that imports back as it was', async () => {
+    const { eventId, owner, languageId } = await makeEvent();
+    // The real case: two blanks, an answer with no comma.
+    const fillIn = (await createQuestion(eventId, { type: 'FB', maxPoints: 1, seconds: 30 }))!;
+    const unwritten = (await createQuestion(eventId, { type: 'P', maxPoints: 2, seconds: 30 }))!;
+    const untranslated = (await createQuestion(eventId, { type: 'TF', maxPoints: 1, seconds: 10 }))!;
+
+    await addTranslation({
+      questionId: fillIn.id,
+      languageId: languageId('en'),
+      prompt: 'Tied with a ____ of ____.',
+      answer: 'Cart rope'
+    });
+    await addTranslation({
+      questionId: fillIn.id,
+      languageId: languageId('es'),
+      prompt: 'Atado con ____.',
+      answer: ''
+    });
+    await addTranslation({ questionId: unwritten.id, languageId: languageId('en'), prompt: '', answer: '' });
+    await addTranslation({ questionId: untranslated.id, languageId: languageId('en'), prompt: 'True?', answer: '' });
+    await sql`UPDATE slides SET content = '' WHERE event_id = ${eventId}`;
+
+    const sections = ['languages', 'questions'] as const;
+    const exported = await getEventFileData(eventId, [...sections]);
+    const { file, warnings } = parseEventFile(encodeEventFile(exported));
+
+    expect(warnings).toEqual([
+      'Questions, row 10: the slide has no text in Prompt, so it shows an empty screen.',
+      'Questions, row 13 (“Tied with a ____ of ____.”) (en): 2 blanks but 1 answer part: give one part per blank, separated by commas.',
+      'Questions, row 13 (“Tied with a ____ of ____.”) (es): 1 blank but 0 answer parts: give one part per blank, separated by commas.',
+      'Questions, row 13 (“Tied with a ____ of ____.”): the languages have different numbers of blanks (en: 2, es: 1). Every language needs the same number.',
+      'Questions, row 15: the en Prompt is empty.',
+      'Questions, row 16: the es Prompt is empty.',
+      'Questions, row 18: the es Prompt is empty.'
+    ]);
+
+    const { eventId: copyId, summary } = await importNewEvent(owner.id, 'Copy', file, { sections: [...sections] });
+    events.push(copyId!);
+    expect(summary.questions).toMatchObject({ added: 4, slidesAdded: 1 });
+
+    // The copy exports the same file: questions, points and the empty slide in their places.
+    const ids = ({ slides, ...data }: Awaited<ReturnType<typeof getEventFileData>>) => ({
+      ...data,
+      slides: slides!.map(({ id: _id, beforeQuestionId: _beforeQuestionId, ...slide }) => slide)
+    });
+    const copied = ids(await getEventFileData(copyId!, [...sections]));
+
+    expect(copied).toEqual(ids(exported));
+    expect(copied.slides).toEqual([{ number: 1, type: 'slide', content: '', seconds: 0, beforeQuestion: 1 }]);
+    expect(copied.questions!.map((q) => [q.type, q.maxPoints, q.translations.map((t) => t.prompt)])).toEqual([
+      ['P', 2, ['First (en)', 'First (es)']],
+      ['FB', 2, ['Tied with a ____ of ____.', 'Atado con ____.']],
+      ['P', 2, ['', '']],
+      ['TF', 1, ['True?', '']]
     ]);
   });
 });

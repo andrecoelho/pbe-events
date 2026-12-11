@@ -368,7 +368,7 @@ function parseQuestions(section: RawSection, warnings: string[]): { questions: F
     const slideType = parseSlideType(cell(row, index, 'type'));
 
     if (slideType) {
-      slides.push(parseSlide(row, index, slideType, groups.length + 1));
+      slides.push(parseSlide(row, index, slideType, groups.length + 1, warnings));
       // A row after a slide doesn't continue the question before it.
       groups.push({ number: '', rows: [] });
       continue;
@@ -412,12 +412,19 @@ function parseQuestions(section: RawSection, warnings: string[]): { questions: F
   };
 }
 
-function parseSlide(row: Row, index: Map<QuestionColumn, number>, type: SlideType, group: number): FileSlide {
+function parseSlide(
+  row: Row,
+  index: Map<QuestionColumn, number>,
+  type: SlideType,
+  group: number,
+  warnings: string[]
+): FileSlide {
   const content = cell(row, index, 'prompt').trim();
   const where = `Questions, row ${row.number}${hint(content)}`;
 
+  // The slides page refuses an empty slide, but events from before #25 can have one, and their files must import.
   if (!content) {
-    fail(`${where}: a slide needs its text in Prompt.`);
+    warnings.push(`${where}: the slide has no text in Prompt, so it shows an empty screen.`);
   }
 
   const secondsText = cell(row, index, 'seconds');
@@ -497,8 +504,10 @@ function parseQuestion(rows: Row[], index: Map<QuestionColumn, number>, position
       fail(`${rowWhere}: question ${position} has two ${lang} rows.`);
     }
 
+    // An empty Prompt or Answer is a question still being written: the questions page saves it as it is, so the
+    // file does too, with a warning.
     if (!rowPrompt) {
-      fail(`${rowWhere}: the Prompt is empty.`);
+      warnings.push(`${rowWhere}: the ${lang} Prompt is empty.`);
     }
 
     if (type === 'TF') {
@@ -513,8 +522,9 @@ function parseQuestion(rows: Row[], index: Map<QuestionColumn, number>, position
       }
 
       answer = '';
-    } else if (!answer) {
-      fail(`${rowWhere}: the Answer is empty.`);
+    } else if (!answer && rowPrompt && type !== 'FB') {
+      // Fill in the blank says it below, as a missing answer part.
+      warnings.push(`${rowWhere}: the ${lang} Answer is empty.`);
     }
 
     question.translations.push({
@@ -534,20 +544,21 @@ function parseQuestion(rows: Row[], index: Map<QuestionColumn, number>, position
   }
 
   // Fill in the blank: one answer part per blank, the same number of blanks in every language (#14), and 1 point
-  // per blank (#63), whatever the file says.
+  // per blank (#63), whatever the file says. The questions page saves a question that breaks the first two and flags
+  // it, so the file warns about them the same way (prompts not written yet are left out, as there).
   if (type === 'FB') {
     for (const translation of question.translations as { lang: string; prompt: string; answer: string }[]) {
-      const problem = translationProblem(translation.prompt, translation.answer);
+      const problem = translation.prompt && translationProblem(translation.prompt, translation.answer);
 
       if (problem) {
-        fail(`${where} (${translation.lang}): ${problem}`);
+        warnings.push(`${where} (${translation.lang}): ${problem}`);
       }
     }
 
     const mismatch = blankCountMismatch(question.translations as { lang: string; prompt: string }[]);
 
     if (mismatch) {
-      fail(
+      warnings.push(
         `${where}: the languages have different numbers of blanks (${mismatch}). Every language needs the same number.`
       );
     }
