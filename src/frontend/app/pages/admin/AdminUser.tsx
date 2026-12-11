@@ -4,6 +4,7 @@ import { formatDate } from '@/frontend/app/pages/admin/adminFormat';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
 import { UserBadges } from '@/frontend/app/pages/admin/Users';
 import { confirmModal } from '@/frontend/components/ConfirmModal';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import { toast } from '@/frontend/components/Toast';
 import { reportFailure } from '@/frontend/utils/api';
 import { copyText } from '@/frontend/utils/clipboard';
@@ -16,6 +17,8 @@ const userIdFromUrl = () => window.location.pathname.match(/^\/app\/admin\/users
 
 const ROLE_LABELS: Record<string, string> = { owner: 'Owner', admin: 'Admin', judge: 'Judge' };
 
+type SessionColumn = 'device' | 'address' | 'signedIn' | 'lastActive';
+
 function UserPage() {
   const valt = useAdminValt();
   const snap = useSnapshot(valt.store.user);
@@ -23,6 +26,8 @@ function UserPage() {
   const userId = userIdFromUrl();
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [sessionSort, sortSessions] = useSort<SessionColumn>({ column: 'lastActive', direction: 'desc' });
+  const [eventSort, sortEvents] = useSort<'name' | 'role'>({ column: 'name', direction: 'asc' });
 
   useEffect(() => {
     valt.openUser(userId);
@@ -262,17 +267,22 @@ function UserPage() {
             <table className='table table-sm'>
               <thead>
                 <tr>
-                  <th>Device</th>
-                  <th>Address</th>
-                  <th>Signed in</th>
-                  <th>Last active</th>
+                  <SortHeader column='device' label='Device' sort={sessionSort} onSort={sortSessions} />
+                  <SortHeader column='address' label='Address' sort={sessionSort} onSort={sortSessions} />
+                  <SortHeader column='signedIn' label='Signed in' sort={sessionSort} onSort={sortSessions} />
+                  <SortHeader column='lastActive' label='Last active' sort={sessionSort} onSort={sortSessions} />
                   <th>
                     <span className='sr-only'>Actions</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {sessions.map((session) => (
+                {sortRows(sessions, sessionSort, {
+                  device: (session) => session.device,
+                  address: (session) => session.ip,
+                  signedIn: (session) => Date.parse(session.createdAt),
+                  lastActive: (session) => (session.lastUsedAt ? Date.parse(session.lastUsedAt) : null)
+                }).map((session) => (
                   <tr key={session.key}>
                     <td title={session.userAgent ?? undefined}>
                       <div className='flex flex-wrap items-center gap-2'>
@@ -308,12 +318,15 @@ function UserPage() {
             <table className='table table-sm'>
               <thead>
                 <tr>
-                  <th>Event</th>
-                  <th>Role</th>
+                  <SortHeader column='name' label='Event' sort={eventSort} onSort={sortEvents} />
+                  <SortHeader column='role' label='Role' sort={eventSort} onSort={sortEvents} />
                 </tr>
               </thead>
               <tbody>
-                {events.map((event) => (
+                {sortRows(events, eventSort, {
+                  name: (event) => event.name,
+                  role: (event) => ['owner', 'admin', 'judge'].indexOf(event.role)
+                }).map((event) => (
                   <tr key={event.id}>
                     <td>
                       <a className='link link-hover' href={`/app/admin/events/${event.id}`}>

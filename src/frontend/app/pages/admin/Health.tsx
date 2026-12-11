@@ -1,6 +1,7 @@
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
 import { formatBytes, formatDuration } from '@/frontend/app/pages/admin/adminFormat';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import { useEffect } from 'react';
 import { useSnapshot } from 'valtio';
 
@@ -15,6 +16,7 @@ const formatTime = (time: number | string) =>
 function HealthPage() {
   const valt = useAdminValt();
   const snap = useSnapshot(valt.store.health);
+  const [sort, sortBy] = useSort<'when' | 'level' | 'message'>({ column: 'when', direction: 'desc' });
 
   useEffect(() => valt.poll(valt.loadHealth), [valt]);
 
@@ -114,13 +116,17 @@ function HealthPage() {
             <table className='table table-sm'>
               <thead>
                 <tr>
-                  <th>When</th>
-                  <th>Level</th>
-                  <th>Message</th>
+                  <SortHeader column='when' label='When' sort={sort} onSort={sortBy} />
+                  <SortHeader column='level' label='Level' sort={sort} onSort={sortBy} />
+                  <SortHeader column='message' label='Message' sort={sort} onSort={sortBy} />
                 </tr>
               </thead>
               <tbody>
-                {problems.recent.map((problem, index) => (
+                {sortRows(problems.recent, sort, {
+                  when: (problem) => problem.time,
+                  level: (problem) => problem.level,
+                  message: (problem) => problem.message
+                }).map((problem, index) => (
                   <tr key={`${problem.time}:${index}`} className='align-top'>
                     <td className='whitespace-nowrap'>
                       {formatDuration(serverTime - problem.time)} ago

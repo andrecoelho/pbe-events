@@ -1,8 +1,11 @@
+import { nextSort, type Sort } from '@/frontend/components/SortHeader';
 import { api, type Outcome } from '@/frontend/utils/api';
 import type {
   AdminEventResponse,
+  AdminEventSort,
   AdminEventsResponse,
   AdminUserResponse,
+  AdminUserSort,
   AdminUsersResponse,
   Announcement,
   AuditLogEntry,
@@ -39,8 +42,24 @@ export type AdminStore = {
     // Where the next (older) page starts; null when there's none.
     nextBefore: string | null;
   };
-  users: { query: string; loaded: boolean; error: string | null; data: AdminUsersResponse | null };
-  events: { query: string; loaded: boolean; error: string | null; data: AdminEventsResponse | null };
+  users: {
+    query: string;
+    // The column the table is sorted by (name at first); null: by email.
+    sort: AdminUserSort | null;
+    loaded: boolean;
+    error: string | null;
+    data: AdminUsersResponse | null;
+  };
+  events: {
+    query: string;
+    // The column the table is sorted by (name at first); null: newest first.
+    sort: AdminEventSort | null;
+    loaded: boolean;
+    // Loading the next 50 (Load more).
+    loadingMore: boolean;
+    error: string | null;
+    data: AdminEventsResponse | null;
+  };
   user: {
     loaded: boolean;
     error: string | null;
@@ -52,6 +71,13 @@ export type AdminStore = {
 
 const empty = () => ({ loaded: false, error: null, data: null });
 
+const sameSort = (a: Sort<string> | null, b: Sort<string> | null) =>
+  a?.column === b?.column && a?.direction === b?.direction;
+
+// A search's query string: ?q=, and sort=&dir= when the table is sorted.
+const searchParams = (query: string, sort: { column: string; direction: string } | null) =>
+  new URLSearchParams({ q: query, ...(sort && { sort: sort.column, dir: sort.direction }) });
+
 export class AdminValt {
   store: AdminStore;
 
@@ -62,8 +88,15 @@ export class AdminValt {
       health: empty(),
       announcement: { loaded: false, error: null, data: null, showing: false },
       auditLog: { loaded: false, loading: false, error: null, entries: [], nextBefore: null },
-      users: { query: '', loaded: false, error: null, data: null },
-      events: { query: '', loaded: false, error: null, data: null },
+      users: { query: '', sort: { column: 'name', direction: 'asc' }, loaded: false, error: null, data: null },
+      events: {
+        query: '',
+        sort: { column: 'name', direction: 'asc' },
+        loaded: false,
+        loadingMore: false,
+        error: null,
+        data: null
+      },
       user: { loaded: false, error: null, data: null, resetLink: null }
     });
   }
@@ -140,9 +173,10 @@ export class AdminValt {
 
     events.query = query;
 
-    const result = await api<AdminEventsResponse>(`/api/admin/events?q=${encodeURIComponent(query)}`);
+    const sort = events.sort && { ...events.sort };
+    const result = await api<AdminEventsResponse>(`/api/admin/events?${searchParams(query, sort)}`);
 
-    if (events.query !== query) {
+    if (events.query !== query || !sameSort(events.sort, sort)) {
       return;
     }
 
@@ -168,15 +202,16 @@ export class AdminValt {
     return result.ok ? { ok: true } : result;
   }
 
-  // Users matching the search (#58). Only the latest search's answer is kept.
+  // Users matching the search (#58), in the table's sort. Only the latest search's answer is kept.
   async searchUsers(query: string) {
     const users = this.store.users;
 
     users.query = query;
 
-    const result = await api<AdminUsersResponse>(`/api/admin/users?q=${encodeURIComponent(query)}`);
+    const sort = users.sort && { ...users.sort };
+    const result = await api<AdminUsersResponse>(`/api/admin/users?${searchParams(query, sort)}`);
 
-    if (users.query !== query) {
+    if (users.query !== query || !sameSort(users.sort, sort)) {
       return;
     }
 
@@ -188,6 +223,53 @@ export class AdminValt {
     }
 
     users.loaded = true;
+  }
+
+  // The next 50 events of the search, after the ones shown. Dropped if the search or sort changed meanwhile.
+  async loadMoreEvents() {
+    const events = this.store.events;
+    const query = events.query;
+    const sort = events.sort && { ...events.sort };
+    const params = searchParams(query, sort);
+
+    params.set('offset', String(events.data?.events.length ?? 0));
+    events.loadingMore = true;
+
+    const result = await api<AdminEventsResponse>(`/api/admin/events?${params}`);
+
+    events.loadingMore = false;
+
+    if (events.query !== query || !sameSort(events.sort, sort) || !events.data) {
+      return;
+    }
+
+    if (result.ok) {
+      // An event made since the last page could repeat one already shown.
+      const ids = new Set(events.data.events.map((event) => event.id));
+
+      events.data = {
+        events: [...events.data.events, ...result.data.events.filter((event) => !ids.has(event.id))],
+        more: result.data.more
+      };
+      events.error = null;
+    } else {
+      events.error = result.error;
+    }
+  }
+
+  // An events column header clicked: sort by it ascending, then descending, then not at all (newest first).
+  sortEvents(column: AdminEventSort['column']) {
+    const events = this.store.events;
+
+    events.sort = nextSort(events.sort, column);
+    this.searchEvents(events.query);
+  }
+
+  // A users column header clicked: sort by it ascending, then descending, then not at all.
+  sortUsers(column: AdminUserSort['column']) {
+    const users = this.store.users;
+    users.sort = nextSort(users.sort, column);
+    this.searchUsers(users.query);
   }
 
   // The user's page opened: forget the last page's reset link.

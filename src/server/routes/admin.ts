@@ -2,6 +2,7 @@
 import { isQuestionGraded } from '@/grading';
 import { auth, eventRoleOrSuperAdmin, json, superAdmin } from '@/server/http/middleware';
 import { badRequest, notFound, route } from '@/server/http/route';
+import { readSort } from '@/server/http/sortParam';
 import { joinEvent, leaveEvent, listAllEvents, transferOwnership } from '@/server/services/adminEvents';
 import { listAdminActions, logAdminAction } from '@/server/services/audit';
 import { getEventName } from '@/server/services/events';
@@ -22,6 +23,7 @@ import type {
   LiveConnectionRole,
   LiveConnectionsResponse
 } from '@/types';
+import { ADMIN_EVENT_SORTS } from '@/types';
 import { z } from 'zod';
 
 const EVENTS_PAGE = 50;
@@ -195,11 +197,15 @@ export function createAdminRoutes(wsServer: WebSocketServer): Routes {
       })
     },
 
-    // Every event, newest first; ?q= matches its name or its owner's email (#59). Super admins only.
+    // Every event; ?q= matches its name or its owner's email (#59). ?sort= (a column of ADMIN_EVENT_SORTS) and
+    // dir=asc|desc order them before 50 are taken; without sort, newest first. ?offset= skips that many (Load
+    // more). Super admins only.
     '/api/admin/events': {
       GET: route(superAdmin(), async ({ req }): Promise<AdminEventsResponse> => {
-        const query = new URL(req.url).searchParams.get('q') ?? '';
-        const rows = await listAllEvents(query, EVENTS_PAGE + 1);
+        const params = new URL(req.url).searchParams;
+        const query = params.get('q') ?? '';
+        const offset = Math.max(0, Math.floor(Number(params.get('offset')) || 0));
+        const rows = await listAllEvents(query, EVENTS_PAGE + 1, readSort(params, ADMIN_EVENT_SORTS), offset);
         const open = new Set(wsServer.liveEvents().map((event) => event.eventId));
 
         return {

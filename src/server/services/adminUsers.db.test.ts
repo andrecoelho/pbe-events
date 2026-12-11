@@ -23,7 +23,8 @@ describe.skipIf(!hasLocalDatabase)('user management', () => {
   });
 
   afterEach(async () => {
-    await sql`DELETE FROM users WHERE id = ${userId}`;
+    // With any extra users a test made (`${userId}x`), even when it failed.
+    await sql`DELETE FROM users WHERE id LIKE ${`${userId}%`}`;
   });
 
   test('last active is when a session was last used, and unknown for sessions from before that was recorded', async () => {
@@ -48,6 +49,31 @@ describe.skipIf(!hasLocalDatabase)('user management', () => {
     expect((await searchUsers(userId, 10)).map((u) => u.id)).toEqual([userId]);
     expect((await searchUsers('percent_test user', 10)).map((u) => u.id)).toContain(userId);
     expect((await searchUsers('percent%test', 10)).map((u) => u.id)).not.toContain(userId);
+  });
+
+  test('search sorts by a column either way, unknown last active last, ties by email', async () => {
+    const others = [`${userId}x`, `${userId}y`] as const;
+
+    await sql`
+      INSERT INTO users (id, email, password, first_name, last_name, created_at) VALUES
+        (${others[0]}, ${`${others[0]}@example.com`}, 'x', 'Ann', 'Zed', now() - interval '3 days'),
+        (${others[1]}, ${`${others[1]}@example.com`}, 'x', 'Bob', 'Young', now() - interval '1 day')
+    `;
+    await sql`UPDATE users SET created_at = now() - interval '2 days' WHERE id = ${userId}`;
+    await sql`
+      INSERT INTO sessions (id, user_id, expires_at, last_used_at)
+      VALUES (${`${others[1]}-s`}, ${others[1]}, now() + interval '30 days', now())
+    `;
+
+    const ids = async (sort: Parameters<typeof searchUsers>[2]) =>
+      (await searchUsers(userId, 10, sort)).map((u) => u.id);
+
+    expect(await ids(null)).toEqual([userId, others[0], others[1]]);
+    expect(await ids({ column: 'name', direction: 'asc' })).toEqual([others[0], others[1], userId]);
+    expect(await ids({ column: 'joined', direction: 'desc' })).toEqual([others[1], userId, others[0]]);
+    expect(await ids({ column: 'lastActive', direction: 'asc' })).toEqual([others[1], userId, others[0]]);
+    expect(await ids({ column: 'lastActive', direction: 'desc' })).toEqual([others[1], userId, others[0]]);
+    expect(await ids({ column: 'devices', direction: 'desc' })).toEqual([others[1], userId, others[0]]);
   });
 
   test('a reset link works once, and a new one cancels the last', async () => {

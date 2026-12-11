@@ -29,7 +29,8 @@ describe.skipIf(!hasLocalDatabase)('event management', () => {
   });
 
   afterEach(async () => {
-    await sql`DELETE FROM events WHERE id = ${id}`;
+    // With any extra events a test made (`${id}-b`), even when it failed.
+    await sql`DELETE FROM events WHERE id LIKE ${`${id}%`}`;
     await sql`DELETE FROM users WHERE id IN ${sql([owner, other, admin])}`;
   });
 
@@ -38,6 +39,29 @@ describe.skipIf(!hasLocalDatabase)('event management', () => {
 
     expect(row).toMatchObject({ id, owner_email: `${owner}@example.com`, people_count: 2 });
     expect((await listAllEvents(id, 10)).map((e) => e.id)).toEqual([id]);
+  });
+
+  test('the list sorts by a column either way, newest first without one', async () => {
+    const [b, c] = [`${id}-b`, `${id}-c`] as const;
+
+    await sql`
+      INSERT INTO events (id, name, created_at) VALUES
+        (${b}, ${`Event ${id} b`}, now() + interval '1 day'), (${c}, ${`Event ${id} c`}, now() - interval '1 day')
+    `;
+    await sql`INSERT INTO permissions (user_id, event_id, role_id) VALUES (${other}, ${b}, 'owner')`;
+    await sql`UPDATE users SET first_name = 'A' WHERE id = ${other}`;
+
+    const ids = async (sort: Parameters<typeof listAllEvents>[2]) =>
+      (await listAllEvents(id, 10, sort)).map((e) => e.id);
+
+    expect(await ids(null)).toEqual([b, id, c]);
+    expect(await ids({ column: 'name', direction: 'desc' })).toEqual([c, b, id]);
+    expect(await ids({ column: 'people', direction: 'desc' })).toEqual([id, b, c]);
+    // No owner sorts last either way.
+    expect(await ids({ column: 'owner', direction: 'asc' })).toEqual([b, id, c]);
+    expect(await ids({ column: 'owner', direction: 'desc' })).toEqual([id, b, c]);
+    // Load more: the next ones in the same order.
+    expect((await listAllEvents(id, 2, { column: 'name', direction: 'desc' }, 1)).map((e) => e.id)).toEqual([b, id]);
   });
 
   test('transfer makes the new owner and keeps the old one as an admin', async () => {

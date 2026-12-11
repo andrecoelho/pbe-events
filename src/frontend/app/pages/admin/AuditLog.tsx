@@ -1,6 +1,7 @@
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
 import { formatAwayClock } from '@/away';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import type { AuditLogEntry } from '@/types';
 import { useEffect } from 'react';
 import { useSnapshot } from 'valtio';
@@ -114,9 +115,12 @@ function describeDetails(entry: AuditLogEntry) {
   return [targetEmail, device, ip, ...changed].filter(Boolean).join(' · ');
 }
 
+type AuditColumn = 'when' | 'who' | 'action' | 'event' | 'details';
+
 function AuditLogList() {
   const valt = useAdminValt();
   const snap = useSnapshot(valt.store.auditLog);
+  const [sort, sortBy] = useSort<AuditColumn>({ column: 'when', direction: 'desc' });
 
   useEffect(() => {
     valt.loadAuditLog();
@@ -148,15 +152,21 @@ function AuditLogList() {
           <table className='table table-sm'>
             <thead>
               <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>Action</th>
-                <th>Event</th>
-                <th>Details</th>
+                <SortHeader column='when' label='When' sort={sort} onSort={sortBy} />
+                <SortHeader column='who' label='Who' sort={sort} onSort={sortBy} />
+                <SortHeader column='action' label='Action' sort={sort} onSort={sortBy} />
+                <SortHeader column='event' label='Event' sort={sort} onSort={sortBy} />
+                <SortHeader column='details' label='Details' sort={sort} onSort={sortBy} />
               </tr>
             </thead>
             <tbody>
-              {snap.entries.map((entry) => (
+              {sortRows(snap.entries, sort, {
+                when: (entry) => Date.parse(entry.createdAt),
+                who: (entry) => entry.userEmail,
+                action: (entry) => ACTION_LABELS[entry.action] ?? entry.action,
+                event: (entry) => (entry.eventId ? (entry.eventName ?? entry.eventId) : null),
+                details: (entry) => describeDetails(entry as AuditLogEntry)
+              }).map((entry) => (
                 <tr key={entry.id}>
                   <td className='whitespace-nowrap'>{formatTime(entry.createdAt)}</td>
                   <td>{entry.userEmail}</td>

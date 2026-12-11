@@ -1,4 +1,5 @@
 // Event management on the admin page (#59): every event, ownership transfers, and super admins joining an event.
+import type { AdminEventSort } from '@/types';
 import { sql } from 'bun';
 
 export interface AdminEventRow {
@@ -14,7 +15,35 @@ export interface AdminEventRow {
 }
 
 // Events whose name or owner's email contains `query` (all when it's empty), newest first, at most `limit`.
-export async function listAllEvents(query: string, limit: number): Promise<AdminEventRow[]> {
+const SORT_EXPRESSIONS = {
+  name: sql`lower(e.name)`,
+  owner: sql`lower(coalesce(nullif(trim(o.first_name || ' ' || o.last_name), ''), o.email))`,
+  people: sql`people_count`,
+  teams: sql`team_count`,
+  questions: sql`question_count`,
+  // In the order a run goes through them; no run sorts last.
+  run: sql`CASE r.status WHEN 'not_started' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'paused' THEN 2 WHEN 'completed' THEN 3 END`,
+  created: sql`e.created_at`
+};
+
+function orderBy(sort: AdminEventSort | null) {
+  if (!sort) {
+    return sql`e.created_at DESC, e.id`;
+  }
+
+  const expression = SORT_EXPRESSIONS[sort.column];
+
+  return sort.direction === 'desc'
+    ? sql`${expression} DESC NULLS LAST, lower(e.name), e.id`
+    : sql`${expression} ASC NULLS LAST, lower(e.name), e.id`;
+}
+
+export async function listAllEvents(
+  query: string,
+  limit: number,
+  sort: AdminEventSort | null = null,
+  offset = 0
+): Promise<AdminEventRow[]> {
   const pattern = `%${query.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
   return await sql`
@@ -25,12 +54,17 @@ export async function listAllEvents(query: string, limit: number): Promise<Admin
       (SELECT count(*)::int FROM questions q WHERE q.event_id = e.id) AS question_count,
       r.status AS run_status
     FROM events e
-    LEFT JOIN permissions op ON op.event_id = e.id AND op.role_id = 'owner'
-    LEFT JOIN users o ON o.id = op.user_id
+    -- One owner, should an event ever have two: a second row would repeat the event.
+    LEFT JOIN LATERAL (
+      SELECT u.* FROM permissions op JOIN users u ON u.id = op.user_id
+      WHERE op.event_id = e.id AND op.role_id = 'owner'
+      ORDER BY u.email
+      LIMIT 1
+    ) o ON true
     LEFT JOIN runs r ON r.event_id = e.id
     WHERE e.name ILIKE ${pattern} OR o.email ILIKE ${pattern}
-    ORDER BY e.created_at DESC
-    LIMIT ${limit}
+    ORDER BY ${orderBy(sort)}
+    LIMIT ${limit} OFFSET ${offset}
   `;
 }
 

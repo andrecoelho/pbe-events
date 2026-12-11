@@ -1,6 +1,7 @@
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
 import { formatDate } from '@/frontend/app/pages/admin/adminFormat';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
+import { SortHeader } from '@/frontend/components/SortHeader';
 import { debounce } from '@/frontend/utils/debounce';
 import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
@@ -70,12 +71,32 @@ function UserList() {
           <table className='table table-sm'>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Events</th>
-                <th>Signed in on</th>
-                <th>Last active</th>
-                <th>Joined</th>
+                <SortHeader column='name' label='Name' sort={snap.sort} onSort={(column) => valt.sortUsers(column)} />
+                <SortHeader column='email' label='Email' sort={snap.sort} onSort={(column) => valt.sortUsers(column)} />
+                <SortHeader
+                  column='events'
+                  label='Events'
+                  sort={snap.sort}
+                  onSort={(column) => valt.sortUsers(column)}
+                />
+                <SortHeader
+                  column='devices'
+                  label='Signed in on'
+                  sort={snap.sort}
+                  onSort={(column) => valt.sortUsers(column)}
+                />
+                <SortHeader
+                  column='lastActive'
+                  label='Last active'
+                  sort={snap.sort}
+                  onSort={(column) => valt.sortUsers(column)}
+                />
+                <SortHeader
+                  column='joined'
+                  label='Joined'
+                  sort={snap.sort}
+                  onSort={(column) => valt.sortUsers(column)}
+                />
               </tr>
             </thead>
             <tbody>

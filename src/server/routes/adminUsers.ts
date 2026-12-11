@@ -1,6 +1,7 @@
 // The admin page's Users section (#58). Super admins only; every change goes to the audit log.
 import { json, superAdmin } from '@/server/http/middleware';
 import { badRequest, notFound, route } from '@/server/http/route';
+import { readSort } from '@/server/http/sortParam';
 import {
   createResetToken,
   getAdminUser,
@@ -17,7 +18,14 @@ import { canReceiveMail } from '@/server/mailDomain';
 import { endSession, endUserSessions, listUserSessions, type UserSessionRow } from '@/server/session';
 import type { Routes } from '@/server/types';
 import { describeDevice } from '@/server/utils/device';
-import type { AdminUser, AdminUserResponse, AdminUserSession, AdminUsersResponse, ResetLinkResponse } from '@/types';
+import {
+  ADMIN_USER_SORTS,
+  type AdminUser,
+  type AdminUserResponse,
+  type AdminUserSession,
+  type AdminUsersResponse,
+  type ResetLinkResponse
+} from '@/types';
 import { z } from 'zod';
 
 const SEARCH_LIMIT = 50;
@@ -71,11 +79,13 @@ async function findUser(id: string) {
 }
 
 export const adminUserRoutes: Routes = {
-  // ?q= matches email or name; no q lists everyone (the first 50 by email).
+  // ?q= matches email or name; no q lists everyone. ?sort= (a column of ADMIN_USER_SORTS) and dir=asc|desc order
+  // them before the first 50 are taken; without sort, by email.
   '/api/admin/users': {
     GET: route(superAdmin(), async ({ req }): Promise<AdminUsersResponse> => {
-      const query = new URL(req.url).searchParams.get('q') ?? '';
-      const rows = await searchUsers(query, SEARCH_LIMIT + 1);
+      const params = new URL(req.url).searchParams;
+      const query = params.get('q') ?? '';
+      const rows = await searchUsers(query, SEARCH_LIMIT + 1, readSort(params, ADMIN_USER_SORTS));
 
       return { users: rows.slice(0, SEARCH_LIMIT).map(toAdminUser), more: rows.length > SEARCH_LIMIT };
     })

@@ -419,6 +419,13 @@ export type AdminUser = {
 // `more`: there are more matches than shown; narrow the search.
 export type AdminUsersResponse = { users: AdminUser[]; more: boolean };
 
+// The admin users and events tables' sortable columns (`?sort=` on /api/admin/users and /api/admin/events,
+// with `dir=asc|desc`).
+export const ADMIN_USER_SORTS = ['name', 'email', 'events', 'devices', 'lastActive', 'joined'] as const;
+export type AdminUserSort = { column: (typeof ADMIN_USER_SORTS)[number]; direction: 'asc' | 'desc' };
+export const ADMIN_EVENT_SORTS = ['name', 'owner', 'people', 'teams', 'questions', 'run', 'created'] as const;
+export type AdminEventSort = { column: (typeof ADMIN_EVENT_SORTS)[number]; direction: 'asc' | 'desc' };
+
 // A device a user is signed in on (#98). `key` names the session without giving away its id (the cookie);
 // `current` is the admin's own session. `location` is null until it's looked up (#99).
 export type AdminUserSession = {

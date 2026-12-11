@@ -1,7 +1,9 @@
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
 import { formatDate, RUN_STATUS } from '@/frontend/app/pages/admin/adminFormat';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
+import { SortHeader } from '@/frontend/components/SortHeader';
 import { debounce } from '@/frontend/utils/debounce';
+import type { AdminEventSort } from '@/types';
 import { useEffect, useMemo } from 'react';
 import { useSnapshot } from 'valtio';
 
@@ -15,6 +17,16 @@ const openEvent = (eventId: string) => {
     window.dispatchEvent(new PopStateEvent('popstate'));
   }
 };
+
+const EVENT_COLUMNS: [AdminEventSort['column'], string][] = [
+  ['name', 'Event'],
+  ['owner', 'Owner'],
+  ['people', 'People'],
+  ['teams', 'Teams'],
+  ['questions', 'Questions'],
+  ['run', 'Run'],
+  ['created', 'Created']
+];
 
 function EventList() {
   const valt = useAdminValt();
@@ -57,13 +69,15 @@ function EventList() {
           <table className='table table-sm'>
             <thead>
               <tr>
-                <th>Event</th>
-                <th>Owner</th>
-                <th>People</th>
-                <th>Teams</th>
-                <th>Questions</th>
-                <th>Run</th>
-                <th>Created</th>
+                {EVENT_COLUMNS.map(([column, label]) => (
+                  <SortHeader
+                    key={column}
+                    column={column}
+                    label={label}
+                    sort={snap.sort}
+                    onSort={(c) => valt.sortEvents(c)}
+                  />
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -104,7 +118,9 @@ function EventList() {
       )}
 
       {snap.data?.more && (
-        <p className='text-sm text-base-content/70'>Showing the 50 newest matches. Search to narrow them down.</p>
+        <button className='btn btn-sm self-start' disabled={snap.loadingMore} onClick={() => valt.loadMoreEvents()}>
+          {snap.loadingMore ? 'Loading…' : 'Load more'}
+        </button>
       )}
     </div>
   );

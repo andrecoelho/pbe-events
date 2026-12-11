@@ -1,5 +1,6 @@
 // User management on the admin page (#58): search, edit, disable, and one-time password reset links.
 import { hashToken, newToken } from '@/server/utils/tokens';
+import type { AdminUserSort } from '@/types';
 import { sql } from 'bun';
 
 // How long a reset link works.
@@ -28,17 +29,43 @@ const USER_COLUMNS = sql`
   (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_active_at
 `;
 
-// Users whose email or name contains `query` (all users when it's empty), by email, at most `limit`.
-export async function searchUsers(query: string, limit: number): Promise<AdminUserRow[]> {
+const SORT_EXPRESSIONS = {
+  name: sql`lower(u.first_name || ' ' || u.last_name)`,
+  email: sql`lower(u.email)`,
+  events: sql`event_count`,
+  devices: sql`session_count`,
+  lastActive: sql`last_active_at`,
+  joined: sql`u.created_at`
+};
+
+// Users whose email or name contains `query` (all users when it's empty), at most `limit`, in `sort`'s order
+// (by email without one). Unknown values (last active) come last either way; ties go by email.
+export async function searchUsers(
+  query: string,
+  limit: number,
+  sort: AdminUserSort | null = null
+): Promise<AdminUserRow[]> {
   const pattern = `%${query.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
   return await sql`
     SELECT ${USER_COLUMNS}
     FROM users u
     WHERE u.email ILIKE ${pattern} OR (u.first_name || ' ' || u.last_name) ILIKE ${pattern}
-    ORDER BY u.email
+    ORDER BY ${orderBy(sort)}
     LIMIT ${limit}
   `;
+}
+
+function orderBy(sort: AdminUserSort | null) {
+  if (!sort) {
+    return sql`lower(u.email), u.id`;
+  }
+
+  const expression = SORT_EXPRESSIONS[sort.column];
+
+  return sort.direction === 'desc'
+    ? sql`${expression} DESC NULLS LAST, lower(u.email), u.id`
+    : sql`${expression} ASC NULLS LAST, lower(u.email), u.id`;
 }
 
 export async function getAdminUser(userId: string): Promise<AdminUserRow | null> {

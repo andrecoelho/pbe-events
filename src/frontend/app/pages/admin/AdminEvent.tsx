@@ -1,5 +1,6 @@
 import { FloatingTip } from '@/frontend/components/FloatingTip';
 import { LanguageBadge } from '@/frontend/components/LanguageBadge';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import { eventUrl } from '@/eventUrls';
 import { useAppValt } from '@/frontend/app/appValt';
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
@@ -126,6 +127,11 @@ function Management({ eventId, myRole }: { eventId: string; myRole: string | nul
   );
 }
 
+type ConnectionColumn = 'role' | 'who' | 'connectedFor' | 'lastMessage';
+type TeamColumn = 'number' | 'name' | 'language' | 'connection' | 'connectedFor' | 'lastMessage';
+
+const ROLE_ORDER = Object.keys(ROLE_LABELS);
+
 // An event's live connections: the run's state, who is connected, its teams' devices and its people. Shown inside
 // Admin (/admin/events/:id, with super admins' tools) and in the event's Connections tab (`inEvent`), where the
 // navbar's breadcrumbs and the tabs stand in for the back link, the name and the Run link.
@@ -133,6 +139,8 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
   const valt = useAdminValt();
   const snap = useSnapshot(valt.store.event);
   const { isSuperAdmin } = useSnapshot(useAppValt().store).user;
+  const [connectionSort, sortConnections] = useSort<ConnectionColumn>({ column: 'role', direction: 'asc' });
+  const [teamSort, sortTeams] = useSort<TeamColumn>({ column: 'number', direction: 'asc' });
 
   useEffect(() => valt.poll(() => valt.loadEvent(eventId)), [valt, eventId]);
 
@@ -237,14 +245,29 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
             <table className='table table-sm'>
               <thead>
                 <tr>
-                  <th>Role</th>
-                  <th>Who</th>
-                  <th>Connected for</th>
-                  <th>Last message</th>
+                  <SortHeader column='role' label='Role' sort={connectionSort} onSort={sortConnections} />
+                  <SortHeader column='who' label='Who' sort={connectionSort} onSort={sortConnections} />
+                  <SortHeader
+                    column='connectedFor'
+                    label='Connected for'
+                    sort={connectionSort}
+                    onSort={sortConnections}
+                  />
+                  <SortHeader
+                    column='lastMessage'
+                    label='Last message'
+                    sort={connectionSort}
+                    onSort={sortConnections}
+                  />
                 </tr>
               </thead>
               <tbody>
-                {live.connections.map((c, index) => (
+                {sortRows(live.connections, connectionSort, {
+                  role: (c) => ROLE_ORDER.indexOf(c.role),
+                  who: (c) => c.name || c.email,
+                  connectedFor: (c) => serverTime - c.connectedAt,
+                  lastMessage: (c) => (c.lastMessageAt === null ? null : serverTime - c.lastMessageAt)
+                }).map((c, index) => (
                   <tr key={`${c.role}:${c.userId}:${index}`}>
                     <td>
                       <span className={`badge badge-sm ${ROLE_BADGES[c.role]}`}>{ROLE_LABELS[c.role][0]}</span>
@@ -276,17 +299,25 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
             <table className='table table-sm'>
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Team</th>
-                  <th>Language</th>
-                  <th>Connection</th>
-                  <th>Connected for</th>
-                  <th>Last message</th>
+                  <SortHeader column='number' label='#' sort={teamSort} onSort={sortTeams} />
+                  <SortHeader column='name' label='Team' sort={teamSort} onSort={sortTeams} />
+                  <SortHeader column='language' label='Language' sort={teamSort} onSort={sortTeams} />
+                  <SortHeader column='connection' label='Connection' sort={teamSort} onSort={sortTeams} />
+                  <SortHeader column='connectedFor' label='Connected for' sort={teamSort} onSort={sortTeams} />
+                  <SortHeader column='lastMessage' label='Last message' sort={teamSort} onSort={sortTeams} />
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {teams.map((team) => {
+                {sortRows(teams, teamSort, {
+                  number: (team) => team.number,
+                  name: (team) => team.name,
+                  language: (team) => team.languageCode,
+                  connection: (team) => (team.status === 'connected' ? 0 : 1),
+                  connectedFor: (team) => (team.connectedAt === null ? null : serverTime - team.connectedAt),
+                  lastMessage: (team) =>
+                    team.status === 'connected' && team.lastMessageAt !== null ? serverTime - team.lastMessageAt : null
+                }).map((team) => {
                   const [statusLabel, statusClass] = TEAM_STATUS[team.status];
 
                   return (

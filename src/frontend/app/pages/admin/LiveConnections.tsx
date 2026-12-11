@@ -2,6 +2,7 @@ import { useAppValt } from '@/frontend/app/appValt';
 import { AdminLayout } from '@/frontend/app/pages/admin/Admin';
 import { formatAgo, ROLE_LABELS, RUN_STATUS } from '@/frontend/app/pages/admin/adminFormat';
 import { useAdminValt } from '@/frontend/app/pages/admin/adminValt';
+import { SortHeader, sortRows, useSort } from '@/frontend/components/SortHeader';
 import type { LiveEventSummary } from '@/types';
 import { useEffect } from 'react';
 import { useSnapshot } from 'valtio';
@@ -18,6 +19,10 @@ const openEvent = (eventId: string) => {
 };
 
 const PEOPLE = ['host', 'presenter', 'judge', 'results'] as const;
+
+const RUN_ORDER = Object.keys(RUN_STATUS);
+
+type EventColumn = 'name' | 'run' | 'onScreen' | 'people' | 'teams' | 'lastMessage';
 
 const isRunning = (event: LiveEventSummary) => event.runStatus === 'in_progress' || event.runStatus === 'paused';
 
@@ -53,6 +58,7 @@ function ConnectionsList() {
   const valt = useAdminValt();
   const snap = useSnapshot(valt.store.connections);
   const { isSuperAdmin } = useSnapshot(useAppValt().store).user;
+  const [sort, sortBy] = useSort<EventColumn>({ column: 'name', direction: 'asc' });
 
   useEffect(() => valt.poll(valt.loadConnections), [valt]);
 
@@ -88,16 +94,23 @@ function ConnectionsList() {
           <table className='table'>
             <thead>
               <tr>
-                <th>Event</th>
-                <th>Run</th>
-                <th>On screen</th>
-                <th>People</th>
-                <th>Teams connected</th>
-                <th>Last message</th>
+                <SortHeader column='name' label='Event' sort={sort} onSort={sortBy} />
+                <SortHeader column='run' label='Run' sort={sort} onSort={sortBy} />
+                <SortHeader column='onScreen' label='On screen' sort={sort} onSort={sortBy} />
+                <SortHeader column='people' label='People' sort={sort} onSort={sortBy} />
+                <SortHeader column='teams' label='Teams connected' sort={sort} onSort={sortBy} />
+                <SortHeader column='lastMessage' label='Last message' sort={sort} onSort={sortBy} />
               </tr>
             </thead>
             <tbody>
-              {events.map((event) => {
+              {sortRows(events, sort, {
+                name: (event) => event.eventName,
+                run: (event) => RUN_ORDER.indexOf(event.runStatus),
+                onScreen: (event) => event.activeItem,
+                people: (event) => PEOPLE.reduce((sum, role) => sum + event.counts[role], 0),
+                teams: (event) => event.counts.team,
+                lastMessage: (event) => (event.lastMessageAt === null ? null : serverTime - event.lastMessageAt)
+              }).map((event) => {
                 const [statusLabel, statusBadge] = RUN_STATUS[event.runStatus];
 
                 return (
