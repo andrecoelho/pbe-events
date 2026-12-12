@@ -15,7 +15,7 @@ To start from questions you already have, choose **Import event** instead and pi
 
 Opening an event shows its home page: a checklist of what the event needs before it can run.
 
-![An event’s home page: Run, Present, Grade, Import and Export, and a checklist that the event is ready to run](./images/event-home.webp)
+![An event’s home page: Run, Present, Grade, Import and Export, the presenter code with Copy link, and a checklist that the event is ready to run](./images/event-home.webp)
 
 - **Languages**, **Questions** and **Teams** are needed. The list counts each one and links to the page that adds them.
 - **Slides** and **Judges** are optional. Owners and admins can grade on their own.
