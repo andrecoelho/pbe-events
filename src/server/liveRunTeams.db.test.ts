@@ -42,7 +42,7 @@ describe.skipIf(!hasLocalDatabase)('live run: teams', () => {
     const loose = `${team.joinCode.slice(0, 3).toLowerCase()} ${team.joinCode.slice(3).toLowerCase()}`;
     const first = await joinTeam(server.url, loose);
     expect(first.status).toBe(200);
-    expect(first.data).toEqual({ event: { name: event.name }, team: { number: 1, name: 'Eagles' } });
+    expect(first.data).toEqual({ kind: 'team', event: { name: event.name }, team: { number: 1, name: 'Eagles' } });
     expect(first.cookie).toMatch(/^teamToken=/);
 
     const again = await joinTeam(server.url, team.joinCode, first.cookie!);
