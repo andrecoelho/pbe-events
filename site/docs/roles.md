@@ -16,6 +16,8 @@ Everyone who works on an event has one of three roles on it. Teams don't have a 
 | Rename, duplicate, tag and archive the event |  Yes  |  Yes  |       |
 | Delete the event                             |  Yes  |       |       |
 
+Anyone with the event's [presenter code](/docs/presenter#open-it-with-the-presenter-code) can open the presenter screen without signing in; only owners and admins see the code.
+
 - **Owner**: the person who created the event, or imported it. Each event has one, and the role can't be given away or removed on the Permissions page.
 - **Admin**: an organizer who helps run the event. An admin can do everything the owner can, except delete the event.
 - **Judge**: grades answers on the Grade page, and sees nothing else of the event. A judge with an [assignment](/docs/permissions#split-the-grading) grades only that part.

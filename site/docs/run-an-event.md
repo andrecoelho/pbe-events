@@ -29,7 +29,7 @@ Run a few questions with a phone or two joined as teams. **Reset** on the Run pa
 
 ### Set up the room
 
-1. **Connect the projector** to the computer that runs the event. Open the event's **Run** page, then **Present** at the top of the page: it opens the presenter screen in its own window. Move that window to the projector and make it full screen. See [The presenter screen](/docs/presenter).
+1. **Connect the projector** to the computer that runs the event. Open the event's **Run** page, then **Present** at the top of the page: it opens the presenter screen in its own window. Move that window to the projector and make it full screen. For a projector computer or TV you don't want to sign in on, or extra screens, type the event's **presenter code** at `/join` on that device instead. See [The presenter screen](/docs/presenter).
 2. **Have the teams join.** Each team opens the join link, or goes to `/join` and types its code, on one phone, tablet or laptop. The Run page shows each team turning online. See [Team devices](/docs/team-devices).
 3. **Have the judges open Grade** on their own devices. They can grade each question as soon as it is locked.
 

@@ -23,6 +23,8 @@ Opening an event shows its home page: a checklist of what the event needs before
 
 When nothing is missing, the page says **Ready to run**.
 
+The home page also shows the event's **presenter code**, which opens the [presenter screen](/docs/presenter#open-it-with-the-presenter-code) on any device without signing in, with **Copy link** and a button for a new code.
+
 The bar at the top of the event leads to its pages: Languages, Questions, Teams, Permissions, Run, Connections, Grade and Results, and **Present** for the [presenter screen](/docs/presenter). Judges see only Grade.
 
 ## The event's menu

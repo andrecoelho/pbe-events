@@ -7,7 +7,13 @@ The presenter screen is what the room sees on the projector or a big TV. It foll
 
 ![The presenter screen showing question 1 in English and Spanish, with its timer](./images/presenter.webp)
 
-## Open it
+:::tip[Put it on any screen with a code]
+Each event has a **presenter code**. Type it at `/join` on any computer or TV browser and the presenter screen opens there, with no one signing in. See [Open it with the presenter code](#open-it-with-the-presenter-code).
+:::
+
+There are two ways to open it: signed in as the event's owner or an admin, or on any device with the event's presenter code.
+
+## Open it signed in
 
 1. On the computer connected to the projector, sign in and open the event.
 2. Choose **Present** at the top of the event's pages. The presenter screen opens in its own window.
@@ -15,11 +21,19 @@ The presenter screen is what the room sees on the projector or a big TV. It foll
 
 Keep the Run page on the laptop's own screen. You can open the presenter screen on more than one computer, for example for an overflow room; each one follows the run.
 
-## Open it without signing in
+## Open it with the presenter code
 
-Each event has a **presenter code**, shown on the event's home page. On any computer or TV browser, go to `/join` and type the code, or open the presenter link (**Copy link** next to the code). The presenter screen opens without anyone signing in, so you can put it on as many screens as you need. Each one appears on the event's [Connections](/docs/run#connections) page.
+Use this for a projector computer you don't want to sign in on, a smart TV's browser, or extra screens around the venue.
 
-Only the event's owner and admins see the code. **New code** makes a new one: the old code and link stop working, and presenter screens opened with them close. Presenter screens opened with **Present** while signed in stay open.
+1. On the event's home page, find the **presenter code** (for example `K7P-4QX`). Only the owner and admins see it.
+2. On the device for the screen, go to `/join` and type the code, the same box teams use. Or open the presenter link: **Copy link** next to the code, then send it to that device.
+3. The presenter screen opens. Make it full screen.
+
+The device remembers the code, so reloading the page, or reopening the link later, opens the presenter screen again. You can open it on as many devices as you need; each one appears as its own row on the event's [Connections](/docs/run#connections) page.
+
+:::caution[Treat the code like a key]
+Anyone with the code can show the presenter screen, which includes the answers when you reveal them. If it gets out, choose the **New code** button (the circular arrows next to the code): the old code and link stop working, and presenter screens opened with them close. Presenter screens opened with **Present** while signed in stay open.
+:::
 
 ## What it shows
 

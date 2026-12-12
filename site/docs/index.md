@@ -11,7 +11,7 @@ Run PBE runs Pathfinder Bible Experience quiz events. Organizers write the quest
 
 1. **Write the questions.** Add them in the app, or import a whole event from a spreadsheet file.
 2. **Invite your helpers.** Give judges and other organizers access to the event.
-3. **Run it.** Open the presenter screen on the projector and move through the questions; teams join with a code.
+3. **Run it.** Open the presenter screen on the projector, or on any screen with the event's presenter code, and move through the questions; teams join with a code.
 4. **Grade and share results.** Judges grade as answers arrive, and the results are ready as soon as grading is done.
 
 New to Run PBE? [Running an event](/docs/run-an-event) walks through it all in order, from the weeks before to the end of the day.
