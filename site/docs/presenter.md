@@ -15,7 +15,11 @@ The presenter screen is what the room sees on the projector or a big TV. It foll
 
 Keep the Run page on the laptop's own screen. You can open the presenter screen on more than one computer, for example for an overflow room; each one follows the run.
 
-Only the event's owner and admins can open it.
+## Open it without signing in
+
+Each event has a **presenter code**, shown on the event's home page. On any computer or TV browser, go to `/join` and type the code, or open the presenter link (**Copy link** next to the code). The presenter screen opens without anyone signing in, so you can put it on as many screens as you need. Each one appears on the event's [Connections](/docs/run#connections) page.
+
+Only the event's owner and admins see the code. **New code** makes a new one: the old code and link stop working, and presenter screens opened with them close. Presenter screens opened with **Present** while signed in stay open.
 
 ## What it shows
 

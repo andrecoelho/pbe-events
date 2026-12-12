@@ -44,4 +44,26 @@ export class EventHomeValt {
 
     return (await copyText(text)) ? { ok: true } : { ok: false, text };
   }
+
+  // The presenter screen's /join link (#117). Returns the link when the browser refuses to copy.
+  async copyPresenterLink(): Promise<{ ok: true } | { ok: false; text: string }> {
+    const text = joinLink(window.location.origin, this.store.overview?.presenterCode ?? '');
+
+    return (await copyText(text)) ? { ok: true } : { ok: false, text };
+  }
+
+  // A new presenter code: the old code and link stop working, and screens opened with them close.
+  async renewPresenterCode(eventId: string): Promise<string | null> {
+    const result = await api<{ presenterCode: string }>(`/api/events/${eventId}/presenter-code`, { method: 'POST' });
+
+    if (!result.ok) {
+      return result.error;
+    }
+
+    if (this.store.overview) {
+      this.store.overview.presenterCode = result.data.presenterCode;
+    }
+
+    return null;
+  }
 }

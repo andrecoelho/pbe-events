@@ -48,20 +48,27 @@ const AUDIT_PAGE = 50;
 const latest = (times: (number | null)[]) =>
   times.reduce<number | null>((max, t) => (t !== null && (max === null || t > max) ? t : max), null);
 
-// The signed-in people's sockets, named, hosts first.
+// The signed-in people's sockets, named, and presenter screens opened with the presenter code (#117), each its own
+// row; hosts first.
 async function namedConnections(sockets: LiveSocket[]): Promise<LiveConnection[]> {
-  const people = sockets.filter((s) => s.role !== 'team' && s.userId);
-  const users = await getUsersByIds([...new Set(people.map((s) => s.userId!))]);
+  const people = sockets.filter((s) => s.role !== 'team' && (s.userId || s.role === 'presenter'));
+  const users = await getUsersByIds([...new Set(people.flatMap((s) => (s.userId ? [s.userId] : [])))]);
 
   return people
     .map((socket): LiveConnection => {
-      const user = users.get(socket.userId!);
+      const user = socket.userId ? users.get(socket.userId) : undefined;
+      const name = !socket.userId
+        ? ''
+        : user
+          ? `${user.first_name} ${user.last_name}`.trim() || user.email
+          : 'Deleted user';
 
       return {
         role: socket.role as LiveConnection['role'],
-        name: user ? `${user.first_name} ${user.last_name}`.trim() || user.email : 'Deleted user',
+        name,
         email: user?.email ?? '',
-        userId: socket.userId!,
+        userId: socket.userId,
+        device: socket.device,
         connectedAt: socket.connectedAt,
         lastMessageAt: socket.lastMessageAt
       };

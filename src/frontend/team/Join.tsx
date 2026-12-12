@@ -1,15 +1,18 @@
 // Where a team joins its event (#44): typing the team's code at /join, or opening the link /join/K7P4QX.
-// The server remembers this device in a cookie, then the team screen opens.
+// The server remembers this device in a cookie, then the team screen opens. An event's presenter code (#117) opens
+// its presenter screen instead.
 import { Icon } from '@/frontend/components/Icon';
 import { rememberedJoinCode, rememberJoinCode } from '@/frontend/team/rememberedJoinCode';
 import { api } from '@/frontend/utils/api';
-import { formatJoinCode, normalizeJoinCode } from '@/joinCode';
+import { formatJoinCode, formatJoinCodeInput, normalizeJoinCode } from '@/joinCode';
 import logo from '@/assets/PBE-logo_600px.png';
 import { useEffect, useRef, useState } from 'react';
 import '../base.css';
 
+type Joined = { kind: 'team' } | { kind: 'presenter'; event: { id: string } };
+
 async function join(code: string) {
-  return await api('/api/join', { method: 'POST', json: { code } });
+  return await api<Joined>('/api/join', { method: 'POST', json: { code } });
 }
 
 // The code in a /join/K7P4QX link, as stored ('K7P4QX'), or null.
@@ -36,6 +39,11 @@ export const Join = () => {
     setError('');
 
     const result = await join(value);
+
+    if (result.ok && result.data.kind === 'presenter') {
+      window.location.replace(`/event-run/presenter?eventId=${encodeURIComponent(result.data.event.id)}`);
+      return;
+    }
 
     if (result.ok) {
       rememberJoinCode(value);
@@ -69,20 +77,20 @@ export const Join = () => {
         <div className='card-body items-center text-center gap-4'>
           <img src={logo} className='h-24' alt='Pathfinder Bible Experience' />
           <h1 className='card-title text-2xl'>Join your team</h1>
-          <p className='text-base-content/70'>Enter the team code from your host.</p>
+          <p className='text-base-content/70'>Enter the team or presenter code from your host.</p>
           <input
             ref={inputRef}
             className='input input-lg w-full text-center font-mono text-3xl tracking-widest uppercase'
-            aria-label='Team code'
+            aria-label='Join code'
             placeholder='K7P-4QX'
             autoFocus
             autoComplete='off'
             autoCapitalize='characters'
             spellCheck={false}
-            maxLength={8}
+            maxLength={7}
             value={code}
             disabled={joining}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            onChange={(e) => setCode(formatJoinCodeInput(e.target.value))}
           />
           {error && (
             <div role='alert' className='alert alert-error alert-soft w-full text-left'>

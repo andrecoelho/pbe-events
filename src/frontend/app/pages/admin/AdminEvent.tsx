@@ -264,7 +264,7 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
               <tbody>
                 {sortRows(live.connections, connectionSort, {
                   role: (c) => ROLE_ORDER.indexOf(c.role),
-                  who: (c) => c.name || c.email,
+                  who: (c) => c.name || c.email || c.device,
                   connectedFor: (c) => serverTime - c.connectedAt,
                   lastMessage: (c) => (c.lastMessageAt === null ? null : serverTime - c.lastMessageAt)
                 }).map((c, index) => (
@@ -273,7 +273,14 @@ export function EventConnections({ eventId, inEvent = false }: { eventId: string
                       <span className={`badge badge-sm ${ROLE_BADGES[c.role]}`}>{ROLE_LABELS[c.role][0]}</span>
                     </td>
                     <td>
-                      {c.name} <span className='text-base-content/60'>{c.email}</span>
+                      {c.userId ? (
+                        <>
+                          {c.name} <span className='text-base-content/60'>{c.email}</span>
+                        </>
+                      ) : (
+                        'Presenter code'
+                      )}
+                      {c.device && <span className='text-base-content/60'> · {c.device}</span>}
                     </td>
                     <td>{formatDuration(serverTime - c.connectedAt)}</td>
                     <td>{formatAgo(serverTime, c.lastMessageAt)}</td>

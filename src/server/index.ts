@@ -28,6 +28,8 @@ import { recordConsoleProblems } from '@/server/recentErrors';
 import { getSession } from '@/server/session';
 import { apiNotFound, textNotFound } from '@/server/utils/responses';
 import { WebSocketServer } from '@/server/webSocket';
+import { getCookie } from '@/server/utils/cookies';
+import { getPresenterCode, PRESENTER_CODE_COOKIE } from '@/server/services/runs';
 import { sql } from 'bun';
 import { join } from 'node:path';
 import landingPage from '../../site/index.html';
@@ -146,6 +148,20 @@ const server = Bun.serve({
     const isAppPage = url.pathname === APP_PATH || url.pathname.startsWith(`${APP_PATH}/`);
 
     if (isAppPage || url.pathname === '/event-run/presenter') {
+      // Signed out, a presenter screen opens with the presenter code this device joined with (#117); a code that's no
+      // longer the event's sends it to /join for the new one.
+      if (!session && !isAppPage) {
+        const code = getCookie(req, PRESENTER_CODE_COOKIE);
+
+        if (code) {
+          const eventId = url.searchParams.get('eventId');
+
+          return eventId && code === (await getPresenterCode(eventId))
+            ? await fetch(`${server.url}${presenterNounce}`)
+            : Response.redirect('/join', 302);
+        }
+      }
+
       // Signing in on the page reloads it, so it then opens what the link pointed to.
       if (!session) {
         return await fetch(`${server.url}${loginNounce}`);

@@ -3,10 +3,12 @@ import { exportEventFile, importEventFile } from '@/frontend/app/eventFileAction
 import { EventLayout, MANAGERS, openPresenter } from '@/frontend/app/pages/event/EventLayout';
 import { EventHomeValt, REFRESH_MS } from '@/frontend/app/pages/event/eventHomeValt';
 import { alertModal } from '@/frontend/components/AlertModal';
+import { confirmModal } from '@/frontend/components/ConfirmModal';
 import { Icon } from '@/frontend/components/Icon';
 import { toast } from '@/frontend/components/Toast';
 import { plural, RUN_STATUS_LABEL, setupProblems } from '@/eventReadiness';
 import { eventUrl } from '@/eventUrls';
+import { formatJoinCode } from '@/joinCode';
 import type { EventCounts, RunStatus } from '@/types';
 import { memo, useEffect, useMemo, type ReactNode } from 'react';
 import { useSnapshot } from 'valtio';
@@ -139,6 +141,28 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
     }
   };
 
+  const handleCopyPresenterLink = async () => {
+    const result = await valt.copyPresenterLink();
+
+    if (result.ok) {
+      toast.show({ type: 'success', message: 'Presenter link copied.' });
+    } else {
+      alertModal.open(`Your browser didn’t allow copying. The presenter link:\n\n${result.text}`);
+    }
+  };
+
+  const handleNewPresenterCode = async () => {
+    const confirmed = await confirmModal.open(
+      'Make a new presenter code? The old code and link will stop working, and presenter screens opened with them will close. Presenter screens opened from here stay.'
+    );
+
+    if (confirmed) {
+      const error = await valt.renewPresenterCode(event.id);
+
+      toast.show(error ? { type: 'error', message: error } : { type: 'success', message: 'New presenter code made.' });
+    }
+  };
+
   if (snap.error) {
     return (
       <div role='alert' className='alert alert-error max-w-xl'>
@@ -184,6 +208,31 @@ const ManagerHome = memo(({ event }: { event: CurrentEvent }) => {
           Export
         </button>
       </div>
+
+      {snap.overview.presenterCode && (
+        <div className='surface flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 mb-4 max-w-2xl'>
+          <span className='font-medium'>Presenter code</span>
+          <span className='flex items-center gap-1'>
+            <span className='font-mono text-lg tracking-widest'>{formatJoinCode(snap.overview.presenterCode)}</span>
+            <span className='tooltip' data-tip='New code'>
+              <button
+                className='btn btn-sm btn-ghost btn-square text-primary'
+                aria-label='New code'
+                onClick={handleNewPresenterCode}
+              >
+                <Icon name='arrow-path' className='size-4' />
+              </button>
+            </span>
+          </span>
+          <span className='flex-1 min-w-48 text-sm text-base-content/70'>
+            Opens the presenter screen at /join on any device, without signing in.
+          </span>
+          <button className='btn btn-sm btn-ghost text-primary' onClick={handleCopyPresenterLink}>
+            <Icon name='link' className='size-4' />
+            Copy link
+          </button>
+        </div>
+      )}
 
       <section aria-labelledby='EventHome__setup' className='card surface max-w-2xl'>
         <div className='card-body'>

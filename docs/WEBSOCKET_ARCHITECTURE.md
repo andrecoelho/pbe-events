@@ -10,13 +10,13 @@ How an event is run live: the host steps through the event on the Run screen, th
 
 Every role connects to `/event-run/ws` with a `role` query parameter.
 
-| Role                     | URL                         | Who may connect                            | Topics it's subscribed to                    |
-| ------------------------ | --------------------------- | ------------------------------------------ | -------------------------------------------- |
-| host (Run screen)        | `?role=host&eventId=…`      | signed in, `owner` or `admin` of the event | `{eventId}:hosts`                            |
-| presenter                | `?role=presenter&eventId=…` | signed in, `owner` or `admin`              | `{eventId}:presenters`                       |
-| judge (Grade screen)     | `?role=judge&eventId=…`     | signed in, any role on the event           | `{eventId}:judges`                           |
-| results (Results screen) | `?role=results&eventId=…`   | signed in, `owner` or `admin`              | `{eventId}:results`                          |
-| team                     | `?role=team`                | the device that joined the team (#44)      | `{eventId}:teams`, `{eventId}:team:{teamId}` |
+| Role                     | URL                         | Who may connect                                                            | Topics it's subscribed to                    |
+| ------------------------ | --------------------------- | -------------------------------------------------------------------------- | -------------------------------------------- |
+| host (Run screen)        | `?role=host&eventId=…`      | signed in, `owner` or `admin` of the event                                 | `{eventId}:hosts`                            |
+| presenter                | `?role=presenter&eventId=…` | signed in, `owner` or `admin`; or the event's presenter code cookie (#117) | `{eventId}:presenters`                       |
+| judge (Grade screen)     | `?role=judge&eventId=…`     | signed in, any role on the event                                           | `{eventId}:judges`                           |
+| results (Results screen) | `?role=results&eventId=…`   | signed in, `owner` or `admin`                                              | `{eventId}:results`                          |
+| team                     | `?role=team`                | the device that joined the team (#44)                                      | `{eventId}:teams`, `{eventId}:team:{teamId}` |
 
 - Hosts, presenters and judges are checked against their session cookie. Several of each may be connected at once.
 - Teams are identified by the `teamToken` cookie the device got when it joined with the team's code (`/join/K7P4QX` or typing it at `/join`, which posts to `POST /api/join`). The server finds the team, and so the event, from that token; the database keeps only its SHA-256. A device holds its team only while it's connected (#110, `TEAM_CONNECTION_ARCHITECTURE.md`): another device trying the code gets 409 while the team has an open socket, and otherwise takes the team over (its new token replaces the old one, which stops working). The team page remembers the code on the device, so joining again never asks for it.

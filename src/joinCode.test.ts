@@ -1,4 +1,4 @@
-import { formatJoinCode, joinLink, normalizeJoinCode } from '@/joinCode';
+import { formatJoinCode, formatJoinCodeInput, joinLink, normalizeJoinCode } from '@/joinCode';
 import { describe, expect, test } from 'bun:test';
 
 describe('join codes', () => {
@@ -24,5 +24,15 @@ describe('join codes', () => {
   test('show and link a code', () => {
     expect(formatJoinCode('K7P4QX')).toBe('K7P-4QX');
     expect(joinLink('https://example.com', 'K7P4QX')).toBe('https://example.com/join/K7P4QX');
+  });
+
+  test('the code box always shows the dash', () => {
+    expect(formatJoinCodeInput('k7p')).toBe('K7P');
+    expect(formatJoinCodeInput('k7p4')).toBe('K7P-4');
+    expect(formatJoinCodeInput('K7P4QX')).toBe('K7P-4QX');
+    expect(formatJoinCodeInput('k7p 4qx')).toBe('K7P-4QX');
+    expect(formatJoinCodeInput('K7-P4-QX')).toBe('K7P-4QX');
+    expect(formatJoinCodeInput('K7P-')).toBe('K7P');
+    expect(formatJoinCodeInput('K7P4QXYZ')).toBe('K7P-4QX');
   });
 });

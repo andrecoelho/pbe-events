@@ -299,12 +299,15 @@ export type ResultsClientMessage = Ping;
 // Admin page (Phase 3): the events open in the server's memory and who is connected to each (#56).
 export type LiveConnectionRole = 'host' | 'judge' | 'presenter' | 'results' | 'team';
 
-// One open socket of a signed-in person (host, presenter, judge or results screen).
+// One open socket of a signed-in person (host, presenter, judge or results screen), or of a presenter screen opened
+// with the event's presenter code (#117: no user, so name, email and userId are empty).
 export type LiveConnection = {
   role: Exclude<LiveConnectionRole, 'team'>;
   name: string;
   email: string;
-  userId: string;
+  userId: string | null;
+  // Hosts' and presenters' devices, e.g. "Chrome on Mac".
+  device: string | null;
   // Server time (ms since the epoch).
   connectedAt: number;
   // The last message other than a ping.
@@ -536,6 +539,8 @@ export type EventOverviewResponse = {
   teamsConnected: number;
   // Every team's join code, for "Copy join codes".
   teams: { number: number; name: string; joinCode: string }[];
+  // Opens the presenter screen at /join without signing in (#117).
+  presenterCode: string;
 };
 
 // A row of the event list (#71). `counts` is only there for owners and admins.

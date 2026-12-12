@@ -134,3 +134,31 @@ export async function unlockAllQuestions(eventId: string) {
 
   return rows.length;
 }
+
+// The cookie that holds the presenter code a device joined with (#117), which lets its presenter screen connect.
+export const PRESENTER_CODE_COOKIE = 'presenterCode';
+
+// The event's presenter code (#117), as stored ('K7P4QX'), or null when the event has no run.
+export async function getPresenterCode(eventId: string) {
+  const rows: { presenter_code: string }[] = await sql`SELECT presenter_code FROM runs WHERE event_id = ${eventId}`;
+
+  return rows[0]?.presenter_code ?? null;
+}
+
+// The event whose presenter code this is (already normalized), with its name, or null.
+export async function getEventByPresenterCode(code: string) {
+  const rows: { id: string; name: string }[] = await sql`
+    SELECT events.id, events.name FROM runs JOIN events ON events.id = runs.event_id WHERE runs.presenter_code = ${code}
+  `;
+
+  return rows[0] ?? null;
+}
+
+// Gives the event a new presenter code, so the old code and link stop working. Returns it, or null without a run.
+export async function renewPresenterCode(eventId: string) {
+  const rows: { presenter_code: string }[] = await sql`
+    UPDATE runs SET presenter_code = new_join_code() WHERE event_id = ${eventId} RETURNING presenter_code
+  `;
+
+  return rows[0]?.presenter_code ?? null;
+}

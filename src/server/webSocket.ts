@@ -20,8 +20,11 @@ import { getLanguagesByCode, type Language } from '@/server/services/languages';
 import { ALL_ROLES, getEventForRoles, MANAGER_ROLES } from '@/server/services/permissions';
 import { getTranslation, setQuestionLocked } from '@/server/services/questions';
 import {
+  getPresenterCode,
   getRun,
   lockAnsweredQuestions,
+  PRESENTER_CODE_COOKIE,
+  renewPresenterCode,
   saveActiveItem,
   NO_PAUSE,
   savePause,
@@ -96,10 +99,13 @@ export type JudgeWebsocketData = {
   wsId: string;
 };
 
+// Opened by a signed-in owner or admin, or with the event's presenter code (#117, no session).
 export type PresenterWebsocketData = {
   role: 'presenter';
-  session: Session;
+  session: Session | null;
   eventId: string;
+  // What it runs on, e.g. "Chrome on Mac", so the Connections page can tell presenter screens apart.
+  device: string;
 };
 
 // The Results screen (#27): told when scores may have changed, so it reloads them.
@@ -117,7 +123,11 @@ export type ErrorWebsocketData = {
   code?: 'NOT_JOINED' | 'TAKEN_OVER';
 };
 
-type SignedInWebsocketData = HostWebsocketData | JudgeWebsocketData | PresenterWebsocketData | ResultsWebsocketData;
+type SignedInWebsocketData =
+  | HostWebsocketData
+  | JudgeWebsocketData
+  | (PresenterWebsocketData & { session: Session })
+  | ResultsWebsocketData;
 
 // How often signed-in sockets are checked for sessions that expired or were deleted.
 const SESSION_CHECK_MS = 60_000;
@@ -144,6 +154,8 @@ export type LiveSocket = {
   role: Exclude<WebsocketData['role'], 'error'>;
   userId: string | null;
   team: { id: string; name: string; number: number } | null;
+  // Hosts' and presenters' devices; null for the others.
+  device: string | null;
   connectedAt: number;
   lastMessageAt: number | null;
 };
@@ -229,9 +241,9 @@ export class WebSocketServer {
   }
 
   private isSignedInWebSocket(ws: ServerWebSocket<WebsocketData>): ws is ServerWebSocket<SignedInWebsocketData> {
-    return (
-      ws.data.role === 'host' || ws.data.role === 'judge' || ws.data.role === 'presenter' || ws.data.role === 'results'
-    );
+    const { role } = ws.data;
+
+    return role === 'presenter' ? ws.data.session !== null : role === 'host' || role === 'judge' || role === 'results';
   }
 
   private trackSession(ws: ServerWebSocket<SignedInWebsocketData>) {
@@ -392,15 +404,22 @@ export class WebSocketServer {
         return;
       }
     } else if (role === 'presenter') {
-      if (!session) {
-        return refuse('Unauthorized');
+      // An owner or admin signed in, else a device that joined with the event's current presenter code (#117).
+      const isManager = !!session && !!(await getEventForRoles(eventId, session.user_id, MANAGER_ROLES));
+      const code = getCookie(req, PRESENTER_CODE_COOKIE);
+
+      if (!isManager && !(code && code === (await getPresenterCode(eventId)))) {
+        return refuse(session || code ? 'Presenter permission denied' : 'Unauthorized');
       }
 
-      if (!(await getEventForRoles(eventId, session.user_id, MANAGER_ROLES))) {
-        return refuse('Presenter permission denied');
-      }
+      const data = {
+        role: 'presenter' as const,
+        session: isManager ? session : null,
+        eventId,
+        device: describeDevice(req.headers.get('user-agent'))
+      };
 
-      if (this.server?.upgrade(req, { data: { role: 'presenter', session, eventId } })) {
+      if (this.server?.upgrade(req, { data })) {
         return;
       }
     } else if (role === 'results') {
@@ -473,8 +492,9 @@ export class WebSocketServer {
       return [
         {
           role: data.role,
-          userId: data.role === 'team' ? null : data.session.user_id,
+          userId: data.role === 'team' ? null : (data.session?.user_id ?? null),
           team: data.role === 'team' ? { id: data.id, name: data.name, number: data.number } : null,
+          device: data.role === 'host' || data.role === 'presenter' ? data.device || null : null,
           connectedAt: data.connectedAt ?? Date.now(),
           lastMessageAt: data.lastMessageAt ?? null
         }
@@ -1417,6 +1437,22 @@ export class WebSocketServer {
     }
 
     return joinCode;
+  }
+
+  // A new presenter code (#117): the old code and link stop working, and presenter screens opened with it close (they
+  // reload and are sent to /join). Presenters signed in as owner or admin stay. Returns the code, or null without a run.
+  async renewPresenterCode(eventId: string): Promise<string | null> {
+    const presenterCode = await renewPresenterCode(eventId);
+
+    if (presenterCode) {
+      for (const ws of this.eventSockets.get(eventId) ?? []) {
+        if (ws.data.role === 'presenter' && ws.data.session === null) {
+          ws.close(SESSION_ENDED_CLOSE_CODE, 'Presenter code changed');
+        }
+      }
+    }
+
+    return presenterCode;
   }
 
   // `host`: the host device that changed it, absent when the server does (e.g. a pause slide).
